@@ -30,8 +30,12 @@ const packages = [
 const installed = realpathSync(
   join(root, 'packages/fleet-box/node_modules/@bufbuild/protobuf'),
 ).split('/node_modules/.pnpm/')[0];
-const volumes = [root, ...(installed.startsWith(`${root}/`) || installed === root ? [] : [installed])]
-  .flatMap(dir => ['--volume', `${dir}:${dir}:ro`]);
+const volumes = [
+  root,
+  ...(installed.startsWith(`${root}/`) || installed === root
+    ? []
+    : [installed]),
+].flatMap(dir => ['--volume', `${dir}:${dir}:ro`]);
 let failed = false;
 for (const [dir, out] of packages) {
   console.log(`== ${dir} on ${image}`);

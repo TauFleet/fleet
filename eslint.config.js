@@ -84,11 +84,7 @@ export default defineConfig([
     plugins: {jsdoc},
     languageOptions: {
       parserOptions: {
-        project: [
-          'packages/*/tsconfig.json',
-          'packages/dsh-tau/tsconfig.client.json',
-          'services/*/tsconfig.json',
-        ],
+        project: ['packages/*/tsconfig.json', 'services/*/tsconfig.json'],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -237,12 +233,6 @@ export default defineConfig([
         },
       ],
     },
-  },
-  // A TAU's program, run by node, in no project.
-  {
-    files: ['examples/**/*.mts'],
-    extends: [tseslint.configs.disableTypeChecked],
-    languageOptions: {parserOptions: {project: false}},
   },
   {
     files: ['**/*.test.ts', '**/*.test.util.ts', '**/*.test.tsx'],

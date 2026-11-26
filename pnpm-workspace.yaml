@@ -8,3 +8,6 @@ allowBuilds:
   '@bufbuild/buf': false
   # The gateway runs a local box's terminals with it.
   node-pty: true
+# Run its scripts on what is installed, by the workspace this repository may be
+# a part of, too, and install only when asked.
+verifyDepsBeforeRun: false
