@@ -1,8 +1,5 @@
 packages:
   - packages/*
-  # Services of the gateway, examples and built in, each its fleet server's
-  # package.
-  - services/*
 allowBuilds:
   # buf's binary is its platform package, which needs no script.
   '@bufbuild/buf': false

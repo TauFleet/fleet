@@ -13,10 +13,10 @@ makes from each service's schema.
 | `@sleepymug/fleet-protocol` | The contracts every end shares: the gateway's and a box's APIs, the wire, the box's layout, the gateway's address, and `net` and `pack` | [docs/fleet-protocol](docs/fleet-protocol/index.md) |
 | `@sleepymug/fleet-box` | The helper, which runs in every box | [docs/fleet-box](docs/fleet-box/helper/index.md) |
 | `@sleepymug/fleet-service-client` | What a box's programs call its services with | [docs/fleet-service-client](docs/fleet-service-client/index.md) |
-| `@sleepymug/fleet-notes` (`services/notes`) | The example service | [docs/fleet-notes](docs/fleet-notes/index.md) |
 
 - Installing the gateway: [docs/install.md](docs/install.md).
-- Writing a service: [docs/fleet/services/writing.md](docs/fleet/services/writing.md).
+- Writing a service: [docs/fleet/services/writing.md](docs/fleet/services/writing.md), which walks through
+  the example service, fleet-notes, in a repository of its own: [TauFleet/notes](https://github.com/TauFleet/notes).
 - What fleet calls things: [docs/VOCAB.md](docs/VOCAB.md).
 
 ```
@@ -26,6 +26,5 @@ pnpm test
 pnpm lint
 ```
 
-`pnpm try:service` builds and tests the notes service out of the
-repository, from the packages as packed; `pnpm test:node-floor` runs the
+`pnpm test:node-floor` runs the
 tests of what runs in a box on the oldest Node it runs on, in Docker.

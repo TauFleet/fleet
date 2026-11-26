@@ -2,11 +2,9 @@
 
 How to write a service of the gateway (docs/fleet/services/index.md) in a
 repository of its own, from fleet's published packages: its schema, its
-fleet server, and its test. fleet-notes (docs/fleet-notes/index.md, `services/notes`) is the
-service this walks through; its sources are the code here. The files of
-the project below are those `pnpm try:service`
-(scripts/try-service-out-of-tree.mjs) builds fleet-notes' sources with, from
-fleet's packages as packed, and tests.
+fleet server, and its test. fleet-notes, in a repository of its own
+(https://github.com/TauFleet/notes), is the service this walks through,
+and its files the project's.
 
 A service is a Connect service, with fleet's parts around it:
 
@@ -23,89 +21,35 @@ A service is a Connect service, with fleet's parts around it:
 
 ## The project
 
-`package.json`: the server is the package's command; Connect and protobuf
-are the service's own, which fleet-sdk takes as peers, so that the
-service's generated code, its routes and fleet-sdk share one of each.
+A service's repository is a node package of its own:
 
-```json package.json
-{
-  "name": "my-notes",
-  "version": "0.1.0",
-  "type": "module",
-  "bin": {
-    "my-notes": "./lib/main.js"
-  },
-  "scripts": {
-    "gen": "buf generate",
-    "build": "tsc",
-    "test": "tsc && node --test \"lib/**/*.test.js\""
-  },
-  "dependencies": {
-    "@bufbuild/protobuf": "^2.17.0",
-    "@connectrpc/connect": "^2.3.0",
-    "@connectrpc/connect-node": "^2.3.0",
-    "@sleepymug/fleet-sdk": "^0.0.1"
-  },
-  "devDependencies": {
-    "@bufbuild/buf": "^1.75.0",
-    "@bufbuild/protoc-gen-es": "^2.17.0",
-    "@sleepymug/fleet": "^0.0.1",
-    "@types/node": "^22.18.13",
-    "typescript": "^6.0.3"
-  }
-}
-```
+- `package.json` (https://github.com/TauFleet/notes/blob/main/package.json): the server is the
+  package's command; Connect and protobuf are the service's own, which
+  fleet-sdk takes as peers, so that the service's generated code, its
+  routes and fleet-sdk share one of each; `@sleepymug/fleet` is a dev
+  dependency alone, for the test's gateway.
+- `tsconfig.json` (https://github.com/TauFleet/notes/blob/main/tsconfig.json): sources in `src`,
+  imported by their `.ts` names, built into `lib`.
+- `buf.yaml` (https://github.com/TauFleet/notes/blob/main/buf.yaml): the schema's module, `proto/`,
+  and its lint.
+- `buf.gen.yaml` (https://github.com/TauFleet/notes/blob/main/buf.gen.yaml): `pnpm gen` runs
+  protoc-gen-es, for the code, and fleet-sdk's protoc-gen-fleet, for
+  `descriptors.ts`, into `src/gen`, which `clean` empties first:
 
-`tsconfig.json`: sources in `src`, imported by their `.ts` names, built
-into `lib`.
-
-```json tsconfig.json
-{
-  "compilerOptions": {
-    "target": "es2024",
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
-    "strict": true,
-    "verbatimModuleSyntax": true,
-    "rewriteRelativeImportExtensions": true,
-    "skipLibCheck": true,
-    "types": ["node"],
-    "rootDir": "src",
-    "outDir": "lib"
-  },
-  "include": ["src"]
-}
-```
-
-`buf.yaml`, the schema's module, and its lint:
-
-```yaml buf.yaml
-version: v2
-modules:
-  - path: proto
-lint:
-  use:
-    - STANDARD
-```
-
-`buf.gen.yaml`: `pnpm gen` runs protoc-gen-es, for the code, and
-protoc-gen-fleet, for `descriptors.ts`, into `src/gen`, which `clean`
-empties first.
-
-```yaml buf.gen.yaml
-version: v2
-clean: true
-plugins:
-  - local: protoc-gen-es
-    out: src/gen
-    opt: [target=ts, import_extension=ts]
-  - local: protoc-gen-fleet
-    out: src/gen
-```
+  ```yaml
+  version: v2
+  clean: true
+  plugins:
+    - local: protoc-gen-es
+      out: src/gen
+      opt: [target=ts, import_extension=ts]
+    - local: protoc-gen-fleet
+      out: src/gen
+  ```
 
 ## The schema
 
-`proto/notes/v1/notes.proto` (services/notes/proto/notes/v1/notes.proto):
+`proto/notes/v1/notes.proto` (https://github.com/TauFleet/notes/blob/main/proto/notes/v1/notes.proto):
 the service, its methods and their messages, any protobuf has, streams
 too. The gateway makes the client of the schema a box's programs import,
 and its declarations, `index.d.ts`, the one thing an agent reads of the
@@ -118,7 +62,7 @@ the build.
 
 ## The routes
 
-`src/service.ts` (services/notes/src/service.ts): the routes are Connect's,
+`src/service.ts` (https://github.com/TauFleet/notes/blob/main/src/service.ts): the routes are Connect's,
 as any connect-node server has them, taking and giving the generated
 messages; a call refused is a `ConnectError`. What fleet adds is who calls:
 
@@ -170,7 +114,7 @@ of a box's every process.
 
 ## The server
 
-`src/main.ts` (services/notes/src/main.ts): connect to the gateway, serve
+`src/main.ts` (https://github.com/TauFleet/notes/blob/main/src/main.ts): connect to the gateway, serve
 the service, and wait to be stopped.
 
 ```ts
@@ -188,7 +132,7 @@ gateway's socket.
 
 ## The test
 
-`src/notes.test.ts` (services/notes/src/notes.test.ts): a gateway of the
+`src/notes.test.ts` (https://github.com/TauFleet/notes/blob/main/src/notes.test.ts): a gateway of the
 test's own, `TestGateway` (docs/fleet/index.md), serves the service as its
 server does, and a box made with it runs a program that imports its
 client, as an agent's would.

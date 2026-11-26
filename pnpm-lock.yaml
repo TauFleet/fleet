@@ -175,9 +175,6 @@ importers:
       '@sleepymug/fleet':
         specifier: workspace:*
         version: link:packages/fleet
-      '@sleepymug/fleet-notes':
-        specifier: workspace:*
-        version: link:services/notes
       '@types/node':
         specifier: 26.6.2
         version: 26.6.2
@@ -320,28 +317,6 @@ importers:
       '@types/node':
         specifier: 22.18.13
         version: 22.18.13
-
-  services/notes:
-    dependencies:
-      '@bufbuild/protobuf':
-        specifier: 2.17.0
-        version: 2.17.0
-      '@connectrpc/connect':
-        specifier: 2.3.0
-        version: 2.3.0(@bufbuild/protobuf@2.17.0)
-      '@sleepymug/fleet-sdk':
-        specifier: workspace:*
-        version: link:../../packages/fleet-sdk
-    devDependencies:
-      '@bufbuild/buf':
-        specifier: 1.75.0
-        version: 1.75.0
-      '@bufbuild/protoc-gen-es':
-        specifier: 2.17.0
-        version: 2.17.0(@bufbuild/protobuf@2.17.0)(supports-color@7.2.0)
-      '@sleepymug/fleet':
-        specifier: workspace:*
-        version: link:../../packages/fleet
 
 packages:
 

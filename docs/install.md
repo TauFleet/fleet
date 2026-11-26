@@ -9,7 +9,7 @@ On linux, with Docker on the PATH:
 
 1. The gateway, with its `fleet` command; and, if wanted, the example
    service, fleet-notes, whose client, `@fleet/notes`, every box made with
-   it then has (docs/fleet-notes/index.md):
+   it then has (https://github.com/TauFleet/notes):
 
    ```
    npm install --global @sleepymug/fleet @sleepymug/fleet-notes

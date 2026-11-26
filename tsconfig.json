@@ -5,7 +5,6 @@
     { "path": "packages/fleet-service-client" },
     { "path": "packages/fleet-box" },
     { "path": "packages/fleet-sdk" },
-    { "path": "packages/fleet" },
-    { "path": "services/notes" }
+    { "path": "packages/fleet" }
   ]
 }
