@@ -1,0 +1,97 @@
+syntax = "proto3";
+
+package fleet.gateway.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// The images boxes run, each admitted by a name of the gateway's. An image
+// is the box backend's, as it lists it, such as one Docker has pulled: the
+// gateway pulls none. It is admitted once it passes the compatibility
+// check, which runs it: the box's platform, `/bin/sh`, `kill` and `bash`,
+// Node, as new as the helper needs, on its PATH, and the helper, the gateway's,
+// which it copies into each box, run on that Node as a box runs it, as
+// the arguments of the image's entrypoint, if it has one, and found to
+// run as root, given the helper's variables. `default`, the gateway's own, is the image `fleet serve`
+// is given, admitted as the gateway needs it.
+service Images {
+  // Check an image the backend lists, and admit nothing.
+  rpc Check(CheckImageRequest) returns (CheckImageResponse);
+  // Check an image the backend lists, and admit it by a name, in place of
+  // what had the name: a box made from it runs it as it was then. One that
+  // fails the check is refused, NOT_COMPATIBLE, the check's report a
+  // detail of the error.
+  rpc Admit(AdmitImageRequest) returns (Image);
+  // The images admitted, `default` first, then by name.
+  rpc List(ListImagesRequest) returns (ListImagesResponse);
+  // Forget an image's name; the boxes made from it run it on. `default`
+  // stays.
+  rpc Remove(RemoveImageRequest) returns (RemoveImageResponse);
+}
+
+// An image, as admitted.
+message Image {
+  // Its name, which a box is made with: lowercase letters, digits and
+  // hyphens, a letter first.
+  string name = 1;
+  // The image, as the backend names it, such as `python:3.13-trixie`.
+  string ref = 2;
+  // The image itself, as the backend knows it then, such as Docker's
+  // `sha256:` id, which the boxes made from it run.
+  string id = 3;
+  // Its Node, which the helper runs on, by its absolute path.
+  string node = 4;
+  // That Node's version, such as v22.18.0.
+  string node_version = 5;
+  // What it is for, in a sentence, which the README of each box made from it
+  // says, as it was then, for the box's agents: what it has, such as its
+  // tools; empty for none, as `default` has.
+  string description = 6;
+  google.protobuf.Timestamp admitted_at = 7;
+}
+
+// One requirement of the compatibility check, as an image meets it.
+message Requirement {
+  // What it is: platform, sh, kill, bash, node or helper.
+  string name = 1;
+  bool met = 2;
+  // What it needs, such as `node 22.18 or later on the PATH`.
+  string needs = 3;
+  // What the image has, such as `v20.11.0 at /usr/bin/node`; `none` for
+  // nothing.
+  string found = 4;
+}
+
+message CheckImageRequest {
+  // The image, as the backend names it.
+  string image = 1;
+}
+
+// The compatibility check's report.
+message CheckImageResponse {
+  // The image itself, as the backend knows it.
+  string id = 1;
+  // Whether it meets every requirement.
+  bool compatible = 2;
+  repeated Requirement requirements = 3;
+}
+
+message AdmitImageRequest {
+  // Its name, which `default` is not.
+  string name = 1;
+  // The image, as the backend names it.
+  string image = 2;
+  // What it is for, in a sentence, for the README of each box made from it.
+  string description = 3;
+}
+
+message ListImagesRequest {}
+
+message ListImagesResponse {
+  repeated Image images = 1;
+}
+
+message RemoveImageRequest {
+  string name = 1;
+}
+
+message RemoveImageResponse {}

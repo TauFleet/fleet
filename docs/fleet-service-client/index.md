@@ -1,0 +1,72 @@
+# fleet-service-client
+
+What a service's client runs on, `@sleepymug/fleet-service-client`:
+the gateway stages it into each box's `/fleet/node_modules`, and each
+client the gateway makes imports it (docs/fleet/codegen.md). It
+turns the plain objects a program gives into the service's protobuf
+messages, by the schema the client embeds, calls the service in Connect's
+protocol and protobuf's binary form, and turns what comes back into plain
+objects again.
+
+## Provides
+
+- `schema(base64)`: a registry of the schema a client embeds.
+- `serviceClient(registry, typeName, name)`: the protobuf service
+  `typeName` of the service `name`, one function a method, by its name in lower camel case. A unary method
+  takes a plain request and answers a `Promise` of a plain response; one
+  that streams its responses answers an `AsyncIterable`, which a program
+  leaving the loop cancels; one that streams its requests takes an
+  iterable, or an async one. Each calls through `serviceTransport(name)`.
+- `serviceTransport(name)`: a Connect `Transport` to the service `name`,
+  at its path, `/services/<name>`, through the socket `serviceSocket()`
+  finds: in a box, the box's own, `$FLEET_SERVICES_SOCKET`, which the
+  helper gives every program it runs, or `/run/fleet/box/services.sock`;
+  elsewhere, the gateway's address (docs/fleet-sdk/index.md), where the
+  service is told the call is a client's. A package that is its service's
+  client, as tau is, calls its service through it, so that it names no
+  socket nor path of fleet's. Every transport to a socket in a program
+  shares one HTTP/2 connection to it, made as a call needs it, and again
+  once it is lost, which keeps no program alive once its calls are done.
+- `CallError`: a call the service, or fleet, failed, its `code` as Connect
+  names it, `'not_found'`, `'invalid_argument'`, `'unavailable'`, and its
+  message the service's own.
+- `toMessage(desc, plain)` and `toPlain(desc, message)`: the conversions;
+  `wellKnown(desc)` and `isLong(scalar)`, which the gateway's codegen declares by.
+
+## Plain objects
+
+A plain object is a message's fields by their JSON names:
+
+| Protobuf | Plain |
+|---|---|
+| `string`, `bool`, `double`, `float`, 32-bit integers | `string`, `boolean`, `number` |
+| 64-bit integers | `number`, exact up to 2^53; a `bigint` or a string is taken too |
+| `bytes` | `Uint8Array`, such as a Buffer |
+| an enum | its value's name, `'PRIORITY_HIGH'` |
+| `repeated` | an array |
+| `map<K, V>` | an object, its keys strings |
+| a oneof | its fields as any others, one given at most |
+| `google.protobuf.Timestamp` | a `Date`; an ISO string is taken too |
+| `google.protobuf.Duration` | a number of milliseconds |
+| `Struct`, `Value`, `ListValue` | the JSON they hold |
+| `StringValue` and the other wrappers | the value they wrap |
+
+A field left out of a request is its zero value; a response has every field
+but those whose presence it keeps and lacks, a message's or an `optional`
+one unset.
+
+## Design
+
+- **What does not fit is refused here**, before any call, saying where and
+  why: a field the message has not, with those it has, which catches a
+  misspelling; two of one oneof; a string as bytes, which would otherwise
+  be sent as something else; an enum name it has not, with those it has.
+- **It never throws Connect's errors**, which a program would need Connect
+  to read: a `CallError` carries the code as a string.
+
+## Built on
+
+- `@bufbuild/protobuf`, for the messages and their binary form.
+- `@connectrpc/connect` and `@connectrpc/connect-node`, for the calls.
+- `@sleepymug/fleet-protocol`, for the box's layout, the services' paths and
+  the gateway's address.

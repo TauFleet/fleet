@@ -1,0 +1,63 @@
+# Installing fleet
+
+The gateway, `fleet serve`, which keeps the boxes, Docker containers each
+with fleet's helper, which it copies in from what is installed, the images
+they run, and the services that plug into them (docs/fleet/index.md); and
+its own command, `fleet`.
+
+On linux, with Docker on the PATH:
+
+1. The gateway, with its `fleet` command; and, if wanted, the example
+   service, fleet-notes, whose client, `@fleet/notes`, every box made with
+   it then has (docs/fleet-notes/index.md):
+
+   ```
+   npm install --global @sleepymug/fleet @sleepymug/fleet-notes
+   ```
+
+   With pnpm, `pnpm approve-builds --global` for node-pty, which the gateway
+   runs a local box's terminals with.
+
+2. The gateway's own image, which boxes run unless made with another,
+   `node:26.9.0-trixie` unless `fleet serve --image` names another, which
+   Docker must have, since the gateway pulls none:
+
+   ```
+   docker pull node:26.9.0-trixie
+   ```
+
+   Any image with `/bin/sh`, and `kill`, `bash` and Node 22.18 or later on
+   its PATH, for Docker's platform, whose entrypoint, if it has one, runs
+   what it is given as root, as `docker-entrypoint.sh` of Node's images
+   does, may be admitted beside it, by a name a box is made with
+   (docs/fleet/cli/index.md), once the gateway runs:
+
+   ```
+   fleet image check <image>
+   fleet image admit <name> <image> --description '<what it has>'
+   ```
+
+   The description is what the README of each box made from the image
+   tells the box's agent it has, such as `git, curl and python3`.
+
+3. The gateway, in a terminal, or as a systemd user unit, its home
+   `~/.fleet` unless `$FLEET_HOME` names another (docs/fleet/cli/index.md);
+   and, beside it, each service, such as fleet-notes:
+
+   ```
+   fleet serve
+   fleet-notes
+   ```
+
+   Its clients reach it at its address, `$FLEET_SOCKET`, or
+   `~/.fleet/fleet.sock` (docs/fleet-sdk/index.md).
+
+- The helper the gateway copies into each box is fleet-box as installed
+  on the host, and so is each service's package, so the host must be
+  linux, on the architecture of Docker's server; and each box
+  mounts two folders of the host's, `gateway/` in the fleet home, the
+  gateway's boxes' socket, which its helper dials, and
+  `box-sockets/<id>/`, the box's own socket, which its programs dial
+  (docs/fleet/index.md),
+  so Docker's server must be the host's own, not a remote one or Docker
+  Desktop's VM.

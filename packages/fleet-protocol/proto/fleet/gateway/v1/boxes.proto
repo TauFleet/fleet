@@ -1,0 +1,117 @@
+syntax = "proto3";
+
+package fleet.gateway.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// The gateway's boxes: each a container with fleet's helper in it while it
+// runs, kept until it is removed, and running from its start until it is
+// stopped: when a box runs is its creator's to say, not the gateway's. A
+// box's own API, its files and processes, is fleet.box.v1.Box, which the
+// gateway carries to the helper of a started box at /boxes/<id>/.
+service Boxes {
+  // Make a box, stopped, with the services it names, each as registered
+  // now: what a box has is fixed when it is made.
+  rpc Create(CreateBoxRequest) returns (Box);
+  // Every box, oldest first, or those whose labels hold each of the given.
+  rpc List(ListBoxesRequest) returns (ListBoxesResponse);
+  // One box, with its state.
+  rpc Get(GetBoxRequest) returns (Box);
+  // Start a box, if it is not started, and answer once it is: it runs
+  // until it is stopped.
+  rpc Start(StartBoxRequest) returns (StartBoxResponse);
+  // Stop a box, whatever runs in it; what is in it stays.
+  rpc Stop(StopBoxRequest) returns (StopBoxResponse);
+  // Remove a box, running or not: its container and its record.
+  rpc Remove(RemoveBoxRequest) returns (RemoveBoxResponse);
+  // A box's state, now and at each change. The stream ends once the box is
+  // removed, or when the call is cancelled.
+  rpc Watch(WatchBoxRequest) returns (stream WatchBoxResponse);
+}
+
+// Where a box is in its life.
+enum BoxState {
+  BOX_STATE_UNSPECIFIED = 0;
+  // Its container is there, and does not run.
+  BOX_STATE_STOPPED = 1;
+  // Its container is starting, or its helper has not reached the gateway
+  // yet, or the box is being given its services.
+  BOX_STATE_STARTING = 2;
+  // Its helper is running, and serves the box.
+  BOX_STATE_STARTED = 3;
+  // It is being stopped.
+  BOX_STATE_STOPPING = 4;
+  // Its container was removed by other means: its owner makes another.
+  BOX_STATE_GONE = 5;
+}
+
+// A box, as the gateway keeps it.
+message Box {
+  // Its id, `box-` and 16 hex digits, which names its container.
+  string id = 1;
+  // The admitted image it runs, by its name.
+  string image = 2;
+  // What its creator says of it, which the gateway keeps, lists boxes by,
+  // and tells a service each call of the box's comes from.
+  map<string, string> labels = 3;
+  // The environment of every process in it, its services' with it.
+  map<string, string> env = 4;
+  // The services it has, by name.
+  repeated string services = 5;
+  reserved 6;
+  reserved "idle_stop_ms";
+  google.protobuf.Timestamp created_at = 7;
+  BoxState state = 8;
+}
+
+message CreateBoxRequest {
+  // An admitted image, by its name; `default`, the gateway's own, without
+  // it.
+  string image = 1;
+  map<string, string> labels = 2;
+  // The environment of every process in the box, over its services'.
+  map<string, string> env = 3;
+  // The services the box has, by name, each registered now.
+  repeated string services = 4;
+  reserved 5;
+  reserved "idle_stop_ms";
+}
+
+message ListBoxesRequest {
+  // Only the boxes whose labels hold each of these.
+  map<string, string> labels = 1;
+}
+
+message ListBoxesResponse {
+  repeated Box boxes = 1;
+}
+
+message GetBoxRequest {
+  string box = 1;
+}
+
+message StartBoxRequest {
+  string box = 1;
+}
+
+message StartBoxResponse {}
+
+message StopBoxRequest {
+  string box = 1;
+}
+
+message StopBoxResponse {}
+
+message RemoveBoxRequest {
+  string box = 1;
+}
+
+message RemoveBoxResponse {}
+
+message WatchBoxRequest {
+  string box = 1;
+}
+
+message WatchBoxResponse {
+  BoxState state = 1;
+}

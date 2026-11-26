@@ -1,0 +1,65 @@
+{
+  "name": "@sleepymug/fleet-protocol",
+  "version": "0.0.1",
+  "description": "fleet's contracts, shared by its ends: the gateway's API and a box's, as protobuf services; the paths and headers of the gateway's HTTP/2 surface; and where things lie in a box",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    "./gateway": {
+      "types": "./lib/gateway.d.ts",
+      "default": "./lib/gateway.js"
+    },
+    "./box": {
+      "types": "./lib/box.d.ts",
+      "default": "./lib/box.js"
+    },
+    "./wire": {
+      "types": "./lib/wire.d.ts",
+      "default": "./lib/wire.js"
+    },
+    "./layout": {
+      "types": "./lib/layout.d.ts",
+      "default": "./lib/layout.js"
+    },
+    "./address": {
+      "types": "./lib/address.d.ts",
+      "default": "./lib/address.js"
+    },
+    "./net": {
+      "types": "./lib/net/index.d.ts",
+      "default": "./lib/net/index.js"
+    },
+    "./pack": {
+      "types": "./lib/pack/index.d.ts",
+      "default": "./lib/pack/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "proto",
+    "!lib/**/*.test.*"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "gen": "buf generate",
+    "build": "tsc -b",
+    "prepack": "tsc -b",
+    "test": "node -e \"for (const path of ['lib', 'tsconfig.tsbuildinfo']) require('node:fs').rmSync(path, { recursive: true, force: true })\" && tsc -b && node --test \"lib/**/*.test.js\""
+  },
+  "peerDependencies": {
+    "@bufbuild/protobuf": "^2.17.0",
+    "@connectrpc/connect": "^2.3.0",
+    "@connectrpc/connect-node": "^2.3.0"
+  },
+  "devDependencies": {
+    "@bufbuild/protobuf": "2.17.0",
+    "@connectrpc/connect": "2.3.0",
+    "@connectrpc/connect-node": "2.3.0",
+    "@types/node": "22.18.13"
+  }
+}

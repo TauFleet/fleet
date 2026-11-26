@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package fleet.box.v1;
+
+// What the gateway asks of a box's helper alone, as the box starts: the
+// box's things of fleet's, its services' packages and clients and its
+// README, which the gateway composes from the box's services as one tree,
+// and the helper installs at /fleet. Which tree a box holds is the
+// gateway's to keep. The gateway never carries a client's calls to it.
+service Provision {
+  // Install a tree in place of the one the box holds, carried as a tar
+  // archive.
+  rpc Install(stream InstallRequest) returns (InstallResponse);
+}
+
+message InstallRequest {
+  bytes chunk = 1;
+}
+
+message InstallResponse {}
