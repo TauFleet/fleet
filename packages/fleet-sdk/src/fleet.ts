@@ -87,12 +87,13 @@ export class Fleet {
   }
 
   /**
-   * Make a box, stopped, with the services it names, each as registered now.
+   * Make a box, stopped, with the services it names, each as registered now,
+   * and give it to ask of.
    */
-  create(
+  async create(
     spec: MessageInitShape<typeof CreateBoxRequestSchema> = {},
-  ): Promise<Box> {
-    return this.boxes.create(spec);
+  ): Promise<FleetBox> {
+    return this.box((await this.boxes.create(spec)).id);
   }
 
   /** Every box, oldest first, or those whose labels hold each of `labels`. */

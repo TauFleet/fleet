@@ -97,10 +97,14 @@ export class TestGateway {
   async box(
     spec: MessageInitShape<typeof CreateBoxRequestSchema> = {},
   ): Promise<TestBox> {
-    const {id} = await this.fleet.create(spec);
-    const box = this.fleet.box(id);
+    const box = await this.fleet.create(spec);
     await box.start();
-    return new TestBox(id, box, this.driver.root(id), () => ++this.programs);
+    return new TestBox(
+      box.id,
+      box,
+      this.driver.root(box.id),
+      () => ++this.programs,
+    );
   }
 
   /**

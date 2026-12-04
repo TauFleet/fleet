@@ -14,8 +14,7 @@ of its own.
 import { Fleet } from '@sleepymug/fleet-sdk'
 
 const fleet = await Fleet.connect()                       // the gateway's address: $FLEET_SOCKET, or ~/.fleet/fleet.sock
-const { id } = await fleet.create({ labels: { who: 'me' }, services: ['notes'] })
-const box = fleet.box(id)
+const box = await fleet.create({ labels: { who: 'me' }, services: ['notes'] })  // made stopped
 await box.start()                                        // it runs until it is stopped
 await box.output(['ls', '/fleet'])                        // what it wrote to stdout
 for await (const { response } of box.api.spawn(requests())) { /* started, stdout, stderr, exit */ }
@@ -30,7 +29,8 @@ await fleet.close()                                      // what the client held
 |---|---|
 | `Fleet.connect({ socket?, log? })` | Connect to the gateway at its address, or at `socket`, which must answer now, else `FleetUnreachable`; `log` is told what goes wrong outside a call, as a tunnel lost. |
 | `boxes`, `images`, `services` | The gateway's own API, `fleet.gateway.v1.Boxes`, `Images` and `Services`, as Connect clients. |
-| `create(spec)`, `list(labels?)`, `imageList()`, `serviceList()` | `Boxes.Create`, `Boxes.List`, `Images.List` and `Services.List`. |
+| `create(spec)` | `Boxes.Create`: a box, stopped, as a `FleetBox`. |
+| `list(labels?)`, `imageList()`, `serviceList()` | `Boxes.List`, `Images.List` and `Services.List`. |
 | `box(id)` | A `FleetBox`, to ask of. |
 | `client(name, Service)` | A service's client, which calls it through the gateway as a client. |
 | `serve(definition)` | Serve a service to the gateway (docs/fleet/services/index.md), and settle once it is registered, its `Registration`, `{ spec, close() }`. |

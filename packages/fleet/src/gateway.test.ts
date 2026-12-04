@@ -35,12 +35,12 @@ test('a box made with a service has its client, which a program below /fleet imp
     services: [Echo],
     routes: echoRoutes(Echo),
   });
-  const made = await client.create({labels: {who: 'test'}, services: ['echo']});
+  const box = await client.create({labels: {who: 'test'}, services: ['echo']});
+  const made = await box.info();
   assert.deepEqual(made.services, ['echo']);
   assert.equal(made.state, BoxState.STOPPED);
-  const box = client.box(made.id);
   await box.start();
-  const root = driver.root(made.id);
+  const root = driver.root(box.id);
   // The helper made the folder for the box's programs.
   await writeFile(
     join(root, 'fleet', 'programs', 'say.mjs'),
@@ -58,7 +58,7 @@ test('a box made with a service has its client, which a program below /fleet imp
   ]);
   assert.deepEqual(JSON.parse(out), {
     text: 'hello',
-    from: made.id,
+    from: box.id,
     labels: {who: 'test'},
     repeated: ['again 1', 'again 2'],
   });
@@ -130,12 +130,11 @@ test("a service's package's commands are on a box's PATH, and the README and the
       ],
     ],
   );
-  const made = await client.create({services: ['echo']});
-  const box = client.box(made.id);
+  const box = await client.create({services: ['echo']});
   await box.start();
   assert.equal(await box.output(['say', 'hi', 'there']), 'hi there\n');
   const readme = await readFile(
-    join(driver.root(made.id), 'fleet', 'README.md'),
+    join(driver.root(box.id), 'fleet', 'README.md'),
     'utf8',
   );
   assert.match(
@@ -172,10 +171,9 @@ test("a service whose package is its client has it in a box's node_modules by th
     package: pkg,
     client: '`hello(who)` greets `who`.',
   });
-  const made = await client.create({services: ['echo']});
-  const box = client.box(made.id);
+  const box = await client.create({services: ['echo']});
   await box.start();
-  const root = driver.root(made.id);
+  const root = driver.root(box.id);
   await writeFile(
     join(root, 'fleet', 'programs', 'hello.mjs'),
     "import { hello } from '@acme/echo'\nconsole.log(hello('there'))\n",
@@ -217,11 +215,14 @@ test('a client calls a service through the gateway as a client; a box not made w
     '})',
     "call.end(JSON.stringify({ text: 'hi' }))",
   ].join('\n');
-  await client.box(bare.id).start();
+  await bare.start();
   const refused = JSON.parse(
-    await client
-      .box(bare.id)
-      .output([process.execPath, '--input-type=module', '--eval', program]),
+    await bare.output([
+      process.execPath,
+      '--input-type=module',
+      '--eval',
+      program,
+    ]),
   );
   assert.equal(refused.status, 404);
   assert.equal(refused.body.code, 'not_found');
@@ -230,10 +231,9 @@ test('a client calls a service through the gateway as a client; a box not made w
 
 test("a box's API: files written and read, folders listed, trees put and got, programs spawned with their input, and which", async t => {
   const {dir, client, driver} = await serving(t);
-  const made = await client.create({});
-  const box = client.box(made.id);
+  const box = await client.create({});
   await box.start();
-  const root = driver.root(made.id);
+  const root = driver.root(box.id);
   const file = join(root, 'work', 'notes.txt');
   async function* write() {
     yield create(WriteFileRequestSchema, {
@@ -332,10 +332,9 @@ test("a box's API: files written and read, folders listed, trees put and got, pr
 
 test("a box's files have versions a write can wait on, are replaced whole, keep their bits, resolve through symlinks, and are watched", async t => {
   const {client, driver} = await serving(t);
-  const made = await client.create({});
-  const box = client.box(made.id);
+  const box = await client.create({});
   await box.start();
-  const root = driver.root(made.id);
+  const root = driver.root(box.id);
   const file = join(root, 'work', 'notes.txt');
   const write = (content: string, start: Record<string, unknown>) =>
     (async function* () {
@@ -411,7 +410,7 @@ test("a box's files have versions a write can wait on, are replaced whole, keep 
 
 test('a spawned program is ended, its group with it, when its call is cancelled', async t => {
   const {client} = await serving(t);
-  const box = client.box((await client.create({})).id);
+  const box = await client.create({});
   await box.start();
   const controller = new AbortController();
   async function* spawn() {
@@ -456,7 +455,7 @@ test('a spawned program is ended, its group with it, when its call is cancelled'
 
 test("a terminal runs a program, with its box's token, takes what is typed, and says how it ended", async t => {
   const {client} = await serving(t);
-  const box = client.box((await client.create({})).id);
+  const box = await client.create({});
   await box.start();
   const typed = Promise.withResolvers<void>();
   async function* terminal() {
@@ -489,8 +488,7 @@ test("a terminal runs a program, with its box's token, takes what is typed, and 
 
 test('a box runs from its start until it is stopped, and its watch follows it', async t => {
   const {client} = await serving(t);
-  const made = await client.create({});
-  const box = client.box(made.id);
+  const box = await client.create({});
   const states: Array<BoxState | 'removed'> = [];
   const stop = box.watch(state => {
     states.push(state);
@@ -524,7 +522,7 @@ test('a box runs from its start until it is stopped, and its watch follows it', 
 
 test("a call of a box's API needs the box started, which the call does not do", async t => {
   const {client} = await serving(t);
-  const box = client.box((await client.create({})).id);
+  const box = await client.create({});
   await assert.rejects(
     box.api.which({command: 'sh'}),
     (error: unknown) => reasonOf(error) === Reason.NOT_STARTED,
@@ -548,18 +546,17 @@ test("a service gone fails its calls, and the box's client calls it again once i
   await assert.rejects(client.serve(definition), (error: unknown) =>
     /another server serves echo/u.test(String(error)),
   );
-  const made = await client.create({services: ['echo']});
-  const box = client.box(made.id);
-  const program = join(driver.root(made.id), 'fleet', 'programs', 'say.mjs');
+  const box = await client.create({services: ['echo']});
+  const program = join(driver.root(box.id), 'fleet', 'programs', 'say.mjs');
   await box.start();
-  await mkdir(join(driver.root(made.id), 'fleet', 'programs'), {
+  await mkdir(join(driver.root(box.id), 'fleet', 'programs'), {
     recursive: true,
   });
   await writeFile(
     program,
     "import { echo } from '@fleet/echo'\ntry { console.log((await echo.say({ text: 'x' })).from) } catch (error) { console.log(error.code === 'not_found' ? 'not found' : String(error)) }\n",
   );
-  assert.equal((await box.output([process.execPath, program])).trim(), made.id);
+  assert.equal((await box.output([process.execPath, program])).trim(), box.id);
   first.close();
   await until(
     () => client.serviceList().then(list => list.length === 0),
@@ -571,7 +568,7 @@ test("a service gone fails its calls, and the box's client calls it again once i
     'not found',
   );
   await client.serve(definition);
-  assert.equal((await box.output([process.execPath, program])).trim(), made.id);
+  assert.equal((await box.output([process.execPath, program])).trim(), box.id);
 });
 
 test("the gateway restarted, a running box's helper dials it again, and a service's server opens its tunnel again", async t => {
@@ -585,8 +582,7 @@ test("the gateway restarted, a running box's helper dials it again, and a servic
     services: [Echo],
     routes: echoRoutes(Echo),
   });
-  const made = await client.create({services: ['echo']});
-  const box = client.box(made.id);
+  const box = await client.create({services: ['echo']});
   await box.start();
   await server.restart();
   await until(
@@ -618,16 +614,15 @@ test('a box is given its tree once, as its record keeps, and again once its reco
     services: [Echo],
     routes: echoRoutes(Echo),
   });
-  const made = await client.create({services: ['echo']});
-  const box = client.box(made.id);
+  const box = await client.create({services: ['echo']});
   await box.start();
-  const recordFile = join(paths.boxes, `${made.id}.json`);
+  const recordFile = join(paths.boxes, `${box.id}.json`);
   const record = JSON.parse(await readFile(recordFile, 'utf8')) as {
     tree?: string;
   };
   const tree = record.tree;
   assert.match(tree ?? '', /^[0-9a-f]{64}$/u);
-  const readme = join(driver.root(made.id), 'fleet', 'README.md');
+  const readme = join(driver.root(box.id), 'fleet', 'README.md');
   assert.deepEqual((await readdir(dirname(readme))).sort(), [
     'README.md',
     'node_modules',
@@ -692,10 +687,9 @@ test('a box is recorded before its container is made: a record not written, or a
 
   // As if the gateway died once the record was written, before the container
   // was made.
-  const made = await client.create({});
-  await driver.lose(made.id);
+  const box = await client.create({});
+  await driver.lose(box.id);
   await server.restart();
-  const box = client.box(made.id);
   await assert.rejects(
     box.start(),
     (error: unknown) => reasonOf(error) === Reason.BOX_GONE,
@@ -733,21 +727,20 @@ test('an image the backend lists is admitted by a name once it passes the check,
     (await client.imageList()).map(image => image.name),
     ['default', 'tools'],
   );
-  const made = await client.create({image: 'tools'});
-  assert.equal(made.image, 'tools');
+  const box = await client.create({image: 'tools'});
+  assert.equal((await box.info()).image, 'tools');
   const plain = await client.create({});
-  assert.equal(plain.image, 'default');
+  assert.equal((await plain.info()).image, 'default');
   await client.images.remove({name: 'tools'});
   assert.deepEqual(
     (await client.imageList()).map(image => image.name),
     ['default'],
   );
-  const box = client.box(made.id);
   await box.start();
   assert.equal((await box.info()).image, 'tools');
   // Its README says what it runs, as admitted when it was made.
   const readme = await readFile(
-    join(driver.root(made.id), 'fleet', 'README.md'),
+    join(driver.root(box.id), 'fleet', 'README.md'),
     'utf8',
   );
   assert.match(
@@ -755,12 +748,12 @@ test('an image the backend lists is admitted by a name once it passes the check,
     /^# This box\n\nIt runs the image `tools`, `tools`: More tools\.\nIts programs run as root, with Node\.js v[\d.]+ at \/\S+, and `\/bin\/sh`, `kill` and `bash` on the PATH\.\n/u,
   );
   // A box from another image, with the same services, has a tree of its own.
-  await client.box(plain.id).start();
+  await plain.start();
   const treeOf = async (id: string): Promise<string | undefined> =>
     (
       JSON.parse(await readFile(join(paths.boxes, `${id}.json`), 'utf8')) as {
         tree?: string;
       }
     ).tree;
-  assert.notEqual(await treeOf(made.id), await treeOf(plain.id));
+  assert.notEqual(await treeOf(box.id), await treeOf(plain.id));
 });
