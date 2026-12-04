@@ -1,4 +1,5 @@
-- Commit directly to main branch for now.
+- Commit to the dev branch by default; merge it into main only when told
+  to explicitly.
 - Don't leave co-developed notes in commit message.
 - fleet is the gateway and what plugs into it, and knows nothing of its
   harnesses or of tau: keep it so.
