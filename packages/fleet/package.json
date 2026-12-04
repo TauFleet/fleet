@@ -1,19 +1,16 @@
 {
   "name": "@sleepymug/fleet",
   "version": "0.0.1",
-  "description": "fleet's gateway, the hub everything dials: it keeps boxes, containers each with fleet's helper in it, and their lifetime; takes in services, whose servers serve them over tunnels they open; and carries each call to where it goes, a box's to its helper, a service's to its server",
+  "description": "fleet's client: the gateway's SDK, its boxes, their lives and their API, for a harness; a service served over a tunnel to the gateway, for its server; and who calls a service, as the gateway says; and its command, fleet, which shows and drives its boxes, images and services",
   "type": "module",
   "bin": {
-    "fleet": "./lib/cli/main.js"
+    "fleet": "./lib/cli/main.js",
+    "protoc-gen-fleet": "./lib/protoc-gen-fleet.js"
   },
   "exports": {
-    "./gateway": {
+    ".": {
       "types": "./lib/index.d.ts",
       "default": "./lib/index.js"
-    },
-    "./testing": {
-      "types": "./lib/testing.d.ts",
-      "default": "./lib/testing.js"
     },
     "./package.json": "./package.json"
   },
@@ -30,12 +27,7 @@
     "test": "node -e \"for (const path of ['lib', 'tsconfig.tsbuildinfo']) require('node:fs').rmSync(path, { recursive: true, force: true })\" && tsc -b && node --test \"lib/**/*.test.js\""
   },
   "dependencies": {
-    "@bufbuild/protoplugin": "2.17.0",
-    "@sleepymug/fleet-box": "workspace:*",
-    "@sleepymug/fleet-protocol": "workspace:*",
-    "@sleepymug/fleet-sdk": "workspace:*",
-    "@sleepymug/fleet-service-client": "workspace:*",
-    "node-pty": "1.2.0-beta.15"
+    "@sleepymug/fleet-protocol": "workspace:*"
   },
   "peerDependencies": {
     "@bufbuild/protobuf": "^2.17.0",
@@ -47,7 +39,6 @@
     "@bufbuild/protobuf": "2.17.0",
     "@connectrpc/connect": "2.3.0",
     "@connectrpc/connect-node": "2.3.0",
-    "@types/node": "22.18.13",
-    "typescript": "6.0.3"
+    "@types/node": "22.18.13"
   }
 }

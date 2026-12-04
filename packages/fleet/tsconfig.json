@@ -5,10 +5,5 @@
     "outDir": "lib"
   },
   "include": ["src"],
-  "references": [
-    { "path": "../fleet-protocol" },
-    { "path": "../fleet-service-client" },
-    { "path": "../fleet-box" },
-    { "path": "../fleet-sdk" }
-  ]
+  "references": [{ "path": "../fleet-protocol" }]
 }

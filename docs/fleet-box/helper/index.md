@@ -5,7 +5,7 @@ box at `/opt/fleet` as it makes it, and the box's image's own Node runs,
 24 or later, as its package's `engines` says: each box's command, or the
 arguments of its image's entrypoint, which runs it, as the gateway's
 compatibility check finds an image's does. It dials the
-gateway (docs/fleet/index.md) on the socket the box mounts, opens a tunnel
+gateway (docs/fleet-gateway/index.md) on the socket the box mounts, opens a tunnel
 naming its box, and serves the box's API over it, which the gateway carries
 to it from its clients. The box's programs reach its services on the box's
 own socket, the gateway's, never through the helper. It ends what it
@@ -29,7 +29,7 @@ started as the box stops.
 
 What it serves over its tunnel, fleet.box.v1 (fleet-protocol's box), all of
 `Box` but `Box.Terminal`, which the gateway serves through the box's driver
-(docs/fleet/index.md):
+(docs/fleet-gateway/index.md):
 
 | Method | What it does |
 |---|---|

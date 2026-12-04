@@ -273,7 +273,7 @@ export const RemoveImageResponseSchema: GenMessage<RemoveImageResponse> = /*@__P
  * Node, as new as the helper needs, on its PATH, and the helper, the gateway's,
  * which it copies into each box, run on that Node as a box runs it, as
  * the arguments of the image's entrypoint, if it has one, and found to
- * run as root, given the helper's variables. `default`, the gateway's own, is the image `fleet serve`
+ * run as root, given the helper's variables. `default`, the gateway's own, is the image `fleet-gateway`
  * is given, admitted as the gateway needs it.
  *
  * @generated from service fleet.gateway.v1.Images

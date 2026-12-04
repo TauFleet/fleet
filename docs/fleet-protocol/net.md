@@ -4,7 +4,7 @@ How fleet's ends reach one another over HTTP/2,
 `@sleepymug/fleet-protocol/net`, part of fleet-protocol
 (docs/fleet-protocol/index.md),
 knowing nothing of boxes or services: the gateway, the helper and
-fleet-sdk all dial, listen, tunnel and carry calls with it, and none of
+the fleet SDK all dial, listen, tunnel and carry calls with it, and none of
 them imports another for it.
 
 ## Provides
@@ -47,6 +47,6 @@ them imports another for it.
 
 - Node's `net`, `http` and `http2`.
 - `@connectrpc/connect` and `@connectrpc/connect-node`, as peers
-  (docs/fleet-sdk/index.md): their session
+  (docs/fleet/index.md): their session
   manager, for `dial`, their transports, and their protocols' error forms,
   for `refuse`.

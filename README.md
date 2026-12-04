@@ -8,14 +8,14 @@ makes from each service's schema.
 
 | Package | What it is | Docs |
 |---|---|---|
-| `@sleepymug/fleet` | The gateway, `fleet serve`, its `fleet` command, its codegen, and a gateway for tests, `@sleepymug/fleet/testing` | [docs/fleet](docs/fleet/index.md) |
-| `@sleepymug/fleet-sdk` | What harnesses and services' servers reach the gateway with, and `protoc-gen-fleet`, which makes the schema a server stages | [docs/fleet-sdk](docs/fleet-sdk/index.md) |
+| `@sleepymug/fleet` | The fleet SDK: what harnesses and services' servers reach the gateway with; the `fleet` command, its clients'; and `protoc-gen-fleet`, which makes the schema a server stages | [docs/fleet](docs/fleet/index.md) |
+| `@sleepymug/fleet-gateway` | The gateway, run by `fleet-gateway`, its codegen, and a gateway for tests, `@sleepymug/fleet-gateway/testing` | [docs/fleet-gateway](docs/fleet-gateway/index.md) |
 | `@sleepymug/fleet-protocol` | The contracts every end shares: the gateway's and a box's APIs, the wire, the box's layout, the gateway's address, and `net` and `pack` | [docs/fleet-protocol](docs/fleet-protocol/index.md) |
 | `@sleepymug/fleet-box` | The helper, which runs in every box | [docs/fleet-box](docs/fleet-box/helper/index.md) |
 | `@sleepymug/fleet-service-client` | What a box's programs call its services with | [docs/fleet-service-client](docs/fleet-service-client/index.md) |
 
 - Installing the gateway: [docs/install.md](docs/install.md).
-- Writing a service: [docs/fleet/services/writing.md](docs/fleet/services/writing.md), which walks through
+- Writing a service: [docs/fleet-gateway/services/writing.md](docs/fleet-gateway/services/writing.md), which walks through
   the example service, fleet-notes, in a repository of its own: [TauFleet/notes](https://github.com/TauFleet/notes).
 - What fleet calls things: [docs/VOCAB.md](docs/VOCAB.md).
 

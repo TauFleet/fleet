@@ -39,11 +39,11 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
   | `GATEWAY_VARIABLE`, `TOKEN_VARIABLE`, `ROOT_VARIABLE` | the helper's: `FLEET_GATEWAY`, `FLEET_BOX_TOKEN`, `FLEET_BOX_ROOT` |
   | `HELPER_CHECK_VARIABLE`, `HELPER_CHECK_MARK`, `HelperCheckReport` | `FLEET_HELPER_CHECK`, given the helper in the compatibility check alone, which then prints one line, `fleet-helper-check` and its report's JSON, its uid and whether it was given the gateway's socket and the box's token, and exits |
   | `CLIENT_SCOPE`, `clientPackage(name)` | `@fleet`, and `@fleet/<name>` |
-  | `DEFAULT_IMAGE`, `DEFAULT_IMAGE_NAME` | `node:26.9.0-trixie`, the gateway's own image unless `fleet serve --image` names another, admitted as `default` |
+  | `DEFAULT_IMAGE`, `DEFAULT_IMAGE_NAME` | `node:26.9.0-trixie`, the gateway's own image unless `fleet-gateway --image` names another, admitted as `default` |
 
 - `@sleepymug/fleet-protocol/address`: `gatewayAddress(env)`, where a
   client reaches the gateway, `$FLEET_SOCKET` (`ADDRESS_VARIABLE`), or
-  `~/.fleet/fleet.sock` (docs/fleet-sdk/index.md).
+  `~/.fleet/fleet.sock` (docs/fleet/index.md).
 - `@sleepymug/fleet-protocol/net`: how fleet's ends reach one another over
   HTTP/2, listening, dialing, tunnels and calls carried
   (docs/fleet-protocol/net.md).
@@ -62,6 +62,6 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
 
 ## Built on
 
-`@bufbuild/protobuf`, as a peer (docs/fleet-sdk/index.md), for the
+`@bufbuild/protobuf`, as a peer (docs/fleet/index.md), for the
 generated code; `@connectrpc/connect` and `@connectrpc/connect-node`, as
 peers, for `net`.

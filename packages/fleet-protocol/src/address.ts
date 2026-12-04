@@ -1,7 +1,7 @@
 /**
  * Where a client reaches the gateway: its address, which is all a client
  * knows of it. The gateway's home, where it keeps its things, is the
- * gateway's alone (@sleepymug/fleet/gateway's `fleetHome`).
+ * gateway's alone (@sleepymug/fleet-gateway/gateway's `fleetHome`).
  * @module @sleepymug/fleet-protocol/address
  */
 

@@ -26,6 +26,7 @@
     "@bufbuild/buf": "1.75.0",
     "@bufbuild/protoc-gen-es": "2.17.0",
     "@sleepymug/fleet": "workspace:*",
+    "@sleepymug/fleet-gateway": "workspace:*",
     "@types/node": "26.6.2",
     "eslint": "9.39.5",
     "eslint-plugin-jsdoc": "65.5.0",

@@ -7,7 +7,7 @@ uses. fleet's docs and code use these, and no others.
 
 | Name | What it is |
 |---|---|
-| **gateway** | The one process everything dials: it keeps the boxes and their lifetime, takes in the services that plug into it, and carries each call to where it goes, a box's to its helper, a service's to its server. `fleet serve` runs it. |
+| **gateway** | The one process everything dials: it keeps the boxes and their lifetime, takes in the services that plug into it, and carries each call to where it goes, a box's to its helper, a service's to its server. `fleet-gateway` runs it, `@sleepymug/fleet-gateway`'s command. |
 | **host** | The machine the gateway runs on. A **host path** is a path there, as `box.putPath` names one. |
 | **fleet home** | The gateway's folder on the host, `$FLEET_HOME` or `~/.fleet`: its sockets, its boxes' records, its specs and its store; the gateway's alone, which no client reads or names. |
 | **clients' socket** | `fleet.sock` in the fleet home, its owner's alone, on which harnesses and fleet servers reach the gateway. |
@@ -19,14 +19,14 @@ uses. fleet's docs and code use these, and no others.
 | **box token** | A box's secret, 32 random bytes, which the gateway gives its container as `$FLEET_BOX_TOKEN`, keeping only its hash: the helper says it on its tunnel and on each call it carries, and the gateway knows the box by it alone. A box's id is a name, which others see; its token, no one else. |
 | **driver** | What keeps a box's container for the gateway, making, starting, stopping and removing it: Docker's, or a local folder's, for trying fleet out. |
 | **image** | What a box runs, one its backend has, such as Docker's: the task's tools, with Node 22.18 or later; the gateway copies the helper in. |
-| **admitted image** | An image the gateway admitted by a name, which a box is made with, once it passed the compatibility check; kept by its id then. `default`, the gateway's own, `node:26.9.0-trixie` unless `fleet serve --image` names another. |
+| **admitted image** | An image the gateway admitted by a name, which a box is made with, once it passed the compatibility check; kept by its id then. `default`, the gateway's own, `node:26.9.0-trixie` unless `fleet-gateway --image` names another. |
 | **compatibility check** | What an image must have for a box to run it, as requirements, each met or not: the boxes' platform, `/bin/sh`, `kill`, `bash` and Node 22.18 or later on its PATH, and the helper running on it as a box runs it, through the image's entrypoint if it has one, as root, given its variables. |
 | **helper** | fleet's process in a running box, its command, or its entrypoint's arguments, which the entrypoint runs: it dials the gateway, and serves the box API over its tunnel. |
 | **box API** | `fleet.box.v1`, a box's calls, which its helper serves, but its terminals, which the gateway does: `Box`, its processes, terminals and files, and `Provision`, which the gateway alone asks. |
 | **tunnel** | A connection a helper or a fleet server dials to the gateway, a WebSocket at `/fleet/tunnel`, over which the gateway then calls the dialer: what lets the gateway, which dials nothing, reach either on a machine of its own. |
 | **labels** | What a box's creator says of it, keys and values, which the gateway keeps, lists boxes by, and tells a fleet server with each call from the box. |
 | **harness** | A client of the gateway that makes boxes and runs agents in them, such as dsh-tau. |
-| **fleet-sdk** | What harnesses and fleet servers talk to the gateway with: `Fleet`, its boxes, each a `FleetBox`, and `fleet.serve`, which registers a service. |
+| **fleet SDK** | `@sleepymug/fleet`, what harnesses and fleet servers talk to the gateway with: `Fleet`, its boxes, each a `FleetBox`, and `fleet.serve`, which registers a service; and `fleet`, the command, built on it. |
 
 ## Services
 
@@ -60,7 +60,9 @@ uses. fleet's docs and code use these, and no others.
 
 | Name | What took its place |
 |---|---|
-| fleet host, host, for the process `fleet serve` runs | The gateway; host is the machine alone. |
+| fleet host, host, for the process `fleet-gateway` runs | The gateway; host is the machine alone. |
+| `fleet serve`, the gateway's command | `fleet-gateway`; `fleet` is its clients' alone. |
+| fleet-sdk, the SDK's package | `@sleepymug/fleet`, the fleet SDK; the gateway is `@sleepymug/fleet-gateway`. |
 | gateway, for a service's process on the host | Its fleet server. |
 | the means of calling a service | Its client, and its package. |
 | channel, a box's connection to the gateway | The helper's tunnel. |

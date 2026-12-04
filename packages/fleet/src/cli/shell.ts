@@ -10,7 +10,7 @@ import {
   type TerminalRequest,
   TerminalRequestSchema,
 } from '@sleepymug/fleet-protocol/box';
-import type {FleetBox} from '@sleepymug/fleet-sdk';
+import type {FleetBox} from '../box.ts';
 
 /** Run `argv` on a terminal in `box`, and give back its exit code. */
 export async function shell(box: FleetBox, argv: string[]): Promise<number> {

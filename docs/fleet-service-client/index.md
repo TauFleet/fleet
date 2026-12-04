@@ -2,7 +2,7 @@
 
 What a service's client runs on, `@sleepymug/fleet-service-client`:
 the gateway stages it into each box's `/fleet/node_modules`, and each
-client the gateway makes imports it (docs/fleet/codegen.md). It
+client the gateway makes imports it (docs/fleet-gateway/codegen.md). It
 turns the plain objects a program gives into the service's protobuf
 messages, by the schema the client embeds, calls the service in Connect's
 protocol and protobuf's binary form, and turns what comes back into plain
@@ -21,7 +21,7 @@ objects again.
   at its path, `/services/<name>`, through the socket `serviceSocket()`
   finds: in a box, the box's own, `$FLEET_SERVICES_SOCKET`, which the
   helper gives every program it runs, or `/run/fleet/box/services.sock`;
-  elsewhere, the gateway's address (docs/fleet-sdk/index.md), where the
+  elsewhere, the gateway's address (docs/fleet/index.md), where the
   service is told the call is a client's. A package that is its service's
   client, as tau is, calls its service through it, so that it names no
   socket nor path of fleet's. Every transport to a socket in a program

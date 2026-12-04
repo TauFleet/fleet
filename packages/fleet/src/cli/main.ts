@@ -1,38 +1,23 @@
 #!/usr/bin/env node
 /**
- * `fleet` (docs/fleet/cli/index.md): `fleet serve` runs the gateway in its
- * home, on its sockets; the other commands are its clients: they list,
- * make, start, stop and remove boxes, run programs and shells in them,
- * check, admit, list and forget the images boxes run, and list the
- * services.
+ * `fleet` (docs/fleet/cli/index.md), the gateway's clients: they list, make,
+ * start, stop and remove boxes, run programs and shells in them, check,
+ * admit, list and forget the images boxes run, and list the services.
  * @module @sleepymug/fleet/cli/main
  */
 
-import {join} from 'node:path';
 import {parseArgs} from 'node:util';
 import {
   BoxState,
   type CheckImageResponse,
 } from '@sleepymug/fleet-protocol/gateway';
-import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
-import {Fleet, reportOf} from '@sleepymug/fleet-sdk';
-import {DockerDriver} from '../boxes/docker.ts';
-import type {BoxDriver} from '../boxes/driver.ts';
-import {LocalDriver} from '../boxes/local.ts';
-import {FleetGateway} from '../gateway.ts';
-import {fleetHome, fleetPaths} from '../home.ts';
-import {serve} from '../http/server.ts';
-import {systemPlatform} from '../platform.ts';
-import {messageOf} from '../util/error.ts';
+import {reportOf} from '../errors.ts';
+import {Fleet} from '../fleet.ts';
 import {shell} from './shell.ts';
 
 const USAGE = `Usage: fleet <command>
 
 Commands:
-  serve [--image <image>] [--driver docker|local]
-                                run the gateway, until interrupted; the boxes
-                                it started run on; its own image, admitted as
-                                default, ${DEFAULT_IMAGE} unless given
   box list [--json]             list the boxes: id, state, image, services,
                                 labels
   box create [--image <name>] [--label <key>=<value>]... [--service <name>]...
@@ -58,10 +43,14 @@ Commands:
   image list [--json]           list the images admitted: name, image, Node
   image rm <name>...            forget images' names
 
-fleet serve keeps the gateway's home in $FLEET_HOME, or ~/.fleet, and serves
-its clients on fleet.sock there; the other commands reach the gateway at
-$FLEET_SOCKET, or ~/.fleet/fleet.sock.
+The commands reach the gateway, which fleet-gateway runs, at $FLEET_SOCKET,
+or ~/.fleet/fleet.sock.
 `;
+
+/** What a thrown value says: an error's message, or the value as text. */
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 /** A mistake in the command line, answered with a pointer to the usage. */
 class UsageError extends Error {}
@@ -100,59 +89,6 @@ function pairs(
 }
 
 const commands: Record<string, (args: string[]) => Promise<void>> = {
-  async serve(args) {
-    const {values, positionals} = parseArgs({
-      args,
-      allowPositionals: true,
-      options: {image: {type: 'string'}, driver: {type: 'string'}},
-    });
-    if (positionals.length > 0) {
-      throw new UsageError('serve takes no arguments');
-    }
-    const paths = fleetPaths(fleetHome());
-    const platform = systemPlatform();
-    let driver: BoxDriver;
-    if (values.driver === undefined || values.driver === 'docker') {
-      driver = new DockerDriver({gatewayDir: paths.gatewayDir});
-    } else if (values.driver === 'local') {
-      driver = new LocalDriver({
-        dir: join(paths.home, 'local-boxes'),
-        gatewaySocket: paths.gatewaySocket,
-        log: platform.log,
-      });
-    } else {
-      throw new UsageError('--driver takes docker or local');
-    }
-    const gateway = await FleetGateway.open({
-      paths,
-      driver,
-      platform,
-      image: values.image ?? DEFAULT_IMAGE,
-    });
-    const served = await serve(
-      gateway,
-      {clients: paths.socket, boxes: paths.gatewaySocket},
-      platform.log,
-    );
-    platform.log(
-      `serving on ${paths.socket}, and to its boxes on ${paths.gatewaySocket}`,
-    );
-    if (values.driver === 'local') {
-      platform.log('its boxes are folders here, which nothing isolates');
-    }
-    await new Promise<void>(resolve => {
-      for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-        process.once(signal, () => {
-          resolve();
-        });
-      }
-    });
-    await served.close();
-    // Its boxes run on, and their helpers dial the next gateway, unless the
-    // driver's cannot outlive it.
-    await driver.close?.();
-  },
-
   async box(args) {
     const [verb, ...rest] = args;
     switch (verb) {

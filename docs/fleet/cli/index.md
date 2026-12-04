@@ -1,17 +1,13 @@
 # fleet/cli
 
-`fleet`, the gateway's command: `fleet serve` runs the gateway
-(docs/fleet/index.md); the others are its clients, which show its boxes,
-images and services, make, start, stop and remove boxes, run programs and
-shells in them, and check, admit and forget the images boxes run.
+`fleet`, the gateway's clients' command (docs/fleet-gateway/index.md): it
+shows the gateway's boxes, images and services, makes, starts, stops and
+removes boxes, runs programs and shells in them, and checks, admits and
+forgets the images boxes run.
 
 ## Provides
 
 ```
-fleet serve [--image <image>] [--driver docker|local]
-                              run the gateway, until interrupted; the boxes
-                              it started run on; its own image, admitted as
-                              default, node:26.9.0-trixie unless given
 fleet box list [--json]       list the boxes: id, state, image, services,
                               labels
 fleet box create [--image <name>] [--label <key>=<value>]... [--service <name>]...
@@ -38,18 +34,9 @@ fleet image list [--json]     list the images admitted: name, image, Node
 fleet image rm <name>...      forget images' names
 ```
 
-- `fleet serve` keeps the gateway's home in `$FLEET_HOME`, or `~/.fleet`,
-  and serves its clients on `fleet.sock` there; the other commands reach
-  the gateway at its address, `$FLEET_SOCKET`, or `~/.fleet/fleet.sock`
-  (docs/fleet-sdk/index.md).
-- `serve` admits `--image`, an image Docker has, as `default`, which each
-  box made without an image of its own runs; one that is not compatible is
-  said in its log, and each box that needs it is refused until Docker has
-  one that is. `--driver local` makes each box a folder in the home, and
-  every image this machine itself, and its helper a
-  process here, which nothing isolates. It runs until SIGINT or SIGTERM;
-  its boxes run on, and their helpers dial the next gateway, but local
-  ones, which it stops.
+- The commands reach the gateway, which `fleet-gateway` runs
+  (docs/fleet-gateway/index.md#the-command), at its address,
+  `$FLEET_SOCKET`, or `~/.fleet/fleet.sock` (docs/fleet/index.md).
 - `image admit`'s description is for the agents in the boxes made from
   the image, whose README says it, as it was when each was made: what the
   image has beyond what every box has, such as `git, curl, python3 and
@@ -73,7 +60,7 @@ fleet image rm <name>...      forget images' names
 
   An image admitted by a name takes the place of what had it; `image rm`
   forgets a name, and the boxes made from it run on. `default` is
-  `serve`'s to name.
+  `fleet-gateway`'s to name.
 - `box exec` and `box sh` start the box if it is not started, and leave it
   running; `box sh` puts this terminal in raw mode, and follows its size.
 - `--json` prints what the gateway answers, as JSON, in place of the table.
@@ -84,5 +71,4 @@ fleet image rm <name>...      forget images' names
 
 ## Built on
 
-- `FleetGateway` and `serve`, for `serve`; `@sleepymug/fleet-sdk`, for the
-  others (docs/fleet-sdk/index.md).
+- `Fleet`, the fleet SDK's client of the gateway (docs/fleet/index.md).

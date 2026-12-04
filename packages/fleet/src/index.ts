@@ -1,16 +1,20 @@
 /**
- * `@sleepymug/fleet/gateway`: the gateway, for a process of one's own
- * choosing, as `fleet serve` (./cli/main.ts) and a test run one.
- * - {@link FleetGateway}, put together from its home, its driver and its
- *   platform, and {@link serve}, which serves it on its sockets.
- * - {@link DockerDriver} and {@link LocalDriver}, where its boxes are.
- * @module @sleepymug/fleet/gateway
+ * `@sleepymug/fleet`: the gateway's client (./fleet.ts), its boxes
+ * (./box.ts), a service served to it (./serve.ts), who calls a service
+ * (./caller.ts), and the gateway's failures (./errors.ts).
+ * @module @sleepymug/fleet
  */
 
-export {FleetGateway, type BoxListener, type GatewayDeps} from './gateway.ts';
-export {serve, type Serving, type Sockets} from './http/server.ts';
-export {fleetHome, fleetPaths, type FleetPaths} from './home.ts';
-export {systemPlatform, type Platform} from './platform.ts';
-export type {BoxDriver, ContainerSpec, ContainerState} from './boxes/driver.ts';
-export {DockerDriver, BOX_LABEL} from './boxes/docker.ts';
-export {LocalDriver} from './boxes/local.ts';
+export {Fleet, type ConnectOptions} from './fleet.ts';
+export {BoxState, FleetBox, type BoxListener, type ExecOptions} from './box.ts';
+export type {Registration, ServiceDefinition} from './serve.ts';
+export {boxOf, callerOf} from './caller.ts';
+export {FleetUnreachable, Reason, reasonOf, reportOf} from './errors.ts';
+export type {
+  Box,
+  Caller,
+  CheckImageResponse,
+  Image,
+  Requirement,
+  Service,
+} from '@sleepymug/fleet-protocol/gateway';

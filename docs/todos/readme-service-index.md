@@ -1,6 +1,6 @@
 # The box README as an index of services
 
-A box's README (docs/fleet/index.md) is fleet's part, then every service's
+A box's README (docs/fleet-gateway/index.md) is fleet's part, then every service's
 part, whole, one after another. With a few services it is short; with many,
 an agent reads them all to find the one it needs.
 
