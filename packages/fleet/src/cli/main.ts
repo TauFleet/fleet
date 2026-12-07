@@ -45,8 +45,10 @@ Commands:
   image rm <name>...            forget images' names
 
 The commands reach the gateway, which fleet-gateway runs, at $FLEET_ADDRESS,
-a socket's path or a URL, http://host:port or https://host:port, or
-~/.fleet/fleet.sock, saying $FLEET_TOKEN, a user's token, if set.
+a socket's path or a URL, http://host:port or https://host:port, else the
+address in ~/.config/fleet/config.yaml ($FLEET_CONFIG), else
+~/.fleet/fleet.sock; saying a user's token, $FLEET_TOKEN, else the file's
+token, if either says one.
 `;
 
 /** What a thrown value says: an error's message, or the value as text. */

@@ -1,14 +1,13 @@
 /**
  * Where a client reaches the gateway: its address, which is all a client
- * knows of it, and the token it says there, if the gateway asks for one. The
- * address is `$FLEET_ADDRESS`, or the client's config file's, or the default;
- * the token is `$FLEET_TOKEN` alone, never a file's. The gateway's home, where
- * it keeps its things, is the gateway's alone, and so is its config
- * (@sleepymug/fleet-gateway/gateway's `fleetHome`).
+ * knows of it, and the token it says there, if the gateway asks for one: each
+ * `$FLEET_ADDRESS` or `$FLEET_TOKEN`, else the client's config file's. The
+ * gateway's home, where it keeps its things, is the gateway's alone, and so
+ * is its config (@sleepymug/fleet-gateway/gateway's `fleetHome`).
  * @module @sleepymug/fleet-protocol/address
  */
 
-import {readFileSync} from 'node:fs';
+import {readFileSync, statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {parse} from 'yaml';
@@ -28,6 +27,8 @@ export const CONFIG_VARIABLE = 'FLEET_CONFIG';
 export interface ClientConfig {
   /** The gateway's address, a socket's path, absolute, or a URL. */
   readonly address?: string;
+  /** The token said to the gateway, a user's. */
+  readonly token?: string;
 }
 
 /**
@@ -46,10 +47,15 @@ export function gatewayAddress(env: Env = process.env): string {
   );
 }
 
-/** The token a client says to the gateway, `$FLEET_TOKEN`, if any. */
+/**
+ * The token a client says to the gateway: `$FLEET_TOKEN`, or the client's
+ * config file's `token`; none without either.
+ * @throws when the config file is not one.
+ */
 export function gatewayToken(env: Env = process.env): string | undefined {
   const given = (env[GATEWAY_TOKEN_VARIABLE] ?? '').trim();
-  return given === '' ? undefined : given;
+  if (given !== '') return given;
+  return loadClientConfig(clientConfigFile(env)).token;
 }
 
 /**
@@ -70,7 +76,8 @@ export function clientConfigFile(env: Env = process.env): string {
 /**
  * Read the client's config file, YAML: none there, or an empty one, says
  * nothing. A socket's path in it is relative to its folder, and a leading `~`
- * is the user's home. A token is no file's: `$FLEET_TOKEN` says it.
+ * is the user's home. One that holds a token is its owner's alone, as a
+ * private key is, or it fails.
  * @throws when it is not one, saying where and why.
  */
 export function loadClientConfig(file: string): ClientConfig {
@@ -86,21 +93,26 @@ export function loadClientConfig(file: string): ClientConfig {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
       throw new Error('it is no mapping');
     }
-    const config: {address?: string} = {};
+    const config: {address?: string; token?: string} = {};
     for (const [key, field] of Object.entries(value)) {
-      if (key !== 'address') {
-        throw new Error(
-          key === 'token'
-            ? "a token is no file's: $FLEET_TOKEN says it"
-            : `${key} is no field of it: address is`,
-        );
+      if (key !== 'address' && key !== 'token') {
+        throw new Error(`${key} is no field of it: address and token are`);
       }
       if (typeof field !== 'string' || field.trim() === '') {
-        throw new Error("address is a socket's path or a URL");
+        throw new Error(`${key} is a string, not empty`);
       }
-      config.address = isUrl(field)
-        ? field
-        : resolve(dirname(file), field.replace(/^~(?=$|\/)/u, homedir()));
+      if (key === 'token') {
+        config.token = field.trim();
+      } else {
+        config.address = isUrl(field)
+          ? field
+          : resolve(dirname(file), field.replace(/^~(?=$|\/)/u, homedir()));
+      }
+    }
+    if (config.token !== undefined && (statSync(file).mode & 0o077) !== 0) {
+      throw new Error(
+        "it holds a token, and others may read it: make it its owner's alone, chmod 600",
+      );
     }
     return config;
   } catch (error) {

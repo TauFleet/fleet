@@ -75,13 +75,14 @@ On linux, with Docker on the PATH:
    tls: {cert: /etc/fleet/cert.pem, key: /etc/fleet/key.pem}
    ```
 
-   and, where alice is, `@sleepymug/fleet` alone, its address in her
-   client's config file, `~/.config/fleet/config.yaml`, or
-   `$FLEET_ADDRESS`, and her token in `$FLEET_TOKEN`, which no file holds:
+   and, where alice is, `@sleepymug/fleet` alone, the gateway's address
+   and her token in her client's config file, `~/.config/fleet/config.yaml`,
+   hers alone, or in `$FLEET_ADDRESS` and `$FLEET_TOKEN`:
 
    ```
-   printf 'address: https://fleet.example:7443\n' > ~/.config/fleet/config.yaml
-   FLEET_TOKEN=fleet_… fleet box list
+   printf 'address: https://fleet.example:7443\ntoken: fleet_…\n' > ~/.config/fleet/config.yaml
+   chmod 600 ~/.config/fleet/config.yaml
+   fleet box list
    ```
 
 - The helper the gateway copies into each box is fleet-box as installed

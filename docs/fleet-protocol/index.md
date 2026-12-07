@@ -47,7 +47,8 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
   (`$FLEET_CONFIG`, `CONFIG_VARIABLE`, or `~/.config/fleet/config.yaml`), as
   `loadClientConfig(file)` reads it, or `~/.fleet/fleet.sock`; and
   `gatewayToken(env)`, the token it says there, `$FLEET_TOKEN`
-  (`GATEWAY_TOKEN_VARIABLE`), if set, never a file's (docs/fleet/index.md).
+  (`GATEWAY_TOKEN_VARIABLE`), or the config file's, if either says one
+  (docs/fleet/index.md).
 - `@sleepymug/fleet-protocol/net`: how fleet's ends reach one another over
   HTTP/2, listening, dialing, tunnels and calls carried
   (docs/fleet-protocol/net.md).

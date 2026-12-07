@@ -88,10 +88,11 @@ plugins:
   or the client's config file's `address`, YAML, `$FLEET_CONFIG`, or
   `fleet/config.yaml` in `$XDG_CONFIG_HOME`, or `~/.config`, a socket's path
   there relative to the file; or `~/.fleet/fleet.sock`, where a gateway in
-  its default home serves (fleet-protocol's `gatewayAddress`). The file
-  holds the address alone, never a token: one there fails; and `$FLEET_TOKEN`, a user's token
-  (`gatewayToken`), which a call over TCP says, and one on the socket says
-  to be that user, not the gateway's owner (docs/fleet-gateway/index.md#users).
+  its default home serves (fleet-protocol's `gatewayAddress`); and a
+  user's token, `$FLEET_TOKEN`, or the file's `token`, the file then its
+  owner's alone, mode 0600, or it fails (`gatewayToken`), which a call over
+  TCP says, and one on the socket says to be that user, not the gateway's
+  owner (docs/fleet-gateway/index.md#users).
   Its home, where it keeps its things, is the gateway's own
   (docs/fleet-gateway/index.md), so no client, nor a service's server,
   reads or names it: a gateway in another home is reached by its address.
