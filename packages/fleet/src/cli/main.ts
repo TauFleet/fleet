@@ -128,7 +128,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
               box.id,
               STATES[box.state],
               box.image,
-              box.owner,
+              box.owner || '-',
               box.services.join(' ') || '-',
               Object.entries(box.labels)
                 .map(([key, value]) => `${key}=${value}`)

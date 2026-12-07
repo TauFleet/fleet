@@ -40,16 +40,11 @@ export function boxOf(ctx: HandlerContext): {
 
 /**
  * The user a call to a public service is of, by its id: the user that made
- * the calling box, or the client's user. A private service is told none,
- * every call its server's user's, and fails here.
+ * the calling box, or the client's user; undefined for the gateway's local
+ * caller, no user, on its clients' socket without a token, and for a box it
+ * made. A private service is never told a user, every call its server's
+ * user's, so undefined here too.
  */
-export function userOf(ctx: HandlerContext): string {
-  const {user} = callerOf(ctx);
-  if (user === '') {
-    throw new ConnectError(
-      "fleet: a private service is told no user: each call is its own server user's; serve it public to be told",
-      Code.Internal,
-    );
-  }
-  return user;
+export function userOf(ctx: HandlerContext): string | undefined {
+  return callerOf(ctx).user;
 }

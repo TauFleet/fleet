@@ -30,15 +30,15 @@ in one of two **modes**, which its spec says:
 
 | | private, by default | public |
 |---|---|---|
-| Who serves it | any user, or the gateway's owner | an admin, or the gateway's owner |
-| Its name | its user's: each user serves a service by a name of its own, a `tau` of each | the gateway's: one server a name |
+| Who serves it | any user, or no user | an admin, or no user |
+| Its name | its user's: each user serves a service by a name of its own, a `tau` of each; no user's, the gateway's own | the gateway's: one server a name |
 | Boxes made with it | its user's | anyone's |
 | Clients that call it | its user | anyone |
-| What it is told of a call | the box, or a client | the box, or a client, and the user the call is of: the user that made the box, or the client's user |
+| What it is told of a call | the box, or a client | the box, or a client, and the user the call is of: the user that made the box, or the client's user; none for no user |
 
-A name resolves for a user to its own private service, else the public one:
-a box made by a user with a service by a name has the user's own, if it
-serves one, else the public one, and a client's call goes the same way. A
+A name resolves for a user, or for no user, to its own private service,
+else the public one: a box made by a user, or by no user, with a service by
+a name has the user's own, if it serves one, else the public one, and a client's call goes the same way. A
 box keeps the one it was made with: its calls go to that one alone, never
 to another of the name, so a box made with the public one keeps it once its
 user serves its own, and one made with its user's own fails its calls,
@@ -110,12 +110,12 @@ with its request as JSON:
   service and the spec, after which the WebSocket carries HTTP/2, the gateway the client and the
   server the server (docs/fleet-protocol/net.md). The service is registered
   for as long as the tunnel lasts.
-- **One server a name**, a private name one of each user's. A tunnel for a
-  name another server serves now, as the same user, or a public one, is
-  refused, `NAME_TAKEN`, which the fleet SDK does not wait out. A spec the
-  gateway does not know, as after it lost its home, is refused,
-  `UNKNOWN_SPEC`, or its package, `NO_PACKAGE`, which the fleet SDK stages and
-  uploads again before it opens the tunnel again.
+- **One server a name**, a private name one of each user's, and of no
+  user's. A tunnel for a name another server serves now, as the same user,
+  or a public one, is refused, `NAME_TAKEN`, which the fleet SDK does not
+  wait out. A spec the gateway does not know, as after it lost its home, is
+  refused, `UNKNOWN_SPEC`, or its package, `NO_PACKAGE`, which the fleet SDK
+  stages and uploads again before it opens the tunnel again.
 - **A tunnel lost is opened again**, after a pause, a tenth of a second at
   first, twice as long each time, up to two seconds, as when the gateway
   restarts; meanwhile the service's calls fail, `NO_SERVICE`.
@@ -125,9 +125,10 @@ with its request as JSON:
   over the service's tunnel, if the box was made with the service, and
   says who calls in `fleet-caller-bin`, a `fleet.gateway.v1.Caller`: the box's id
   and labels, as the gateway knows them, or a client; and, to a public
-  service, the user, `user`. The fleet SDK's `callerOf(ctx)`, `boxOf(ctx)`
-  and `userOf(ctx)` read it, the last failing in a private service, which
-  is told no user. The caller is said beside the call, never in it, so a
+  service, the user, `user`, absent for no user, the gateway's local
+  caller. A private service is never told a user, since it knows it is
+  private, every call its server's user's, and reads none. The fleet SDK's
+  `callerOf(ctx)`, `boxOf(ctx)` and `userOf(ctx)` read it. The caller is said beside the call, never in it, so a
   service's schema is its own, the same in either mode, and what the
   gateway says no caller can say for it. A client of the gateway calls a
   service at `/services/<name>/` on the clients' socket, as the fleet SDK's

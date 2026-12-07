@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
-import {homedir, tmpdir, userInfo} from 'node:os';
+import {homedir, tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
@@ -13,7 +13,7 @@ import {
   mergeConfig,
 } from './config.ts';
 
-test("the gateway's config file says its home, port, certificate, image, driver, authenticator and owner, its paths relative to the file", async t => {
+test("the gateway's config file says its home, port, certificate, image, driver and authenticator, its paths relative to the file", async t => {
   const dir = await mkdtemp(join(tmpdir(), 'fleet-config-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
   assert.equal(
@@ -38,7 +38,6 @@ test("the gateway's config file says its home, port, certificate, image, driver,
       'image: node:26.9.0-trixie',
       'driver: local',
       'auth: file:users.json',
-      'owner: ops',
     ].join('\n'),
   );
   assert.deepEqual(await loadGatewayConfig(file), {
@@ -54,7 +53,6 @@ test("the gateway's config file says its home, port, certificate, image, driver,
     image: 'node:26.9.0-trixie',
     driver: 'local',
     auth: {kind: 'file', path: join(dir, 'users.json')},
-    owner: 'ops',
   });
 });
 
@@ -69,7 +67,6 @@ test('the command line comes first, then $FLEET_HOME, then the file, then the de
       'listen: https://0.0.0.0:7443',
       'tls: {cert: cert.pem, key: key.pem}',
       'image: node:26.9.0-trixie',
-      'owner: ops',
     ].join('\n'),
   );
   const commandLine = commandLineLayer(
@@ -84,7 +81,6 @@ test('the command line comes first, then $FLEET_HOME, then the file, then the de
       image: 'node:26.9.0-trixie',
       driver: 'local',
       auth: {kind: 'file', path: join(dir, 'team.json')},
-      owner: 'ops',
     },
   );
   assert.deepEqual(
@@ -121,6 +117,5 @@ test('the command line comes first, then $FLEET_HOME, then the file, then the de
     image: DEFAULT_IMAGE,
     driver: 'docker',
     auth: {kind: 'file', path: join(dir, 'users.json')},
-    owner: userInfo().username,
   });
 });

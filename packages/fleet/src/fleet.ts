@@ -55,7 +55,7 @@ export interface ConnectOptions {
    * The token the client says, which the gateway's authenticator knows: by
    * default, with no address given, the one said with the default address,
    * `$FLEET_TOKEN` or the config file's; with one, none. On the gateway's own
-   * socket, a client without one is the gateway's owner.
+   * socket, a client without one is no user, who may do everything.
    */
   token?: string;
   /** Told what goes wrong outside a call, as a tunnel lost. */

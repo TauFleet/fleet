@@ -10,12 +10,11 @@
  */
 
 import {readFile} from 'node:fs/promises';
-import {homedir, userInfo} from 'node:os';
+import {homedir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
 import {endpointOf} from '@sleepymug/fleet-protocol/net';
 import {parse} from 'yaml';
-import {USER_ID} from './auth/principal.ts';
 import {fleetHome} from './home.ts';
 import {messageOf} from './util/error.ts';
 import {fields, text} from './util/shape.ts';
@@ -56,8 +55,6 @@ export interface ConfigLayer {
   readonly image?: string;
   readonly driver?: DriverName;
   readonly auth?: AuthSpec;
-  /** Its owner's user id. */
-  readonly owner?: string;
 }
 
 /** The config, its layers merged, the defaults saying what none does. */
@@ -67,7 +64,6 @@ export interface GatewayConfig {
   readonly image: string;
   readonly driver: DriverName;
   readonly auth: Required<AuthSpec>;
-  readonly owner: string;
 }
 
 /** The command line's options a layer is read from, as parsed. */
@@ -78,7 +74,6 @@ export interface CommandLine {
   readonly image?: string;
   readonly driver?: string;
   readonly auth?: string;
-  readonly owner?: string;
 }
 
 /**
@@ -118,9 +113,7 @@ export async function gatewayConfig(
 /**
  * The layers, the first first, merged: each thing as the first that says it
  * says it, the defaults saying what none does. The users' file is
- * `users.json` in the home unless one names another, and the owner is this
- * machine's user that runs the gateway, by its name, unless one names
- * another.
+ * `users.json` in the home unless one names another.
  */
 export function mergeConfig(layers: readonly ConfigLayer[]): GatewayConfig {
   const first = <K extends keyof ConfigLayer>(key: K): ConfigLayer[K] =>
@@ -133,7 +126,6 @@ export function mergeConfig(layers: readonly ConfigLayer[]): GatewayConfig {
     image: first('image') ?? DEFAULT_IMAGE,
     driver: first('driver') ?? 'docker',
     auth: {kind: 'file', path: first('auth')?.path ?? join(home, 'users.json')},
-    owner: first('owner') ?? userInfo().username,
   };
 }
 
@@ -157,7 +149,6 @@ export function commandLineLayer(
       image: values.image,
       driver: values.driver,
       auth: values.auth,
-      owner: values.owner,
     },
     {
       listen: '--listen',
@@ -167,7 +158,6 @@ export function commandLineLayer(
       image: '--image',
       driver: '--driver',
       auth: '--auth',
-      owner: '--owner',
     },
     cwd,
   );
@@ -211,7 +201,6 @@ export async function loadGatewayConfig(file: string): Promise<ConfigLayer> {
         image: 'image',
         driver: 'driver',
         auth: 'auth',
-        owner: 'owner',
       },
       dirname(file),
     );
@@ -220,7 +209,7 @@ export async function loadGatewayConfig(file: string): Promise<ConfigLayer> {
   }
 }
 
-const FIELDS = ['home', 'listen', 'tls', 'image', 'driver', 'auth', 'owner'];
+const FIELDS = ['home', 'listen', 'tls', 'image', 'driver', 'auth'];
 
 /** What a layer says, unread: each thing as its source has it. */
 interface Unread {
@@ -230,7 +219,6 @@ interface Unread {
   image?: unknown;
   driver?: unknown;
   auth?: unknown;
-  owner?: unknown;
 }
 
 /**
@@ -282,15 +270,6 @@ function layerOf(unread: Unread, names: Names, dir: string): ConfigLayer {
     } else {
       throw new Error(`${names.auth} is file, or file:<path>, not ${auth}`);
     }
-  }
-  if (unread.owner !== undefined) {
-    const owner = text(unread.owner, names.owner);
-    if (!USER_ID.test(owner)) {
-      throw new Error(
-        `${names.owner} is a user's id, lowercase letters, digits, ., _ and -, not ${JSON.stringify(owner)}`,
-      );
-    }
-    layer.owner = owner;
   }
   return layer;
 }

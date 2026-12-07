@@ -31,7 +31,7 @@ import {messageOf} from './util/error.ts';
 
 const USAGE = `Usage: fleet-gateway [--image <image>] [--driver docker|local]
                      [--listen <url> [--tls-cert <file> --tls-key <file>]]
-                     [--auth file[:<path>]] [--owner <user>] [--config <file>]
+                     [--auth file[:<path>]] [--config <file>]
        fleet-gateway user add <user> [--role admin|user] [--auth …] [--config …]
        fleet-gateway user rm <user> [--auth …] [--config …]
        fleet-gateway user list [--auth …] [--config …]
@@ -42,11 +42,11 @@ Run the gateway, until interrupted; the boxes it started run on. Its own
 image, admitted as default, is ${DEFAULT_IMAGE} unless given.
 
 It keeps its home in $FLEET_HOME, or ~/.fleet, and serves its clients on
-fleet.sock there, each the gateway's owner unless it says a token, the user
---owner names, this machine's user's name by default; and, with --listen, on
-a TCP port too, http://host:port, or https://host:port with a certificate
-and its key, each call saying a user's token, its boxes Docker's, since a
-local one is not isolated from this machine.
+fleet.sock there, each no user, who may do everything, unless it says a
+token; and, with --listen, on a TCP port too, http://host:port, or
+https://host:port with a certificate and its key, each call saying a user's
+token, its boxes Docker's, since a local one is not isolated from this
+machine.
 
 --auth names the authenticator, which finds the user a token is of: file,
 the users in users.json in the home, or in the file it names. user and token
@@ -56,7 +56,7 @@ its id, which no user added later takes.
 
 Each option may be said in its config file instead, YAML, $FLEET_GATEWAY_CONFIG,
 or ~/.config/fleet-gateway/config.yaml, unless --config names another: home,
-listen, tls (cert and key), image, driver, auth and owner. The command line
+listen, tls (cert and key), image, driver and auth. The command line
 comes first, then $FLEET_HOME, then the file; a listen and its certificate
 are said together, in one of them.
 `;
@@ -98,7 +98,6 @@ async function run(args: string[]): Promise<void> {
       listen: {type: 'string'},
       'tls-cert': {type: 'string'},
       'tls-key': {type: 'string'},
-      owner: {type: 'string'},
       ...CONFIG,
     },
   });
@@ -119,9 +118,9 @@ async function run(args: string[]): Promise<void> {
   const {listen} = config;
   if (listen !== undefined && !driver.isolates) {
     // A user over the port would make a box, and from it read the users'
-    // file, or open the clients' socket, as the gateway's owner.
+    // file, or open the clients' socket, as no user, who may do everything.
     throw new Error(
-      `fleet: the ${config.driver} driver's boxes run as this machine's user that runs the gateway, which nothing isolates, so a user over ${listen.address} would have the owner's powers from one; serve a TCP port with the docker driver`,
+      `fleet: the ${config.driver} driver's boxes run as this machine's user that runs the gateway, which nothing isolates, so a user over ${listen.address} would do everything from one; serve a TCP port with the docker driver`,
     );
   }
   const tcp =
@@ -151,7 +150,6 @@ async function run(args: string[]): Promise<void> {
     gateway,
     {clients: paths.socket, boxes: paths.gatewaySocket},
     {
-      owner: config.owner,
       log: platform.log,
       users: {
         authenticator: usersOf(config),

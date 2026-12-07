@@ -13,9 +13,10 @@ message Caller {
     ClientCaller client = 2;
   }
   // The user the call is of, by its id, to a public service alone: the user
-  // that made the box, or the client's user. A private service is told none,
-  // empty, every call of its server's user's.
-  string user = 3;
+  // that made the box, or the client's user; none for no user, the gateway's
+  // local caller. A private service is told none, every call of its server's
+  // user's.
+  optional string user = 3;
 }
 
 message BoxCaller {

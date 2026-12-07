@@ -43,7 +43,7 @@ fleet image rm <name>...      forget images' names
   saying `$FLEET_TOKEN` or the file's token, if either says one
   (docs/fleet/index.md#design). A user sees and drives
   the boxes it made alone, and admits no image (docs/fleet-gateway/index.md#users).
-- `box list` says each box's owner, the user that made it.
+- `box list` says each box's owner, the user that made it, `-` for none.
 - `image admit`'s description is for the agents in the boxes made from
   the image, whose README says it, as it was when each was made: what the
   image has beyond what every box has, such as `git, curl, python3 and

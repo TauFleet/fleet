@@ -19,7 +19,12 @@ export {
 } from './http/server.ts';
 export type {Authenticator} from './auth/authenticator.ts';
 export {FileUsers, type UserEntry} from './auth/file.ts';
-export type {Role, User} from './auth/principal.ts';
+export {
+  NO_USER,
+  type Principal,
+  type Role,
+  type User,
+} from './auth/principal.ts';
 export {fleetHome, fleetPaths, type FleetPaths} from './home.ts';
 export {systemPlatform, type Platform} from './platform.ts';
 export type {BoxDriver, ContainerSpec, ContainerState} from './boxes/driver.ts';

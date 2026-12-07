@@ -17,14 +17,12 @@ import type {MessageInitShape} from '@bufbuild/protobuf';
 import type {CreateBoxRequestSchema} from '@sleepymug/fleet-protocol/gateway';
 import {Fleet, type FleetBox} from '@sleepymug/fleet';
 import type {Authenticator} from './auth/authenticator.ts';
+import {NO_USER} from './auth/principal.ts';
 import {LocalDriver} from './boxes/local.ts';
 import {FleetGateway} from './gateway.ts';
 import {fleetPaths, type FleetPaths} from './home.ts';
 import {serve, type Serving} from './http/server.ts';
 import {systemPlatform} from './platform.ts';
-
-/** The test gateway's owner, whom its client on its socket calls as. */
-const OWNER = 'owner';
 
 /** What a test's gateway is opened with. */
 export interface TestGatewayOptions {
@@ -82,7 +80,6 @@ export class TestGateway {
         gateway,
         {clients: paths.socket, boxes: paths.gatewaySocket},
         {
-          owner: OWNER,
           log,
           ...(options.authenticator === undefined
             ? {}
@@ -160,8 +157,7 @@ export class TestGateway {
   async close(): Promise<void> {
     await this.fleet.close();
     await this.current.serving.close();
-    const owner = {id: OWNER, role: 'admin'} as const;
-    for (const box of this.current.gateway.listBoxes({}, owner)) {
+    for (const box of this.current.gateway.listBoxes({}, NO_USER)) {
       await this.driver.remove(box.id).catch(() => {});
     }
     await rm(this.dir, {recursive: true, force: true});

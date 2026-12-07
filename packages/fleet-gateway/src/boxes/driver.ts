@@ -119,9 +119,9 @@ export interface BoxDriver {
   /**
    * Whether it isolates a box from the gateway's host, so that what runs in
    * the box reaches nothing of the host's but what the box is given. What
-   * runs in a box of one that does not runs as the gateway's own user, with
-   * the powers of the gateway's owner, so `fleet-gateway` serves no TCP port
-   * with it.
+   * runs in a box of one that does not runs as the gateway's own user, which
+   * may open its clients' socket and do everything there, so `fleet-gateway`
+   * serves no TCP port with it.
    */
   readonly isolates: boolean;
   /**

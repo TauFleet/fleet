@@ -82,7 +82,7 @@ test('a box made with a service has its client, which a program below /fleet imp
   assert.equal((await box.info()).state, BoxState.STARTED);
 
   // Run outside the box, the same client reaches the service as a client of
-  // the gateway, at its address, as its owner, saying no token.
+  // the gateway, at its address, as no user, saying no token.
   const {
     [SERVICES_SOCKET_VARIABLE]: _,
     FLEET_TOKEN: _token,
@@ -768,17 +768,17 @@ test('an image the backend lists is admitted by a name once it passes the check,
 
 test('users reach the gateway over TCP by their tokens: each makes and drives boxes of its own, and an admin every box', async t => {
   const {gateway, alice, bob} = await withUsers(t);
-  const owners = await gateway.fleet.create({labels: {who: 'owner'}});
+  const noUsers = await gateway.fleet.create({labels: {who: 'none'}});
   const alices = await alice.create({labels: {who: 'alice'}});
   assert.equal((await alices.info()).owner, 'alice');
-  assert.equal((await owners.info()).owner, 'owner');
+  assert.equal((await noUsers.info()).owner, '');
   assert.deepEqual(
     (await alice.list()).map(box => box.id),
     [alices.id],
   );
   assert.deepEqual(
     (await bob.list()).map(box => box.id),
-    [owners.id, alices.id],
+    [noUsers.id, alices.id],
   );
   await alices.start();
   assert.equal(await alices.output(['sh', '-c', 'echo hi']), 'hi\n');
