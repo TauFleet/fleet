@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {request} from 'node:http';
 import {createServer as createHttp2Server} from 'node:http2';
 import {tmpdir} from 'node:os';
@@ -83,7 +83,7 @@ test('one socket takes HTTP/2 and HTTP/1.1 calls alike', async t => {
     request: connectNodeAdapter({routes: routes({cancelled: false})}),
   });
   t.after(() => listener.close());
-  const upstream = dial(listener.path);
+  const upstream = dial(listener.address);
   t.after(() => {
     upstream.close();
   });
@@ -94,13 +94,57 @@ test('one socket takes HTTP/2 and HTTP/1.1 calls alike', async t => {
     createConnectTransport({
       baseUrl: `http://${AUTHORITY}`,
       httpVersion: '1.1',
-      nodeOptions: {socketPath: listener.path},
+      nodeOptions: {socketPath: listener.address},
     }),
   );
   assert.equal(
     (await http1.which({command: 'cat'})).path,
     '/bin/cat for nobody',
   );
+});
+
+test('a TCP port takes HTTP/2 and HTTP/1.1 calls alike, plain or over TLS, and a dialed upstream says its token on each call', async t => {
+  const said: Array<string | undefined> = [];
+  const adapter = connectNodeAdapter({routes: routes({cancelled: false})});
+  const plain = await listen('http://127.0.0.1:0', {
+    request: (req, res) => {
+      said.push(req.headers.authorization);
+      adapter(req, res);
+    },
+  });
+  t.after(() => plain.close());
+  assert.match(plain.address, /^http:\/\/127\.0\.0\.1:\d+$/u);
+  const upstream = dial(plain.address, 'secret');
+  t.after(() => {
+    upstream.close();
+  });
+  const box = createClient(Box, connectTransport(upstream));
+  assert.equal((await box.which({command: 'ls'})).path, '/bin/ls for nobody');
+  assert.deepEqual(said, ['Bearer secret']);
+
+  // The test's own certificate, for 127.0.0.1 and localhost.
+  const fixture = (name: string): Promise<Buffer> =>
+    readFile(new URL(`../../src/net/test-tls/${name}`, import.meta.url));
+  const ca = await fixture('cert.pem');
+  const secure = await listen('https://127.0.0.1:0', {
+    request: adapter,
+    tls: {cert: ca, key: await fixture('key.pem')},
+  });
+  t.after(() => secure.close());
+  for (const httpVersion of ['2', '1.1'] as const) {
+    const client = createClient(
+      Box,
+      createConnectTransport({
+        baseUrl: secure.address,
+        httpVersion,
+        nodeOptions: {ca},
+      }),
+    );
+    assert.equal(
+      (await client.which({command: 'cat'})).path,
+      '/bin/cat for nobody',
+    );
+  }
 });
 
 test('a socket served by another process is not taken over; one no one answers on is', async t => {
@@ -189,7 +233,7 @@ for (const via of ['http1', 'http2'] as TunnelVia[]) {
       connectNodeAdapter({routes: routes(seen)}),
     );
     const tunnel = await openTunnel({
-      socket: listener.path,
+      address: listener.address,
       path: '/tunnel',
       protocol: 'test-tunnel',
       headers: {'x-name': 'files'},
@@ -201,7 +245,7 @@ for (const via of ['http1', 'http2'] as TunnelVia[]) {
     });
     assert.ok(tunnels.has('files'));
 
-    const upstream = dial(listener.path);
+    const upstream = dial(listener.address);
     t.after(() => {
       upstream.close();
     });
@@ -233,7 +277,7 @@ for (const via of ['http1', 'http2'] as TunnelVia[]) {
       Box,
       createGrpcTransport({
         baseUrl: `http://${AUTHORITY}/to/files`,
-        nodeOptions: {createConnection: () => connect(listener.path)},
+        nodeOptions: {createConnection: () => connect(listener.address)},
       }),
     );
     const grpcRead: string[] = [];
@@ -245,7 +289,7 @@ for (const via of ['http1', 'http2'] as TunnelVia[]) {
     const answer = await new Promise<string>((resolve, reject) => {
       const call = request(
         {
-          socketPath: listener.path,
+          socketPath: listener.address,
           path: '/to/files/fleet.box.v1.Box/Which',
           method: 'POST',
           headers: {'content-type': 'application/json'},
@@ -298,7 +342,7 @@ for (const via of ['http1', 'http2'] as TunnelVia[]) {
 test("a refused call reaches each protocol's client as the server's own error, with its details", async t => {
   const dir = await folder(t);
   const {listener} = await gateway(t, dir);
-  const upstream = dial(listener.path);
+  const upstream = dial(listener.address);
   t.after(() => {
     upstream.close();
   });
@@ -328,7 +372,7 @@ test("a refused call reaches each protocol's client as the server's own error, w
     Box,
     createGrpcTransport({
       baseUrl: `http://${AUTHORITY}/to/nowhere`,
-      nodeOptions: {createConnection: () => connect(listener.path)},
+      nodeOptions: {createConnection: () => connect(listener.address)},
     }),
   );
   await assert.rejects(
@@ -345,7 +389,7 @@ for (const via of ['http1', 'http2'] as TunnelVia[]) {
     const {listener} = await gateway(t, dir);
     await assert.rejects(
       openTunnel({
-        socket: listener.path,
+        address: listener.address,
         path: '/tunnel',
         protocol: 'test-tunnel',
         headers: {'x-name': 'refused'},
@@ -365,7 +409,7 @@ test('a tunnel whose dialer is gone fails the calls carried to it as unavailable
   const dir = await folder(t);
   const {listener, accepted} = await gateway(t, dir);
   const tunnel = await openTunnel({
-    socket: listener.path,
+    address: listener.address,
     path: '/tunnel',
     protocol: 'test-tunnel',
     headers: {'x-name': 'gone'},
@@ -375,7 +419,7 @@ test('a tunnel whose dialer is gone fails the calls carried to it as unavailable
   });
   tunnel.close();
   await (accepted.get('gone') as AcceptedTunnel).closed;
-  const upstream = dial(listener.path);
+  const upstream = dial(listener.address);
   t.after(() => {
     upstream.close();
   });
@@ -391,7 +435,7 @@ test("an upgrade that is not a WebSocket's is refused, and a listener without tu
   const {listener} = await gateway(t, dir);
   const status = await new Promise<number>((resolve, reject) => {
     const upgrade = request({
-      socketPath: listener.path,
+      socketPath: listener.address,
       path: '/tunnel',
       headers: {connection: 'Upgrade', upgrade: 'test-tunnel'},
     });
@@ -413,7 +457,7 @@ test("an upgrade that is not a WebSocket's is refused, and a listener without tu
   t.after(() => plain.close());
   await assert.rejects(
     openTunnel({
-      socket: plain.path,
+      address: plain.address,
       path: '/tunnel',
       protocol: 'test-tunnel',
       headers: {},

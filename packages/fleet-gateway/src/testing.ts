@@ -16,6 +16,7 @@ import {join} from 'node:path';
 import type {MessageInitShape} from '@bufbuild/protobuf';
 import type {CreateBoxRequestSchema} from '@sleepymug/fleet-protocol/gateway';
 import {Fleet, type FleetBox} from '@sleepymug/fleet';
+import type {Authenticator} from './auth/authenticator.ts';
 import {LocalDriver} from './boxes/local.ts';
 import {FleetGateway} from './gateway.ts';
 import {fleetPaths, type FleetPaths} from './home.ts';
@@ -29,6 +30,11 @@ export interface TestGatewayOptions {
    * nothing is without it.
    */
   log?: (message: string) => void;
+  /**
+   * Finds the user a call's token is of; with it, the gateway is served on a
+   * TCP port of the loopback too, `tcp`, as one with users is.
+   */
+  authenticator?: Authenticator;
 }
 
 /** A gateway of a test's, until it is closed. */
@@ -70,7 +76,15 @@ export class TestGateway {
       const serving = await serve(
         gateway,
         {clients: paths.socket, boxes: paths.gatewaySocket},
-        log,
+        {
+          log,
+          ...(options.authenticator === undefined
+            ? {}
+            : {
+                authenticator: options.authenticator,
+                tcp: {address: 'http://127.0.0.1:0'},
+              }),
+        },
       );
       return {gateway, serving};
     };
@@ -79,7 +93,7 @@ export class TestGateway {
       dir,
       paths,
       driver,
-      await Fleet.connect({socket: paths.socket, log}),
+      await Fleet.connect({address: paths.socket, log}),
       current,
       reopen,
     );
@@ -88,6 +102,14 @@ export class TestGateway {
   /** The gateway, the one served now. */
   get gateway(): FleetGateway {
     return this.current.gateway;
+  }
+
+  /**
+   * The TCP address the gateway is served on, with an authenticator; its port
+   * is another once it restarts.
+   */
+  get tcp(): string | undefined {
+    return this.current.serving.tcp;
   }
 
   /**

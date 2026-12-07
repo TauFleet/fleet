@@ -100,7 +100,7 @@ export async function startHelper({
     log,
     open: () =>
       openTunnel({
-        socket: gateway,
+        address: gateway,
         path: TUNNEL_PATH,
         protocol: TUNNEL_PROTOCOL,
         headers: {

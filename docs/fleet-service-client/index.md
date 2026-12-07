@@ -18,15 +18,16 @@ objects again.
   leaving the loop cancels; one that streams its requests takes an
   iterable, or an async one. Each calls through `serviceTransport(name)`.
 - `serviceTransport(name)`: a Connect `Transport` to the service `name`,
-  at its path, `/services/<name>`, through the socket `serviceSocket()`
-  finds: in a box, the box's own, `$FLEET_SERVICES_SOCKET`, which the
-  helper gives every program it runs, or `/run/fleet/box/services.sock`;
-  elsewhere, the gateway's address (docs/fleet/index.md), where the
-  service is told the call is a client's. A package that is its service's
-  client, as tau is, calls its service through it, so that it names no
-  socket nor path of fleet's. Every transport to a socket in a program
-  shares one HTTP/2 connection to it, made as a call needs it, and again
-  once it is lost, which keeps no program alive once its calls are done.
+  at its path, `/services/<name>`, at the address `serviceAddress()`
+  finds: in a box, the box's own socket, `$FLEET_SERVICES_SOCKET`, which
+  the helper gives every program it runs, or `/run/fleet/box/services.sock`;
+  elsewhere, the gateway's address and token, `$FLEET_ADDRESS` and
+  `$FLEET_TOKEN` (docs/fleet/index.md), where the service is told the call
+  is a client's, and which user's. A package that is its service's client,
+  as tau is, calls its service through it, so that it names no socket nor
+  path of fleet's. Every transport to an address in a program shares one
+  HTTP/2 connection to it, made as a call needs it, and again once it is
+  lost, which keeps no program alive once its calls are done.
 - `CallError`: a call the service, or fleet, failed, its `code` as Connect
   names it, `'not_found'`, `'invalid_argument'`, `'unavailable'`, and its
   message the service's own.

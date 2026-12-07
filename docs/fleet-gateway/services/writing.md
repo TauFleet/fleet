@@ -119,7 +119,7 @@ of a box's every process.
 the service, and wait to be stopped.
 
 ```ts
-const fleet = await Fleet.connect({log});             // the gateway's address, $FLEET_SOCKET, or ~/.fleet/fleet.sock
+const fleet = await Fleet.connect({log});             // the gateway's address, $FLEET_ADDRESS, or ~/.fleet/fleet.sock
 await fleet.serve(notesService(new Notebooks()));     // registered once it settles
 // … until SIGINT or SIGTERM
 await fleet.close();
@@ -174,7 +174,7 @@ $ fleet box sh <box>
 - **One server a name.** A second server of a name another serves is
   refused, `NAME_TAKEN`; a server under work serves to a gateway of its
   own: `fleet-gateway` with `$FLEET_HOME` a folder of its own, and the server
-  with `$FLEET_SOCKET` its `fleet.sock`.
+  with `$FLEET_ADDRESS` its `fleet.sock`.
 - **Connect and protobuf at any version since fleet's**, `^2.17.0` and
   `^2.3.0`, the service's own and the fleet SDK's alike; `@connectrpc/connect`
   and `@connectrpc/connect-node` at the same version.

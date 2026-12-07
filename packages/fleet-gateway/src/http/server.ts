@@ -2,14 +2,17 @@
  * The gateway's HTTP/2 surface (fleet-protocol's wire): its sockets, each
  * taking HTTP/2 and HTTP/1.1 alike (fleet-protocol's net), for three audiences.
  *
- * - Its clients', its owner's alone, as harnesses and services' servers
- *   reach it: the gateway's own API, `fleet.gateway.v1.Boxes`, `Images` and
- *   `Services`; a
+ * - Its clients', its owner's alone, and, if asked, a TCP port, plain or TLS,
+ *   as harnesses and services' servers reach it, each call's principal found
+ *   first (../auth/principal.ts): on the socket, the gateway's owner, unless
+ *   the call says a token; a token's user, as the authenticator finds it; a
+ *   call over TCP without one refused. There: the gateway's own API,
+ *   `fleet.gateway.v1.Boxes`, `Images` and `Services`; a
  *   box's API at `/boxes/<id>/`, carried to the helper of the box, which
  *   is started, but `Box.Terminal`, which the gateway serves itself
- *   (../api/terminal.ts); a service at
+ *   (../api/terminal.ts), each of a box its principal reaches; a service at
  *   `/services/<name>/`, carried to its server, which is told the call is
- *   a client's; and a service's tunnel.
+ *   a client's, and whose; and a service's tunnel, an admin's.
  * - Its boxes' helpers', in a folder every box mounts: a helper's tunnel,
  *   saying its box's token.
  * - Each box's own, in a folder that box alone mounts, which the box's
@@ -55,6 +58,14 @@ import {
   type Response,
   type TunnelRequest,
 } from '@sleepymug/fleet-protocol/net';
+import type {Authenticator} from '../auth/authenticator.ts';
+import {
+  isAdmin,
+  OWNER,
+  ownerIdOf,
+  PRINCIPAL,
+  type Principal,
+} from '../auth/principal.ts';
 import {boxesRoutes} from '../api/boxes.ts';
 import {imagesRoutes} from '../api/images.ts';
 import {servicesRoutes} from '../api/services.ts';
@@ -71,8 +82,23 @@ export interface Sockets {
   boxes: string;
 }
 
+/** How the gateway is served, beyond its sockets. */
+export interface ServeOptions {
+  /** Told what goes wrong outside a call. */
+  log?: (message: string) => void;
+  /** Finds the user a call's token is of; without it, no token is known. */
+  authenticator?: Authenticator;
+  /**
+   * A TCP port its clients reach it on too: an address, `http://host:port`,
+   * or `https://host:port` with `tls`, its certificate and key, PEM.
+   */
+  tcp?: {address: string; tls?: {cert: string | Buffer; key: string | Buffer}};
+}
+
 /** The gateway, served on its sockets until it is closed. */
 export interface Serving {
+  /** The TCP address listened on, its port as bound, if one was asked. */
+  readonly tcp: string | undefined;
   close(): Promise<void>;
 }
 
@@ -80,7 +106,7 @@ export interface Serving {
 export async function serve(
   gateway: FleetGateway,
   sockets: Sockets,
-  log: (message: string) => void = () => {},
+  {log = () => {}, authenticator, tcp: tcpOptions}: ServeOptions = {},
 ): Promise<Serving> {
   // A failure that is no ConnectError is the gateway's own bug, which its
   // caller sees only as internal.
@@ -98,8 +124,12 @@ export async function serve(
       }
     },
   ];
+  // Each client's call's principal, found before it is routed.
+  const principals = new WeakMap<Request, Principal>();
   const api = connectNodeAdapter({
     interceptors,
+    contextValues: req =>
+      createContextValues().set(PRINCIPAL, principals.get(req as Request)),
     routes: (router: ConnectRouter) => {
       boxesRoutes(gateway)(router);
       imagesRoutes(gateway)(router);
@@ -113,27 +143,81 @@ export async function serve(
     interceptors,
     routes: terminalRoutes(gateway),
     contextValues: req =>
-      createContextValues().set(
-        TERMINAL_BOX,
-        terminalBoxes.get(req as Request) ?? '',
-      ),
+      createContextValues()
+        .set(TERMINAL_BOX, terminalBoxes.get(req as Request) ?? '')
+        .set(PRINCIPAL, principals.get(req as Request)),
   });
+  /** A client's call, on the socket, or over TCP, which needs a token. */
+  const fromClients =
+    (overTcp: boolean) =>
+    (req: Request, res: Response): void => {
+      principalFor(authenticator, req.headers.authorization, overTcp).then(
+        principal => {
+          if (principal === undefined) {
+            refuse(req, res, unauthenticated(req.headers.authorization));
+            return;
+          }
+          principals.set(req, principal);
+          const route = routeOf(req.url ?? '');
+          if (route?.kind === 'box' && route.path === TERMINAL_PATH) {
+            terminalBoxes.set(req, route.box);
+            req.url = route.path;
+            terminals(req, res);
+            return;
+          }
+          fromClient(gateway, principal, req, res, api);
+        },
+        (error: unknown) => {
+          log(`could not authenticate a call: ${messageOf(error)}`);
+          refuse(req, res, ConnectError.from(error));
+        },
+      );
+    };
+  /** A service's server's tunnel, an admin's. */
+  const tunnelOf =
+    (overTcp: boolean) =>
+    (request: TunnelRequest): void => {
+      principalFor(authenticator, request.headers.authorization, overTcp).then(
+        principal => {
+          if (principal === undefined) {
+            request.refuse(
+              401,
+              unauthenticated(request.headers.authorization).message,
+            );
+          } else if (!isAdmin(principal)) {
+            request.refuse(
+              403,
+              `fleet: serving a service is for an admin; ${ownerIdOf(principal)} is a user`,
+            );
+          } else {
+            void serviceTunnel(gateway, request, log);
+          }
+        },
+        (error: unknown) => {
+          log(`could not authenticate a tunnel: ${messageOf(error)}`);
+          request.refuse(500, messageOf(error));
+        },
+      );
+    };
   const clients = await listen(sockets.clients, {
     mode: 0o600,
-    request: (req, res) => {
-      const route = routeOf(req.url ?? '');
-      if (route?.kind === 'box' && route.path === TERMINAL_PATH) {
-        terminalBoxes.set(req, route.box);
-        req.url = route.path;
-        terminals(req, res);
-        return;
-      }
-      fromClient(gateway, req, res, api);
-    },
-    tunnel: request => {
-      void serviceTunnel(gateway, request, log);
-    },
+    request: fromClients(false),
+    tunnel: tunnelOf(false),
   });
+  let tcp: Listener | undefined;
+  try {
+    tcp =
+      tcpOptions === undefined
+        ? undefined
+        : await listen(tcpOptions.address, {
+            request: fromClients(true),
+            tunnel: tunnelOf(true),
+            ...(tcpOptions.tls === undefined ? {} : {tls: tcpOptions.tls}),
+          });
+  } catch (error) {
+    await clients.close();
+    throw error;
+  }
   await mkdir(dirname(sockets.boxes), {recursive: true, mode: 0o700});
   let boxes: Listener;
   try {
@@ -157,6 +241,7 @@ export async function serve(
     });
   } catch (error) {
     await clients.close();
+    await tcp?.close();
     throw error;
   }
   // Each box's own, which anyone in the box may open, since the box is its own.
@@ -180,10 +265,12 @@ export async function serve(
     },
   });
   return {
+    tcp: tcp?.address,
     close: async () => {
       stop();
       await Promise.allSettled([
         clients.close(),
+        ...(tcp === undefined ? [] : [tcp.close()]),
         boxes.close(),
         ...[...own.values()].map(listener => listener.close()),
       ]);
@@ -200,9 +287,39 @@ function fleets(name: string): boolean {
   return name.startsWith('fleet-');
 }
 
-/** A call on the clients' socket. */
+/**
+ * Who a client's call is from: on the socket, the gateway's owner, unless it
+ * says a token; the user its bearer token is of, if the authenticator knows
+ * it; undefined, for a token none is of, or a call over TCP without one.
+ */
+async function principalFor(
+  authenticator: Authenticator | undefined,
+  authorization: string | undefined,
+  overTcp: boolean,
+): Promise<Principal | undefined> {
+  if (authorization === undefined || authorization === '') {
+    return overTcp ? undefined : OWNER;
+  }
+  const token = /^Bearer\s+(\S+)$/iu.exec(authorization)?.[1];
+  if (token === undefined || authenticator === undefined) return undefined;
+  const user = await authenticator.authenticate(token);
+  return user === undefined ? undefined : {kind: 'user', ...user};
+}
+
+/** Why a call with no principal is refused: what it said of a token. */
+function unauthenticated(authorization: string | undefined): ConnectError {
+  return new ConnectError(
+    authorization === undefined || authorization === ''
+      ? "fleet: a call over TCP says a user's token, as its bearer"
+      : 'fleet: no user has the token the call says',
+    Code.Unauthenticated,
+  );
+}
+
+/** A call on the clients' socket, or over TCP. */
 function fromClient(
   gateway: FleetGateway,
+  principal: Principal,
   req: Request,
   res: Response,
   api: ReturnType<typeof connectNodeAdapter>,
@@ -228,33 +345,38 @@ function fromClient(
       refuse(req, res, ConnectError.from(error));
       return;
     }
+    // A token the call says is no server's to see.
     forward(req, res, registration.upstream, {
       path: route.path,
-      drop: fleets,
+      drop: name => fleets(name) || name === 'authorization',
       headers: {
-        [HEADERS.caller]: encodeCaller({caller: {case: 'client', value: {}}}),
+        [HEADERS.caller]: encodeCaller({
+          caller: {case: 'client', value: {user: ownerIdOf(principal)}},
+        }),
       },
     });
     return;
   }
-  toBox(gateway, route.box, route.path, req, res);
+  toBox(gateway, principal, route.box, route.path, req, res);
 }
 
 /**
- * A call of a box's API, carried to its helper: the box must be started, which
- * the call does not do.
+ * A call of a box's API, carried to its helper: the box must be one its
+ * principal reaches, and started, which the call does not do.
  */
 function toBox(
   gateway: FleetGateway,
+  principal: Principal,
   box: string,
   path: string,
   req: Request,
   res: Response,
 ): void {
   try {
+    gateway.reach(box, principal);
     forward(req, res, gateway.box(box).started().upstream, {
       path,
-      drop: fleets,
+      drop: name => fleets(name) || name === 'authorization',
     });
   } catch (error) {
     refuse(req, res, ConnectError.from(error));
@@ -287,7 +409,11 @@ function fromBox(
     const caller = encodeCaller({
       caller: {
         case: 'box',
-        value: {id: box, labels: {...gateway.labelsOf(box)}},
+        value: {
+          id: box,
+          labels: {...gateway.labelsOf(box)},
+          owner: gateway.ownerOf(box),
+        },
       },
     });
     // A token the call says is no server's to see.

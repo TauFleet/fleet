@@ -8,8 +8,8 @@ forgets the images boxes run.
 ## Provides
 
 ```
-fleet box list [--json]       list the boxes: id, state, image, services,
-                              labels
+fleet box list [--json]       list the boxes: id, state, image, owner,
+                              services, labels
 fleet box create [--image <name>] [--label <key>=<value>]... [--service <name>]...
                  [--env <name>=<value>]...
                               make a box, stopped, and print its id
@@ -36,7 +36,12 @@ fleet image rm <name>...      forget images' names
 
 - The commands reach the gateway, which `fleet-gateway` runs
   (docs/fleet-gateway/index.md#the-command), at its address,
-  `$FLEET_SOCKET`, or `~/.fleet/fleet.sock` (docs/fleet/index.md).
+  `$FLEET_ADDRESS`, a socket's path or a URL, `http://host:port` or
+  `https://host:port`, or `~/.fleet/fleet.sock`, saying `$FLEET_TOKEN`, a
+  user's token, if set (docs/fleet/index.md). A user sees and drives the
+  boxes it made alone, and admits no image (docs/fleet-gateway/index.md#users).
+- `box list` says each box's owner, the user that made it, `-` for the
+  gateway's owner.
 - `image admit`'s description is for the agents in the boxes made from
   the image, whose README says it, as it was when each was made: what the
   image has beyond what every box has, such as `git, curl, python3 and
@@ -65,8 +70,8 @@ fleet image rm <name>...      forget images' names
   running; `box sh` puts this terminal in raw mode, and follows its size.
 - `--json` prints what the gateway answers, as JSON, in place of the table.
 - Exit codes: `0` on success, or `box exec`'s and `box sh`'s program's own;
-  `1` when an operation fails, an image checked is not compatible, or no
-  gateway answers on the socket; `2` on a
+  `1` when an operation fails, an image checked is not compatible, no
+  gateway answers at the address, or it knows no user by the token; `2` on a
   mistaken command line, with a pointer to `--help`.
 
 ## Built on

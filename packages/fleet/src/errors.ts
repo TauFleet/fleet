@@ -12,15 +12,18 @@ import {
   Reason,
 } from '@sleepymug/fleet-protocol/gateway';
 
-/** No gateway answers on the socket. */
+/** No gateway answers at the address. */
 export class FleetUnreachable extends Error {
   constructor(
-    readonly socket: string,
+    readonly address: string,
     cause?: unknown,
   ) {
-    super(`no gateway answers on ${socket}; start one with \`fleet-gateway\``, {
-      cause,
-    });
+    super(
+      `no gateway answers at ${address}; start one with \`fleet-gateway\``,
+      {
+        cause,
+      },
+    );
   }
 }
 

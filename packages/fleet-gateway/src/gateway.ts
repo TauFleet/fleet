@@ -34,6 +34,7 @@ import {
 import {SERVICES_SOCKET} from '@sleepymug/fleet-protocol/layout';
 import {stageModules, stagePackage} from '@sleepymug/fleet-protocol/pack';
 import type {AcceptedTunnel} from '@sleepymug/fleet-protocol/net';
+import {mayReach, OWNER, ownerIdOf, type Principal} from './auth/principal.ts';
 import {contentsOf, type Contents} from './boxes/contents.ts';
 import type {BoxDriver, DriverTerminal, TerminalSpec} from './boxes/driver.ts';
 import {helperLink} from './boxes/link.ts';
@@ -152,7 +153,10 @@ export class FleetGateway {
   /**
    * Make a box, stopped, with the services it names, each as registered now.
    */
-  async createBox(request: CreateBoxRequest): Promise<Box> {
+  async createBox(
+    request: CreateBoxRequest,
+    by: Principal = OWNER,
+  ): Promise<Box> {
     const image = await this.images.resolve(request.image);
     const specs = request.services.map(name => {
       const registration = this.registrations.get(name);
@@ -199,6 +203,7 @@ export class FleetGateway {
       services: specs.map(spec => ({name: spec.name, spec: spec.digest})),
       token: hashOf(token),
       createdAt: this.deps.platform.now().toISOString(),
+      ...(ownerIdOf(by) === '' ? {} : {owner: ownerIdOf(by)}),
     };
     // The record first, so a gateway that dies before the container is made
     // leaves a box gone, never a container nothing knows.
@@ -224,20 +229,30 @@ export class FleetGateway {
       throw error;
     }
     this.deps.platform.log(
-      `created ${record.id}${Object.entries(record.labels)
+      `created ${record.id}${record.owner === undefined ? '' : ` for ${record.owner}`}${Object.entries(
+        record.labels,
+      )
         .map(([key, value]) => ` ${key}=${value}`)
         .join('')}`,
     );
     return this.infoOf(this.keep(record));
   }
 
-  /** Every box, oldest first, or those whose labels hold each of `labels`. */
-  listBoxes(labels: Readonly<Record<string, string>> = {}): Box[] {
+  /**
+   * Every box `by` reaches, oldest first, or those whose labels hold each of
+   * `labels`.
+   */
+  listBoxes(
+    labels: Readonly<Record<string, string>> = {},
+    by: Principal = OWNER,
+  ): Box[] {
     return [...this.boxes.values()]
-      .filter(({record}) =>
-        Object.entries(labels).every(
-          ([key, value]) => record.labels[key] === value,
-        ),
+      .filter(
+        ({record}) =>
+          mayReach(by, record.owner ?? '') &&
+          Object.entries(labels).every(
+            ([key, value]) => record.labels[key] === value,
+          ),
       )
       .sort((a, b) =>
         a.record.createdAt < b.record.createdAt
@@ -251,6 +266,19 @@ export class FleetGateway {
 
   getBox(id: string): Box {
     return this.infoOf(this.find(id));
+  }
+
+  /**
+   * Refuse, as for a box not known, unless `by` reaches box `id`: one it made,
+   * or any, for an admin.
+   */
+  reach(id: string, by: Principal): void {
+    if (!mayReach(by, this.find(id).record.owner ?? '')) throw noBox(id);
+  }
+
+  /** Who made box `id`: a user's id, or empty for the gateway's owner. */
+  ownerOf(id: string): string {
+    return this.find(id).record.owner ?? '';
   }
 
   /** The box, as the gateway keeps it. */
@@ -525,6 +553,7 @@ export class FleetGateway {
       services: record.services.map(service => service.name),
       createdAt: timestampFromDate(new Date(record.createdAt)),
       state: managed.state,
+      owner: record.owner ?? '',
     });
   }
 }

@@ -1,12 +1,11 @@
 /**
  * Where calls go: an HTTP/2 connection, as connect-node's transports take
- * one, which a proxy carries calls through too. Either one dialed to a
- * socket, and dialed again as each call needs it once the last is lost, or
+ * one, which a proxy carries calls through too. Either one dialed to an
+ * address, and dialed again as each call needs it once the last is lost, or
  * one fixed, such as a tunnel's, which never comes back once closed.
  * @module @sleepymug/fleet-protocol/net/upstream
  */
 
-import {connect} from 'node:net';
 import type {
   ClientHttp2Session,
   ClientHttp2Stream,
@@ -15,17 +14,17 @@ import type {
 } from 'node:http2';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {Http2SessionManager} from '@connectrpc/connect-node';
+import {AUTHORITY, connectTo, originOf} from './endpoint.ts';
 
-/** The authority every call names, since a socket names its server. */
-export const AUTHORITY = 'fleet';
+export {AUTHORITY};
 
 /**
  * An HTTP/2 connection calls go through, as connect-node's transports take one.
  */
 export interface Upstream {
   /**
-   * The origin its calls name, `http://fleet`, as a transport's base URL must
-   * have it.
+   * The origin its calls name, `http://fleet` on a socket, as a transport's
+   * base URL must have it.
    */
   readonly authority: string;
   request(
@@ -37,27 +36,30 @@ export interface Upstream {
   notifyResponseByteRead(stream: ClientHttp2Stream): void;
 }
 
-/** An upstream dialed to a socket. */
+/** An upstream dialed to an address. */
 export interface Dialed extends Upstream {
   /** End the connection, failing what goes through it, and dial no more. */
   close(): void;
 }
 
 /**
- * An HTTP/2 connection to the socket at `path`, dialed once a call needs
- * it, and again after it is lost, as after its server restarts. An idle
- * one keeps no process alive.
+ * An HTTP/2 connection to `address`, a socket's path or a URL
+ * (./endpoint.ts), dialed once a call needs it, and again after it is lost,
+ * as after its server restarts. An idle one keeps no process alive. Each
+ * call says `token`, if given, as its bearer.
  */
-export function dial(path: string): Dialed {
+export function dial(address: string, token?: string): Dialed {
   const manager = new Http2SessionManager(
-    `http://${AUTHORITY}`,
+    originOf(address),
     {},
-    {createConnection: () => connect(path)},
+    {createConnection: () => connectTo(address, 'h2')},
   );
+  const authorization =
+    token === undefined ? {} : {authorization: `Bearer ${token}`};
   return {
     authority: manager.authority,
     request: (method, at, headers, options) =>
-      manager.request(method, at, headers, options),
+      manager.request(method, at, {...headers, ...authorization}, options),
     notifyResponseByteRead: stream => {
       manager.notifyResponseByteRead(stream);
     },

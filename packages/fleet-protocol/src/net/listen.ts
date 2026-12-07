@@ -1,10 +1,10 @@
 /**
- * A Unix socket that takes HTTP/1.1 and HTTP/2 alike: each connection is
- * HTTP/2 when it opens with HTTP/2's preface, as a Connect or gRPC client's
- * does, and HTTP/1.1 otherwise, as curl's is. Both are handed to one
- * handler, as Node's servers give them, so a Connect router serves either;
- * and a tunnel is taken over either, a WebSocket's upgrade or its extended
- * CONNECT.
+ * A Unix socket, or a TCP port, plain or TLS, that takes HTTP/1.1 and HTTP/2
+ * alike: each connection is HTTP/2 when it opens with HTTP/2's preface, as a
+ * Connect or gRPC client's does, or asks for `h2` by ALPN over TLS, and
+ * HTTP/1.1 otherwise, as curl's is. Both are handed to one handler, as
+ * Node's servers give them, so a Connect router serves either; and a tunnel
+ * is taken over either, a WebSocket's upgrade or its extended CONNECT.
  * @module @sleepymug/fleet-protocol/net/listen
  */
 
@@ -19,8 +19,16 @@ import {
   type Http2ServerRequest,
   type Http2ServerResponse,
 } from 'node:http2';
-import {connect, createServer, type Socket} from 'node:net';
+import {
+  connect,
+  createServer,
+  type AddressInfo,
+  type Server,
+  type Socket,
+} from 'node:net';
 import type {Duplex} from 'node:stream';
+import {createServer as createTlsServer, type TLSSocket} from 'node:tls';
+import {endpointOf} from './endpoint.ts';
 import {connectRequest, upgradeRequest, type TunnelHandler} from './tunnel.ts';
 
 /** A request, as either of Node's servers gives it. */
@@ -37,14 +45,17 @@ export interface ListenOptions {
   request: Handler;
   /** Every tunnel asked for; without it, none is taken. */
   tunnel?: TunnelHandler;
-  /** The socket's permission bits; 0600, its owner's alone, without them. */
+  /** A socket's permission bits; 0600, its owner's alone, without them. */
   mode?: number;
+  /** An `https:` address's certificate and key, PEM. */
+  tls?: {cert: string | Buffer; key: string | Buffer};
 }
 
-/** A socket listened on, until it is closed. */
+/** An address listened on, until it is closed. */
 export interface Listener {
-  readonly path: string;
-  /** Stop listening, end every connection, and remove the socket. */
+  /** The address, its port the one listened on for a URL that said 0. */
+  readonly address: string;
+  /** Stop listening, end every connection, and remove a socket. */
   close(): Promise<void>;
 }
 
@@ -52,15 +63,19 @@ export interface Listener {
 const PREFACE = Buffer.from('PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n', 'latin1');
 
 /**
- * Listen on a Unix socket at `path`, taking it over if it is there and no
- * one answers on it.
+ * Listen on `address` (./endpoint.ts): a Unix socket, taken over if it is
+ * there and no one answers on it; or a TCP port, over TLS for `https:`.
  * @throws when another process serves on it.
  */
 export async function listen(
-  path: string,
+  address: string,
   options: ListenOptions,
 ): Promise<Listener> {
-  await claim(path);
+  const endpoint = endpointOf(address);
+  if (endpoint.kind === 'unix') await claim(endpoint.path);
+  if (endpoint.kind === 'tcp' && endpoint.tls && options.tls === undefined) {
+    throw new Error(`fleet: ${address} needs a certificate and its key`);
+  }
   const {tunnel} = options;
   const http2 = createHttp2Server(
     {settings: {enableConnectProtocol: tunnel !== undefined}},
@@ -90,7 +105,7 @@ export async function listen(
     socket.destroy();
   });
   const sockets = new Set<Socket>();
-  const server = createServer(socket => {
+  const kept = (socket: Socket): void => {
     sockets.add(socket);
     socket.once('close', () => {
       sockets.delete(socket);
@@ -98,24 +113,54 @@ export async function listen(
     socket.on('error', () => {
       socket.destroy();
     });
-    sniff(socket).then(
-      isHttp2 => (isHttp2 ? http2 : http1).emit('connection', socket),
-      () => {
-        socket.destroy();
+  };
+  let server: Server;
+  if (endpoint.kind === 'tcp' && endpoint.tls) {
+    // TLS says which protocol by ALPN, so nothing is sniffed.
+    server = createTlsServer(
+      {...options.tls, ALPNProtocols: ['h2', 'http/1.1']},
+      (socket: TLSSocket) => {
+        kept(socket);
+        (socket.alpnProtocol === 'h2' ? http2 : http1).emit(
+          'connection',
+          socket,
+        );
       },
     );
-  });
+  } else {
+    server = createServer(socket => {
+      kept(socket);
+      sniff(socket).then(
+        isHttp2 => (isHttp2 ? http2 : http1).emit('connection', socket),
+        () => {
+          socket.destroy();
+        },
+      );
+    });
+  }
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
-    server.listen(path, () => {
+    const listening = (): void => {
       server.off('error', reject);
       resolve();
-    });
+    };
+    if (endpoint.kind === 'unix') {
+      server.listen(endpoint.path, listening);
+    } else {
+      server.listen(endpoint.port, endpoint.host, listening);
+    }
   });
-  await chmod(path, options.mode ?? 0o600);
+  let listened = address;
+  if (endpoint.kind === 'unix') {
+    await chmod(endpoint.path, options.mode ?? 0o600);
+  } else {
+    const url = new URL(address);
+    url.port = String((server.address() as AddressInfo).port);
+    listened = url.origin;
+  }
   let closing: Promise<void> | undefined;
   return {
-    path,
+    address: listened,
     close: () => {
       closing ??= (async () => {
         const closed = new Promise<void>(resolve => {
@@ -129,7 +174,7 @@ export async function listen(
         http2.close();
         http1.closeAllConnections();
         await closed;
-        await rm(path, {force: true});
+        if (endpoint.kind === 'unix') await rm(endpoint.path, {force: true});
       })();
       return closing;
     },

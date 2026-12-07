@@ -18,8 +18,8 @@ import {shell} from './shell.ts';
 const USAGE = `Usage: fleet <command>
 
 Commands:
-  box list [--json]             list the boxes: id, state, image, services,
-                                labels
+  box list [--json]             list the boxes: id, state, image, owner,
+                                services, labels
   box create [--image <name>] [--label <key>=<value>]... [--service <name>]...
              [--env <name>=<value>]...
                                 make a box, stopped, and print its id
@@ -43,8 +43,9 @@ Commands:
   image list [--json]           list the images admitted: name, image, Node
   image rm <name>...            forget images' names
 
-The commands reach the gateway, which fleet-gateway runs, at $FLEET_SOCKET,
-or ~/.fleet/fleet.sock.
+The commands reach the gateway, which fleet-gateway runs, at $FLEET_ADDRESS,
+a socket's path or a URL, http://host:port or https://host:port, or
+~/.fleet/fleet.sock, saying $FLEET_TOKEN, a user's token, if set.
 `;
 
 /** What a thrown value says: an error's message, or the value as text. */
@@ -119,11 +120,12 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
             return;
           }
           table([
-            ['BOX', 'STATE', 'IMAGE', 'SERVICES', 'LABELS'],
+            ['BOX', 'STATE', 'IMAGE', 'OWNER', 'SERVICES', 'LABELS'],
             ...boxes.map(box => [
               box.id,
               STATES[box.state],
               box.image,
+              box.owner || '-',
               box.services.join(' ') || '-',
               Object.entries(box.labels)
                 .map(([key, value]) => `${key}=${value}`)

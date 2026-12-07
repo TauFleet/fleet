@@ -15,7 +15,7 @@ of its own.
 ```ts
 import { Fleet } from '@sleepymug/fleet'
 
-const fleet = await Fleet.connect()                       // the gateway's address: $FLEET_SOCKET, or ~/.fleet/fleet.sock
+const fleet = await Fleet.connect()                       // the gateway's address: $FLEET_ADDRESS, or ~/.fleet/fleet.sock; $FLEET_TOKEN, if set
 const box = await fleet.create({ labels: { who: 'me' }, services: ['notes'] })  // made stopped
 await box.start()                                        // it runs until it is stopped
 await box.output(['ls', '/fleet'])                        // what it wrote to stdout
@@ -29,7 +29,7 @@ await fleet.close()                                      // what the client held
 
 | Member | What it does |
 |---|---|
-| `Fleet.connect({ socket?, log? })` | Connect to the gateway at its address, or at `socket`, which must answer now, else `FleetUnreachable`; `log` is told what goes wrong outside a call, as a tunnel lost. |
+| `Fleet.connect({ address?, token?, log? })` | Connect to the gateway at its address, or at `address`, a socket's path or a URL, `http://host:port` or `https://host:port`, which must answer now, else `FleetUnreachable`; saying `token`, or `$FLEET_TOKEN`, a user's, on every call and tunnel, if given, else a `ConnectError`, `unauthenticated`, for a token the gateway knows no user by; `log` is told what goes wrong outside a call, as a tunnel lost. |
 | `boxes`, `images`, `services` | The gateway's own API, `fleet.gateway.v1.Boxes`, `Images` and `Services`, as Connect clients. |
 | `create(spec)` | `Boxes.Create`: a box, stopped, as a `FleetBox`. |
 | `list(labels?)`, `imageList()`, `serviceList()` | `Boxes.List`, `Images.List` and `Services.List`. |
@@ -50,8 +50,10 @@ await fleet.close()                                      // what the client held
 | `put(archive, to)`, `putPath(from, to)` | A tar archive, or a folder's contents or a file on this machine, into a folder of the box. |
 | `get(from)`, `getPath(from, to)`, `getFile(from, to)` | A folder of the box, or a file, as a tar archive, or into a folder or a file here. |
 
-A server reads who calls with `callerOf(ctx)`, a `fleet.gateway.v1.Caller`, or
-`boxOf(ctx)`, the box's `{ id, labels }`, a call from elsewhere refused.
+A server reads who calls with `callerOf(ctx)`, a `fleet.gateway.v1.Caller`, a
+box, or a client, with the user it is, empty for the gateway's owner; or
+`boxOf(ctx)`, the box's `{ id, labels, owner }`, a call from elsewhere
+refused.
 The gateway's failures are `ConnectError`s, whose reason `reasonOf(error)`
 gives, a `Reason`: `NO_BOX`, `BOX_GONE`, `NOT_STARTED`, `NO_SERVICE`,
 `UNKNOWN_SPEC`, `NO_PACKAGE`, `NAME_TAKEN`, `NO_IMAGE` or `NOT_COMPATIBLE`,
@@ -79,13 +81,18 @@ plugins:
 
 ## Design
 
-- **The gateway's address is all a client knows of it**: `$FLEET_SOCKET`,
+- **The gateway's address is all a client knows of it**, with the token it
+  says there: `$FLEET_ADDRESS`, a socket's path, or a URL, `http://host:port`
+  or `https://host:port`, the TCP port a gateway serves with `--listen`;
   or `~/.fleet/fleet.sock`, where a gateway in its default home serves
-  (fleet-protocol's `gatewayAddress`). Its home, where it keeps its
-  things, is the gateway's own (docs/fleet-gateway/index.md), so no client, nor a
-  service's server, reads or names it: a gateway in another home is
-  reached by its address. The address is a socket on this machine now, and
-  may be a remote gateway's later.
+  (fleet-protocol's `gatewayAddress`); and `$FLEET_TOKEN`, a user's token
+  (`gatewayToken`), which a call over TCP says, and one on the socket says
+  to be that user, not the gateway's owner (docs/fleet-gateway/index.md#users).
+  Its home, where it keeps its things, is the gateway's own
+  (docs/fleet-gateway/index.md), so no client, nor a service's server,
+  reads or names it: a gateway in another home is reached by its address.
+  A gateway's certificate is checked as Node checks one: a CA of its own is
+  trusted with `$NODE_EXTRA_CA_CERTS`.
 - **One connection** carries every call, many at once, from one process;
   connect-node's session manager dials it again as a call needs it, after
   the gateway restarts. A call asked while no gateway answers fails.

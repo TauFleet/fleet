@@ -22,9 +22,9 @@ import {
   type IncomingHttpHeaders as Http2Headers,
   type ServerHttp2Stream,
 } from 'node:http2';
-import {connect} from 'node:net';
 import type {Duplex} from 'node:stream';
-import {AUTHORITY, sessionUpstream, type Upstream} from './upstream.ts';
+import {AUTHORITY, connectTo, endpointOf, originOf} from './endpoint.ts';
+import {sessionUpstream, type Upstream} from './upstream.ts';
 import {
   WEBSOCKET_VERSION,
   webSocketAccept,
@@ -66,8 +66,8 @@ export class TunnelRefused extends Error {
 
 /** How a tunnel is asked for, and what it serves. */
 export interface OpenTunnel {
-  /** The listener's socket. */
-  socket: string;
+  /** The listener's address: a socket's path, or a URL (./endpoint.ts). */
+  address: string;
   /** Where the tunnel is asked for. */
   path: string;
   /** The WebSocket subprotocol it speaks. */
@@ -120,7 +120,7 @@ interface Opened {
 }
 
 function openOverHttp1({
-  socket,
+  address,
   path,
   protocol,
   headers,
@@ -128,7 +128,8 @@ function openOverHttp1({
   return new Promise((resolve, reject) => {
     const key = webSocketKey();
     const upgrade = request({
-      socketPath: socket,
+      createConnection: () => connectTo(address, 'http/1.1'),
+      host: new URL(originOf(address)).host,
       path,
       method: 'GET',
       headers: {
@@ -173,14 +174,15 @@ function openOverHttp1({
 }
 
 function openOverHttp2({
-  socket,
+  address,
   path,
   protocol,
   headers,
 }: OpenTunnel): Promise<Opened> {
   return new Promise((resolve, reject) => {
-    const session = connectHttp2(`http://${AUTHORITY}`, {
-      createConnection: () => connect(socket),
+    const endpoint = endpointOf(address);
+    const session = connectHttp2(originOf(address), {
+      createConnection: () => connectTo(address, 'h2'),
     });
     session.once('error', reject);
     session.once('remoteSettings', settings => {
@@ -193,7 +195,7 @@ function openOverHttp2({
         ...headers,
         ':method': 'CONNECT',
         ':protocol': 'websocket',
-        ':scheme': 'http',
+        ':scheme': endpoint.kind === 'tcp' && endpoint.tls ? 'https' : 'http',
         ':path': path,
         'sec-websocket-version': WEBSOCKET_VERSION,
         'sec-websocket-protocol': protocol,

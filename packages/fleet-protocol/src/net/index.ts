@@ -1,8 +1,10 @@
 /**
  * `@sleepymug/fleet-protocol/net`: how fleet's ends reach one another over
  * HTTP/2, knowing nothing of boxes or services.
- * - {@link listen}: a Unix socket that takes HTTP/1.1 and HTTP/2 alike.
+ * - {@link listen}: a Unix socket, or a TCP port, plain or TLS, that takes
+ *   HTTP/1.1 and HTTP/2 alike.
  * - {@link dial} and {@link sessionUpstream}: where calls go.
+ * - {@link endpointOf}: what an address names, a socket's path or a URL.
  * - {@link openTunnel} and {@link TunnelRequest}: a WebSocket its dialer serves
  *   HTTP/2 over.
  * - {@link webSocketStream}: WebSocket as a byte stream.
@@ -14,7 +16,7 @@
 
 import {createConnectTransport} from '@connectrpc/connect-node';
 import type {Interceptor, Transport} from '@connectrpc/connect';
-import {AUTHORITY, type Upstream} from './upstream.ts';
+import type {Upstream} from './upstream.ts';
 
 export {
   listen,
@@ -45,12 +47,13 @@ export {
   type TunnelVia,
 } from './tunnel.ts';
 export {webSocketStream} from './websocket.ts';
+export {connectTo, endpointOf, originOf, type Endpoint} from './endpoint.ts';
 export {forward, type Carry} from './proxy.ts';
 export {refuse} from './refuse.ts';
 
 /**
  * Connect's calls, in its binary format, through `upstream`, each at `base` and
- * its method's path.
+ * its method's path, on the upstream's origin.
  */
 export function connectTransport(
   upstream: Upstream,
@@ -59,7 +62,7 @@ export function connectTransport(
 ): Transport {
   return createConnectTransport({
     httpVersion: '2',
-    baseUrl: `http://${AUTHORITY}${base}`,
+    baseUrl: `${upstream.authority}${base}`,
     sessionManager: upstream,
     useBinaryFormat: true,
     interceptors,

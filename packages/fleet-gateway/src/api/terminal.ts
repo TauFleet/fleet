@@ -22,6 +22,7 @@ import {
   type TerminalResponse,
   TerminalResponseSchema,
 } from '@sleepymug/fleet-protocol/box';
+import {principalOf} from '../auth/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 
 /** The box whose terminal a call runs, from the call's path. */
@@ -48,6 +49,7 @@ async function* terminal(
   requests: AsyncIterable<TerminalRequest>,
   ctx: HandlerContext,
 ): AsyncGenerator<TerminalResponse> {
+  gateway.reach(box, principalOf(ctx));
   const iterator = requests[Symbol.asyncIterator]();
   const first = await iterator.next();
   if (first.done === true || first.value.request.case !== 'start') {

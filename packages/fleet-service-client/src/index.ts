@@ -12,7 +12,11 @@
  */
 
 export {CallError, schema, serviceClient} from './client.ts';
-export {serviceSocket, serviceTransport} from './transport.ts';
+export {
+  serviceAddress,
+  serviceTransport,
+  type ServiceAddress,
+} from './transport.ts';
 export {
   isLong,
   toMessage,

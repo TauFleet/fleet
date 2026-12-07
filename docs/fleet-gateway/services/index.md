@@ -23,7 +23,8 @@ docs/fleet-gateway/services/writing.md.
 
 The gateway knows nothing of what a service does: it checks its spec,
 makes its client, puts it in the boxes, and carries its calls, never
-decoding them.
+decoding them. A service is served by the gateway's owner, or an admin
+(docs/fleet-gateway/index.md#users).
 
 ## Provides
 
@@ -35,7 +36,7 @@ import { Fleet, boxOf } from '@sleepymug/fleet'
 import { descriptors } from './gen/descriptors.ts'      // its schema, protoc-gen-fleet's
 import { Notes } from './gen/notes/v1/notes_pb.ts'       // protoc-gen-es's
 
-const fleet = await Fleet.connect()                      // $FLEET_SOCKET, or ~/.fleet/fleet.sock
+const fleet = await Fleet.connect()                      // $FLEET_ADDRESS, or ~/.fleet/fleet.sock; an admin's
 const registration = await fleet.serve({
   name: 'notes',                                         // its path, /services/notes/, and its client, @fleet/notes
   description: 'A notebook of short notes for this box.',

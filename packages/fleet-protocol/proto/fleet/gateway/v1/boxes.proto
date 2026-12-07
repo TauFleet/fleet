@@ -62,6 +62,9 @@ message Box {
   reserved "idle_stop_ms";
   google.protobuf.Timestamp created_at = 7;
   BoxState state = 8;
+  // Who made it: a user's id, or empty for the gateway's owner. A user
+  // reaches the boxes it made alone; an admin and the owner, every box.
+  string owner = 9;
 }
 
 message CreateBoxRequest {

@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {
   mkdir,
+  mkdtemp,
   readdir,
   readFile,
   realpath,
   rm,
   writeFile,
 } from 'node:fs/promises';
+import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {test} from 'node:test';
 import {promisify} from 'node:util';
@@ -21,8 +23,10 @@ import {
 } from '@sleepymug/fleet-protocol/box';
 import {BoxState} from '@sleepymug/fleet-protocol/gateway';
 import {SERVICES_SOCKET_VARIABLE} from '@sleepymug/fleet-protocol/layout';
-import {Reason, reasonOf} from '@sleepymug/fleet';
+import {Fleet, Reason, reasonOf} from '@sleepymug/fleet';
 import {writeTar, bytesEntry} from '@sleepymug/fleet-protocol/pack';
+import {FileUsers} from './auth/file.ts';
+import {TestGateway} from './testing.ts';
 import {echoRoutes, echoSchema, serving, until} from './test.util.ts';
 
 test('a box made with a service has its client, which a program below /fleet imports, and the service is told the box, or, outside a box, the client', async t => {
@@ -83,7 +87,7 @@ test('a box made with a service has its client, which a program below /fleet imp
   const {stdout} = await promisify(execFile)(
     process.execPath,
     [join(root, 'fleet', 'programs', 'say.mjs')],
-    {env: {...outside, FLEET_SOCKET: paths.socket}},
+    {env: {...outside, FLEET_ADDRESS: paths.socket}},
   );
   assert.equal(JSON.parse(stdout).from, 'client');
 });
@@ -756,4 +760,81 @@ test('an image the backend lists is admitted by a name once it passes the check,
       }
     ).tree;
   assert.notEqual(await treeOf(box.id), await treeOf(plain.id));
+});
+
+test('users reach the gateway over TCP by their tokens: each makes and drives boxes of its own, an admin every box, and a service is told which user calls', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'fleet-users-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const users = new FileUsers(join(dir, 'users.json'));
+  await users.setUser('alice', 'user');
+  await users.setUser('bob', 'admin');
+  const aliceToken = await users.createToken('alice', 'laptop');
+  const bobToken = await users.createToken('bob', 'laptop');
+  // A gateway with these users, served on the loopback too.
+  const gateway = await TestGateway.open({authenticator: users});
+  t.after(() => gateway.close());
+  const address = gateway.tcp ?? '';
+  assert.match(address, /^http:\/\/127\.0\.0\.1:\d+$/u);
+  const alice = await Fleet.connect({address, token: aliceToken});
+  const bob = await Fleet.connect({address, token: bobToken});
+  t.after(() => alice.close());
+  t.after(() => bob.close());
+
+  const owners = await gateway.fleet.create({labels: {who: 'owner'}});
+  const alices = await alice.create({labels: {who: 'alice'}});
+  assert.equal((await alices.info()).owner, 'alice');
+  assert.equal((await owners.info()).owner, '');
+  assert.deepEqual(
+    (await alice.list()).map(box => box.id),
+    [alices.id],
+  );
+  assert.deepEqual(
+    (await bob.list()).map(box => box.id),
+    [owners.id, alices.id],
+  );
+  await alices.start();
+  assert.equal(await alices.output(['sh', '-c', 'echo hi']), 'hi\n');
+
+  const {schema, Echo} = await echoSchema(gateway.dir);
+  await bob.serve({
+    name: 'echo',
+    description: 'Says back.',
+    schema,
+    services: [Echo],
+    routes: echoRoutes(Echo),
+  });
+  const echo = alice.client('echo', Echo) as unknown as {
+    say(req: {text: string}): Promise<{text: string; from: string}>;
+  };
+  assert.equal((await echo.say({text: 'hi'})).from, 'client alice');
+});
+
+test("the file's users are known by their tokens, each token by its hash alone, and a token removed is known no more", async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'fleet-users-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const users = new FileUsers(join(dir, 'users.json'));
+  await users.setUser('alice', 'user');
+  const laptop = await users.createToken('alice', 'laptop');
+  const phone = await users.createToken('alice', 'phone');
+  assert.deepEqual(await users.authenticate(laptop), {
+    id: 'alice',
+    role: 'user',
+  });
+  await users.setUser('alice', 'admin');
+  assert.deepEqual(await users.authenticate(phone), {
+    id: 'alice',
+    role: 'admin',
+  });
+  const file = await readFile(join(dir, 'users.json'), 'utf8');
+  assert.equal(file.includes(laptop), false);
+  assert.deepEqual(
+    (await users.list()).map(({id, tokens}) => [
+      id,
+      tokens.map(token => token.name),
+    ]),
+    [['alice', ['laptop', 'phone']]],
+  );
+  await users.removeToken('alice', 'laptop');
+  assert.equal(await users.authenticate(laptop), undefined);
+  assert.equal((await users.authenticate(phone))?.id, 'alice');
 });

@@ -4,11 +4,21 @@
  * - {@link FleetGateway}, put together from its home, its driver and its
  *   platform, and {@link serve}, which serves it on its sockets.
  * - {@link DockerDriver} and {@link LocalDriver}, where its boxes are.
+ * - {@link Authenticator}, which finds the user a token is of, and
+ *   {@link FileUsers}, the users of a file and their tokens.
  * @module @sleepymug/fleet-gateway/gateway
  */
 
 export {FleetGateway, type BoxListener, type GatewayDeps} from './gateway.ts';
-export {serve, type Serving, type Sockets} from './http/server.ts';
+export {
+  serve,
+  type ServeOptions,
+  type Serving,
+  type Sockets,
+} from './http/server.ts';
+export type {Authenticator} from './auth/authenticator.ts';
+export {FileUsers, type UserEntry} from './auth/file.ts';
+export type {Principal, Role, User} from './auth/principal.ts';
 export {fleetHome, fleetPaths, type FleetPaths} from './home.ts';
 export {systemPlatform, type Platform} from './platform.ts';
 export type {BoxDriver, ContainerSpec, ContainerState} from './boxes/driver.ts';

@@ -1,5 +1,5 @@
 /**
- * The gateway's client: one HTTP/2 connection to the gateway's socket,
+ * The gateway's client: one HTTP/2 connection to the gateway's address,
  * dialed again as a call needs it once it is lost, as after the gateway
  * restarts, which carries every call the client makes: of the gateway's
  * own API, of its boxes' (./box.ts), and of its services. A service's
@@ -10,7 +10,12 @@
  */
 
 import type {DescService, MessageInitShape} from '@bufbuild/protobuf';
-import {createClient, type Client} from '@connectrpc/connect';
+import {
+  Code,
+  ConnectError,
+  createClient,
+  type Client,
+} from '@connectrpc/connect';
 import {
   type Box,
   Boxes,
@@ -20,7 +25,7 @@ import {
   type Service,
   Services,
 } from '@sleepymug/fleet-protocol/gateway';
-import {gatewayAddress} from '@sleepymug/fleet-protocol/address';
+import {gatewayAddress, gatewayToken} from '@sleepymug/fleet-protocol/address';
 import {servicePath} from '@sleepymug/fleet-protocol/wire';
 import {
   connectTransport,
@@ -38,10 +43,16 @@ import {
 /** How a client reaches the gateway. */
 export interface ConnectOptions {
   /**
-   * The gateway's address, its clients' socket: by default `$FLEET_SOCKET`, or
-   * `~/.fleet/fleet.sock`.
+   * The gateway's address, a socket's path or a URL, `http://host:port` or
+   * `https://host:port`: by default `$FLEET_ADDRESS`, or `~/.fleet/fleet.sock`.
    */
-  socket?: string;
+  address?: string;
+  /**
+   * The token the client says, which the gateway's authenticator knows: by
+   * default `$FLEET_TOKEN`, if set. On the gateway's own socket, a client
+   * without one is the gateway's owner.
+   */
+  token?: string;
   /** Told what goes wrong outside a call, as a tunnel lost. */
   log?: (message: string) => void;
 }
@@ -58,7 +69,8 @@ export class Fleet {
   private readonly registrations = new Set<Registration>();
 
   private constructor(
-    readonly socket: string,
+    readonly address: string,
+    private readonly token: string | undefined,
     private readonly upstream: Dialed,
     private readonly log: (message: string) => void,
   ) {
@@ -69,19 +81,27 @@ export class Fleet {
   }
 
   /**
-   * A client of the gateway on `socket`, which must answer now.
-   * @throws FleetUnreachable when no gateway answers.
+   * A client of the gateway at `address`, which must answer now.
+   * @throws FleetUnreachable when no gateway answers; a ConnectError,
+   *     unauthenticated, when it knows no user by the token.
    */
   static async connect({
-    socket = gatewayAddress(),
+    address = gatewayAddress(),
+    token = gatewayToken(),
     log = () => {},
   }: ConnectOptions = {}): Promise<Fleet> {
-    const fleet = new Fleet(socket, dial(socket), log);
+    const fleet = new Fleet(address, token, dial(address, token), log);
     try {
       await fleet.services.list({});
     } catch (error) {
       fleet.upstream.close();
-      throw new FleetUnreachable(socket, error);
+      if (
+        error instanceof ConnectError &&
+        error.code === Code.Unauthenticated
+      ) {
+        throw error;
+      }
+      throw new FleetUnreachable(address, error);
     }
     return fleet;
   }
@@ -132,7 +152,8 @@ export class Fleet {
    */
   async serve(definition: ServiceDefinition): Promise<Registration> {
     const registration = await serveService(definition, {
-      socket: this.socket,
+      address: this.address,
+      token: this.token,
       services: this.services,
       log: this.log,
     });

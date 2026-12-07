@@ -100,9 +100,11 @@ export function echoRoutes(echo: DescService): (router: ConnectRouter) => void {
     ctx: Parameters<typeof callerOf>[0],
   ): {from: string; labels: Record<string, string>} => {
     const {caller} = callerOf(ctx);
-    return caller.case === 'box'
-      ? {from: caller.value.id, labels: caller.value.labels}
-      : {from: 'client', labels: {}};
+    if (caller.case === 'box') {
+      return {from: caller.value.id, labels: caller.value.labels};
+    }
+    const user = caller.case === 'client' ? caller.value.user : '';
+    return {from: user === '' ? 'client' : `client ${user}`, labels: {}};
   };
   return router =>
     router.service(echo, {

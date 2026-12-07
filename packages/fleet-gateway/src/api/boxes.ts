@@ -1,6 +1,8 @@
 /**
  * fleet.gateway.v1's `Boxes`, served from the gateway's boxes: each call as the
- * gateway does it (../gateway.ts), a watch as long as its call lasts.
+ * gateway does it (../gateway.ts), a watch as long as its call lasts; a box
+ * made stamped with its caller, and each other reached by its caller alone,
+ * if it made it, or an admin (../auth/principal.ts).
  * @module @sleepymug/fleet-gateway/api/boxes
  */
 
@@ -12,6 +14,7 @@ import {
   type WatchBoxResponse,
   WatchBoxResponseSchema,
 } from '@sleepymug/fleet-protocol/gateway';
+import {principalOf} from '../auth/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 
 /** The routes of `Boxes`, each call as `gateway` does it. */
@@ -20,18 +23,26 @@ export function boxesRoutes(
 ): (router: ConnectRouter) => void {
   return router =>
     router.service(Boxes, {
-      create: req => gateway.createBox(req),
-      list: req => ({boxes: gateway.listBoxes(req.labels)}),
-      get: req => gateway.getBox(req.box),
-      start: async req => {
+      create: (req, ctx) => gateway.createBox(req, principalOf(ctx)),
+      list: (req, ctx) => ({
+        boxes: gateway.listBoxes(req.labels, principalOf(ctx)),
+      }),
+      get: (req, ctx) => {
+        gateway.reach(req.box, principalOf(ctx));
+        return gateway.getBox(req.box);
+      },
+      start: async (req, ctx) => {
+        gateway.reach(req.box, principalOf(ctx));
         await gateway.box(req.box).start();
         return {};
       },
-      stop: async req => {
+      stop: async (req, ctx) => {
+        gateway.reach(req.box, principalOf(ctx));
         await gateway.box(req.box).stop();
         return {};
       },
-      remove: async req => {
+      remove: async (req, ctx) => {
+        gateway.reach(req.box, principalOf(ctx));
         await gateway.removeBox(req.box);
         return {};
       },
@@ -47,6 +58,7 @@ async function* watch(
   box: string,
   ctx: HandlerContext,
 ): AsyncGenerator<WatchBoxResponse> {
+  gateway.reach(box, principalOf(ctx));
   const states: Array<BoxState | 'removed'> = [];
   let wake: (() => void) | undefined;
   const stop = gateway.watch(box, state => {

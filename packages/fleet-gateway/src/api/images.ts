@@ -1,6 +1,7 @@
 /**
  * fleet.gateway.v1's `Images`, served from the gateway's images
- * (../images/images.ts).
+ * (../images/images.ts): checking, admitting and forgetting one an admin's
+ * alone (../auth/principal.ts).
  * @module @sleepymug/fleet-gateway/api/images
  */
 
@@ -12,6 +13,7 @@ import {
   Images,
   ImageSchema,
 } from '@sleepymug/fleet-protocol/gateway';
+import {needAdmin, principalOf} from '../auth/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 import type {ImageRecord} from '../images/registry.ts';
 
@@ -21,20 +23,25 @@ export function imagesRoutes(
 ): (router: ConnectRouter) => void {
   return router =>
     router.service(Images, {
-      check: async req => {
+      check: async (req, ctx) => {
+        // It runs the image's own programs, as admitting does.
+        needAdmin(principalOf(ctx), 'checking an image');
         const {id, compatible, requirements} = await gateway.images.check(
           req.image,
         );
         return {id, compatible, requirements};
       },
-      admit: async req =>
-        imageOf(
+      admit: async (req, ctx) => {
+        needAdmin(principalOf(ctx), 'admitting an image');
+        return imageOf(
           await gateway.images.admit(req.name, req.image, req.description),
-        ),
+        );
+      },
       list: async () => ({
         images: (await gateway.images.list()).map(imageOf),
       }),
-      remove: async req => {
+      remove: async (req, ctx) => {
+        needAdmin(principalOf(ctx), 'forgetting an image');
         await gateway.images.remove(req.name);
         return {};
       },

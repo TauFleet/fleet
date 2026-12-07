@@ -19,6 +19,12 @@ message BoxCaller {
   string id = 1;
   // The labels its creator gave it.
   map<string, string> labels = 2;
+  // Who made it: a user's id, or empty for the gateway's owner.
+  string owner = 3;
 }
 
-message ClientCaller {}
+message ClientCaller {
+  // The user the client is, as the gateway's authenticator found it; empty
+  // for the gateway's owner, on its clients' socket without a token.
+  string user = 1;
+}

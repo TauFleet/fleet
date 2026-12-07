@@ -42,8 +42,10 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
   | `DEFAULT_IMAGE`, `DEFAULT_IMAGE_NAME` | `node:26.9.0-trixie`, the gateway's own image unless `fleet-gateway --image` names another, admitted as `default` |
 
 - `@sleepymug/fleet-protocol/address`: `gatewayAddress(env)`, where a
-  client reaches the gateway, `$FLEET_SOCKET` (`ADDRESS_VARIABLE`), or
-  `~/.fleet/fleet.sock` (docs/fleet/index.md).
+  client reaches the gateway, `$FLEET_ADDRESS` (`ADDRESS_VARIABLE`), a
+  socket's path or a URL, or `~/.fleet/fleet.sock`; and `gatewayToken(env)`,
+  the token it says there, `$FLEET_TOKEN` (`GATEWAY_TOKEN_VARIABLE`), if set
+  (docs/fleet/index.md).
 - `@sleepymug/fleet-protocol/net`: how fleet's ends reach one another over
   HTTP/2, listening, dialing, tunnels and calls carried
   (docs/fleet-protocol/net.md).

@@ -52,8 +52,25 @@ On linux, with Docker on the PATH:
    fleet-notes
    ```
 
-   Its clients reach it at its address, `$FLEET_SOCKET`, or
+   Its clients reach it at its address, `$FLEET_ADDRESS`, or
    `~/.fleet/fleet.sock` (docs/fleet/index.md).
+
+4. If wanted, its clients elsewhere: a TCP port, served beside the
+   socket, over TLS, with a certificate and its key, and a user for each,
+   with a token, which the user's client says, `$FLEET_TOKEN`
+   (docs/fleet-gateway/index.md#users):
+
+   ```
+   fleet-gateway user add alice --role user
+   fleet-gateway token create alice laptop          # printed once
+   fleet-gateway --listen https://0.0.0.0:7443 --tls-cert cert.pem --tls-key key.pem
+   ```
+
+   and, where alice is, `@sleepymug/fleet` alone:
+
+   ```
+   FLEET_ADDRESS=https://fleet.example:7443 FLEET_TOKEN=fleet_… fleet box list
+   ```
 
 - The helper the gateway copies into each box is fleet-box as installed
   on the host, and so is each service's package, so the host must be

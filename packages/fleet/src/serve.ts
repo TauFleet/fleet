@@ -83,7 +83,10 @@ export interface Registration {
 
 /** What serving a service is built on, as the client gives it. */
 export interface ServeDeps {
-  socket: string;
+  /** The gateway's address. */
+  address: string;
+  /** The token the client says, if any. */
+  token: string | undefined;
   services: Client<typeof Services>;
   log: (message: string) => void;
 }
@@ -91,7 +94,7 @@ export interface ServeDeps {
 /** Serve a service to the gateway, and settle once it is registered. */
 export async function serveService(
   definition: ServiceDefinition,
-  {socket, services, log}: ServeDeps,
+  {address, token, services, log}: ServeDeps,
 ): Promise<Registration> {
   const staged =
     definition.package === undefined
@@ -133,10 +136,11 @@ export async function serveService(
     log: message => log(`${definition.name}: ${message}`),
     open: () =>
       openTunnel({
-        socket,
+        address,
         path: TUNNEL_PATH,
         protocol: TUNNEL_PROTOCOL,
         headers: {
+          ...(token === undefined ? {} : {authorization: `Bearer ${token}`}),
           [HEADERS.tunnel]: 'service',
           [HEADERS.service]: definition.name,
           [HEADERS.spec]: spec,
