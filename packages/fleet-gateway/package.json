@@ -35,7 +35,8 @@
     "@sleepymug/fleet-box": "workspace:*",
     "@sleepymug/fleet-protocol": "workspace:*",
     "@sleepymug/fleet-service-client": "workspace:*",
-    "node-pty": "1.2.0-beta.15"
+    "node-pty": "1.2.0-beta.15",
+    "yaml": "2.9.1"
   },
   "peerDependencies": {
     "@bufbuild/protobuf": "^2.17.0",

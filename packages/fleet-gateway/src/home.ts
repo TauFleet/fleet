@@ -38,12 +38,17 @@ export interface FleetPaths {
   images: string;
 }
 
-/** The gateway's home: `$FLEET_HOME`, or `~/.fleet`. */
+/**
+ * The gateway's home: `$FLEET_HOME`, or `configured`, as its config file
+ * says it, or `~/.fleet`.
+ */
 export function fleetHome(
   env: Readonly<Record<string, string | undefined>> = process.env,
+  configured?: string,
 ): string {
-  const given = env.FLEET_HOME ?? '';
-  return given.trim() === '' ? join(homedir(), '.fleet') : resolve(given);
+  const given = (env.FLEET_HOME ?? '').trim();
+  if (given !== '') return resolve(given);
+  return configured ?? join(homedir(), '.fleet');
 }
 
 /** The places in a fleet home. */

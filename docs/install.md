@@ -66,10 +66,22 @@ On linux, with Docker on the PATH:
    fleet-gateway --listen https://0.0.0.0:7443 --tls-cert cert.pem --tls-key key.pem
    ```
 
-   and, where alice is, `@sleepymug/fleet` alone:
+   or, the same, in its config file, `~/.config/fleet-gateway/config.yaml`,
+   so that `fleet-gateway` alone serves it so
+   (docs/fleet-gateway/index.md#the-command):
+
+   ```yaml
+   listen: https://0.0.0.0:7443
+   tls: {cert: /etc/fleet/cert.pem, key: /etc/fleet/key.pem}
+   ```
+
+   and, where alice is, `@sleepymug/fleet` alone, its address in her
+   client's config file, `~/.config/fleet/config.yaml`, or
+   `$FLEET_ADDRESS`, and her token in `$FLEET_TOKEN`, which no file holds:
 
    ```
-   FLEET_ADDRESS=https://fleet.example:7443 FLEET_TOKEN=fleet_… fleet box list
+   printf 'address: https://fleet.example:7443\n' > ~/.config/fleet/config.yaml
+   FLEET_TOKEN=fleet_… fleet box list
    ```
 
 - The helper the gateway copies into each box is fleet-box as installed

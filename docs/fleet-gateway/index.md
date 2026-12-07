@@ -65,7 +65,7 @@ The gateway's **home** is `$FLEET_HOME`, or `~/.fleet`:
 ```
 fleet-gateway [--image <image>] [--driver docker|local]
               [--listen <url> [--tls-cert <file> --tls-key <file>]]
-              [--auth file[:<path>]]
+              [--auth file[:<path>]] [--config <file>]
 fleet-gateway user add <user> [--role admin|user]
 fleet-gateway user rm <user>
 fleet-gateway user list
@@ -96,6 +96,27 @@ fleet-gateway token rm <user> <name>
 - `--driver local` makes each box a folder in the home, and every image
   this machine itself, and its helper a process here, which nothing
   isolates.
+- Each option may be said in its **config file** instead (`config.ts`),
+  YAML, the gateway's alone, apart from its home, which keeps its state,
+  and from a client's config: `$FLEET_GATEWAY_CONFIG`, or
+  `fleet-gateway/config.yaml` in `$XDG_CONFIG_HOME`, or `~/.config`, unless
+  `--config` names another. The command line comes first, then
+  `$FLEET_HOME`, then the file, then the defaults. A path in it is relative
+  to its folder, a leading `~` the user's home; none there says nothing,
+  and a field it does not know fails the command, saying where and why.
+  The `user` and `token` commands read it too, for the home and the
+  authenticator:
+
+  ```yaml
+  home: ~/.fleet                      # where it keeps its state
+  listen: https://0.0.0.0:7443        # a TCP port, plain http:// or https://
+  tls:                                # an https:// port's certificate and key
+    cert: /etc/fleet/cert.pem
+    key: /etc/fleet/key.pem
+  image: node:26.9.0-trixie           # its own image
+  driver: docker                      # or local
+  auth: file                          # or file:<path>
+  ```
 - Exit codes: `0` once interrupted, or a `user` or `token` command done;
   `1` when the gateway fails to start, or such a command fails; `2` on a
   mistaken command line, with a pointer to `--help`.

@@ -85,8 +85,11 @@ plugins:
 - **The gateway's address is all a client knows of it**, with the token it
   says there: `$FLEET_ADDRESS`, a socket's path, or a URL, `http://host:port`
   or `https://host:port`, the TCP port a gateway serves with `--listen`;
-  or `~/.fleet/fleet.sock`, where a gateway in its default home serves
-  (fleet-protocol's `gatewayAddress`); and `$FLEET_TOKEN`, a user's token
+  or the client's config file's `address`, YAML, `$FLEET_CONFIG`, or
+  `fleet/config.yaml` in `$XDG_CONFIG_HOME`, or `~/.config`, a socket's path
+  there relative to the file; or `~/.fleet/fleet.sock`, where a gateway in
+  its default home serves (fleet-protocol's `gatewayAddress`). The file
+  holds the address alone, never a token: one there fails; and `$FLEET_TOKEN`, a user's token
   (`gatewayToken`), which a call over TCP says, and one on the socket says
   to be that user, not the gateway's owner (docs/fleet-gateway/index.md#users).
   Its home, where it keeps its things, is the gateway's own

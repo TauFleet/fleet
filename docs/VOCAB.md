@@ -12,6 +12,8 @@ uses. fleet's docs and code use these, and no others.
 | **fleet home** | The gateway's folder on the host, `$FLEET_HOME` or `~/.fleet`: its sockets, its boxes' records, its specs and its store; the gateway's alone, which no client reads or names. |
 | **clients' socket** | `fleet.sock` in the fleet home, its owner's alone, on which harnesses and fleet servers reach the gateway. |
 | **address** | Where a client reaches the gateway, all it knows of it but its token: `$FLEET_ADDRESS`, a socket's path or the URL of its TCP port, `http://host:port` or `https://host:port`; or `~/.fleet/fleet.sock`, the clients' socket of a gateway in its default home. |
+| **gateway config** | The gateway's config file, YAML, `~/.config/fleet-gateway/config.yaml` or `$FLEET_GATEWAY_CONFIG`: its home, TCP port, certificate, image, driver and authenticator; apart from the fleet home, which keeps its state. |
+| **client config** | A client's config file, YAML, `~/.config/fleet/config.yaml` or `$FLEET_CONFIG`: the gateway's address alone, never a token. |
 | **TCP port** | Where the gateway serves its clients beside its socket, if `--listen` asks, plain or TLS; each call there a user's. |
 | **principal** | Who a client's call is from, as the gateway finds it before the call goes anywhere: the gateway's owner, or a user. |
 | **gateway's owner** | Whoever can open the clients' socket, which is its owner's alone: a call there that says no token. Does everything. |

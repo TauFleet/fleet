@@ -175,6 +175,9 @@ importers:
       '@sleepymug/fleet':
         specifier: workspace:*
         version: link:packages/fleet
+      '@sleepymug/fleet-gateway':
+        specifier: workspace:*
+        version: link:packages/fleet-gateway
       '@types/node':
         specifier: 26.6.2
         version: 26.6.2
@@ -202,24 +205,9 @@ importers:
 
   packages/fleet:
     dependencies:
-      '@bufbuild/protoplugin':
-        specifier: 2.17.0
-        version: 2.17.0(supports-color@7.2.0)
-      '@sleepymug/fleet-box':
-        specifier: workspace:*
-        version: link:../fleet-box
       '@sleepymug/fleet-protocol':
         specifier: workspace:*
         version: link:../fleet-protocol
-      '@sleepymug/fleet-sdk':
-        specifier: workspace:*
-        version: link:../fleet-sdk
-      '@sleepymug/fleet-service-client':
-        specifier: workspace:*
-        version: link:../fleet-service-client
-      node-pty:
-        specifier: 1.2.0-beta.15
-        version: 1.2.0-beta.15
     devDependencies:
       '@bufbuild/buf':
         specifier: 1.75.0
@@ -236,9 +224,6 @@ importers:
       '@types/node':
         specifier: 22.18.13
         version: 22.18.13
-      typescript:
-        specifier: 6.0.3
-        version: 6.0.3
 
   packages/fleet-box:
     dependencies:
@@ -259,8 +244,33 @@ importers:
         specifier: 22.18.13
         version: 22.18.13
 
-  packages/fleet-protocol:
+  packages/fleet-gateway:
+    dependencies:
+      '@bufbuild/protoplugin':
+        specifier: 2.17.0
+        version: 2.17.0(supports-color@7.2.0)
+      '@sleepymug/fleet':
+        specifier: workspace:*
+        version: link:../fleet
+      '@sleepymug/fleet-box':
+        specifier: workspace:*
+        version: link:../fleet-box
+      '@sleepymug/fleet-protocol':
+        specifier: workspace:*
+        version: link:../fleet-protocol
+      '@sleepymug/fleet-service-client':
+        specifier: workspace:*
+        version: link:../fleet-service-client
+      node-pty:
+        specifier: 1.2.0-beta.15
+        version: 1.2.0-beta.15
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
     devDependencies:
+      '@bufbuild/buf':
+        specifier: 1.75.0
+        version: 1.75.0
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
@@ -273,16 +283,16 @@ importers:
       '@types/node':
         specifier: 22.18.13
         version: 22.18.13
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
 
-  packages/fleet-sdk:
+  packages/fleet-protocol:
     dependencies:
-      '@sleepymug/fleet-protocol':
-        specifier: workspace:*
-        version: link:../fleet-protocol
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
     devDependencies:
-      '@bufbuild/buf':
-        specifier: 1.75.0
-        version: 1.75.0
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
@@ -1493,6 +1503,11 @@ packages:
   yallist@4.0.0:
     resolution: {integrity: sha512-3wdGidZyq5PB084XLES5TpOSRA3wjXAlIWMhum2kRcv/41Sn2emQ0dycQW4uZXLejwKvg6EsvbdlVL+FYEct7A==}
 
+  yaml@2.9.1:
+    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
+    engines: {node: '>= 14.6'}
+    hasBin: true
+
   yargs-parser@20.2.9:
     resolution: {integrity: sha512-y11nGElTIV+CT3Zv9t7VKl+Q3hTQoT9a1Qzezhhl6Rp21gJ/IVTW7Z3y9EWXhuUBC2Shnf+DX0antecpAwSP8w==}
     engines: {node: '>=10'}
@@ -2694,6 +2709,8 @@ snapshots:
       signal-exit: 4.1.0
 
   yallist@4.0.0: {}
+
+  yaml@2.9.1: {}
 
   yargs-parser@20.2.9: {}
 

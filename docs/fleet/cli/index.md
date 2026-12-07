@@ -38,8 +38,9 @@ fleet image rm <name>...      forget images' names
 - The commands reach the gateway, which `fleet-gateway` runs
   (docs/fleet-gateway/index.md#the-command), at its address,
   `$FLEET_ADDRESS`, a socket's path or a URL, `http://host:port` or
-  `https://host:port`, or `~/.fleet/fleet.sock`, saying `$FLEET_TOKEN`, a
-  user's token, if set (docs/fleet/index.md). A user sees and drives the
+  `https://host:port`, or its config file's, `~/.config/fleet/config.yaml`,
+  or `~/.fleet/fleet.sock`, saying `$FLEET_TOKEN`, a user's token, if set
+  (docs/fleet/index.md). A user sees and drives the
   boxes it made alone, and admits no image (docs/fleet-gateway/index.md#users).
 - `box list` says each box's owner, the user that made it, `-` for the
   gateway's owner.
