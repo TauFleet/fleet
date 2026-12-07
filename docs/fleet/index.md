@@ -51,9 +51,10 @@ await fleet.close()                                      // what the client held
 | `get(from)`, `getPath(from, to)`, `getFile(from, to)` | A folder of the box, or a file, as a tar archive, or into a folder or a file here. |
 
 A server reads who calls with `callerOf(ctx)`, a `fleet.gateway.v1.Caller`, a
-box, or a client, with the user it is, empty for the gateway's owner; or
-`boxOf(ctx)`, the box's `{ id, labels, owner }`, a call from elsewhere
-refused.
+box, or a client; `boxOf(ctx)`, the box's `{ id, labels }`, a call from
+elsewhere refused; and, a public service's, `userOf(ctx)`, the user the
+call is of, empty for the gateway's owner, which fails in a private
+service, told no user (docs/fleet-gateway/services/index.md).
 The gateway's failures are `ConnectError`s, whose reason `reasonOf(error)`
 gives, a `Reason`: `NO_BOX`, `BOX_GONE`, `NOT_STARTED`, `NO_SERVICE`,
 `UNKNOWN_SPEC`, `NO_PACKAGE`, `NAME_TAKEN`, `NO_IMAGE` or `NOT_COMPATIBLE`,

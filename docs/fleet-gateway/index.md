@@ -114,15 +114,20 @@ Each call of a client's, on its clients' socket or over TCP, has a
 - none, for a token no user has, or a call over TCP that says none,
   refused, `unauthenticated`.
 
-The owner and an admin do everything. A user makes boxes, each **owned**
-by it, its id stamped on the box as made (`Box.owner`), and reaches those
-alone: `Boxes.List` gives it its own, and every other call of a box, of the
-gateway's API or the box's own, takes one it did not make for one not
-known, `NO_BOX`; it lists images and services, and calls services as a
-client. Checking, admitting and forgetting images, and staging, uploading
-and serving services, are an admin's, refused to a user,
-`permission_denied`. A service is told the user a client is
-(`ClientCaller.user`), and who made a box that calls it (`BoxCaller.owner`).
+Each principal makes boxes, each **owned** by it, its id stamped on the box
+as made (`Box.owner`), empty for the gateway's owner. The owner and an admin
+reach every box; a user, those it made alone: `Boxes.List` gives it its
+own, and every other call of a box, of the gateway's API or the box's own,
+takes one it did not make for one not known, `NO_BOX`. Checking, admitting
+and forgetting images are the owner's and an admin's, refused to a user,
+`permission_denied`.
+
+Each principal serves services as its own (docs/fleet-gateway/services/index.md):
+a **private** one, by default, its name its own, reached from the boxes it
+made and by it as a client, and told the box alone; or, the owner and an
+admin, a **public** one, its name the gateway's, reached from every box and
+by every client, and told the user each call is of (`Caller.user`). No
+one, an admin neither, reaches another's private service.
 
 The **authenticator** is given to the surface, never loaded: one method,
 `authenticate(token)`, the user a token is of, or none. `FileUsers`
@@ -147,8 +152,8 @@ user's ([Users](#users)). What is where is fleet-protocol's wire
 |---|---|---|
 | clients' | `/fleet.gateway.v1.Boxes/*`, `Images/*`, `Services/*` | The gateway's own API (below). |
 | clients' | `/boxes/<id>/fleet.box.v1.Box/*` | A box's API, carried to the helper of the box, started; a box that is not fails, `NOT_STARTED`, and the call starts none. `Box.Terminal` the gateway serves itself, through the box's driver (`api/terminal.ts`). |
-| clients' | `/services/<name>/<package>.<Service>/*` | A service, carried to its server, told the call is a client's, and which user's. |
-| clients' | `/fleet/tunnel`, a WebSocket | A service's server's tunnel, naming the service and its spec; an admin's. |
+| clients' | `/services/<name>/<package>.<Service>/*` | A service, the caller's own by the name, else the public one, carried to its server, told the call is a client's, and, a public one, whose. |
+| clients' | `/fleet/tunnel`, a WebSocket | A service's server's tunnel, naming the service and its spec, served as its principal's; a public service's, an admin's. |
 | boxes' | `/fleet/tunnel`, a WebSocket | A box's helper's tunnel, saying its box's token. |
 | a box's own | `/services/<name>/<package>.<Service>/*` | A service, called by a box's program, the box the one whose socket the call came on; carried to the service's server, told the box and its labels, if the box was made with the service. |
 
@@ -172,7 +177,7 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
 | `Images.Check { image }` | The compatibility check of an image Docker has, as it names it: each requirement, met or not, with what it needs and what the image has. |
 | `Images.Admit { name, image, description }` | Check an image Docker has, and admit it by `name`, in place of what had it; refused, `NOT_COMPATIBLE`, unless it meets every requirement. |
 | `Images.List {}`, `Images.Remove { name }` | The images admitted, `default` first; a name forgotten, the boxes made from it running on. `default` stays. |
-| `Services.Stage { name, description, schema, services, package, env }` | Stage a service's spec: check it, make its client, keep both; answer its digest, and whether the package is to be uploaded. |
+| `Services.Stage { name, description, schema, services, package, env, public }` | Stage a service's spec, private or public: check it, make its client, keep both; answer its digest, and whether the package is to be uploaded. |
 | `Services.Upload`, a stream | Take in a package: its digest, then its tar archive. |
 | `Services.List {}` | The services registered now. |
 
@@ -329,8 +334,9 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   dial a socket of its own, in the folder that box alone mounts, so that
   the socket says the box, as a box's own socket does for its programs,
   and boxes carry no token.
-- Roles are two, `admin` and `user`; a service is served by an admin
-  alone, and owned by none.
+- Roles are two, `admin` and `user`. A public name is taken by whichever
+  admin serves it first, for as long as its tunnel lasts; none keeps it
+  between.
 - A box on another machine needs a driver there, a process of its own that
   dials the gateway and keeps the containers, behind the same `BoxDriver`.
 - Nothing removes a box its creator forgets: `fleet box list` shows it, and

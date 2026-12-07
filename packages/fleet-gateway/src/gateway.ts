@@ -116,11 +116,12 @@ export class FleetGateway {
       defaultRef: deps.image,
       helper: async () => this.store.path(await this.stagedHelper()),
     });
-    this.registrations = new Registrations((name, registration) => {
+    this.registrations = new Registrations((name, owner, registration) => {
+      const whose = owner === '' ? '' : ` of ${owner}`;
       deps.platform.log(
         registration === undefined
-          ? `the service ${name} is gone`
-          : `registered the service ${name}, its spec ${registration.spec.digest.slice(0, 12)}`,
+          ? `the service ${name}${whose} is gone`
+          : `registered the ${registration.spec.public ? 'public' : 'private'} service ${name}${whose}, its spec ${registration.spec.digest.slice(0, 12)}`,
       );
     });
   }
@@ -158,8 +159,9 @@ export class FleetGateway {
     by: Principal = OWNER,
   ): Promise<Box> {
     const image = await this.images.resolve(request.image);
+    // Its maker's own service by a name, else the public one.
     const specs = request.services.map(name => {
-      const registration = this.registrations.get(name);
+      const registration = this.registrations.resolve(name, ownerIdOf(by));
       if (registration === undefined) {
         throw noService(`no service ${name} is registered`);
       }
@@ -395,10 +397,10 @@ export class FleetGateway {
     return spec;
   }
 
-  /** The services registered now. */
-  async services(): Promise<Service[]> {
+  /** The services registered now that `by` reaches: its own and the public. */
+  async services(by: Principal = OWNER): Promise<Service[]> {
     return await Promise.all(
-      this.registrations.list().map(async ({spec}) =>
+      this.registrations.list(ownerIdOf(by)).map(async ({spec}) =>
         create(ServiceSchema, {
           name: spec.name,
           description: spec.description,
@@ -411,23 +413,32 @@ export class FleetGateway {
             })),
           env: {...spec.env},
           spec: spec.digest,
+          public: spec.public,
         }),
       ),
     );
   }
 
   /**
-   * Where a call to service `name` goes, from box `box` or a client: refused
-   * for a box that was not made with it.
+   * Where a call to service `name` goes, from box `box`, or a client, `by`:
+   * the private service of the user that made the box, or of the client's,
+   * else the public one; refused for a box that was not made with it.
    */
-  serviceFor(name: string, box?: string): Registration {
-    if (
-      box !== undefined &&
-      !this.find(box).record.services.some(service => service.name === name)
-    ) {
-      throw noService(`${box} has no service ${name}`);
+  serviceFor(
+    name: string,
+    from: {box: string} | {by: Principal},
+  ): Registration {
+    let owner: string;
+    if ('box' in from) {
+      const {record} = this.find(from.box);
+      if (!record.services.some(service => service.name === name)) {
+        throw noService(`${from.box} has no service ${name}`);
+      }
+      owner = record.owner ?? '';
+    } else {
+      owner = ownerIdOf(from.by);
     }
-    const registration = this.registrations.get(name);
+    const registration = this.registrations.resolve(name, owner);
     if (registration === undefined) {
       throw noService(`no service ${name} is registered now`);
     }

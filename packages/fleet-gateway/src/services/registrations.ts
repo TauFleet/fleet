@@ -1,7 +1,10 @@
 /**
- * The services registered now: each a spec, and the tunnel its server
- * opened naming it, for as long as the tunnel lasts. One server a name: a
- * tunnel for a name another serves now is refused.
+ * The services registered now: each a spec, the user its server is, and the
+ * tunnel the server opened naming it, for as long as the tunnel lasts. A
+ * public service's name is the gateway's, one server a name; a private
+ * one's is its user's, one server a name of each user's, so that each user
+ * serves a `tau` of its own. A name resolves for a user to its own private
+ * service, else the public one.
  * @module @sleepymug/fleet-gateway/services/registrations
  */
 
@@ -12,46 +15,76 @@ import type {Spec} from './specs.ts';
 /** A service registered. */
 export interface Registration {
   readonly spec: Spec;
+  /**
+   * The user its server is: a user's id, or empty for the gateway's owner;
+   * a private service's calls are this user's alone.
+   */
+  readonly owner: string;
   /** Where its calls go: its server, through its tunnel. */
   readonly upstream: Upstream;
 }
 
-/** The services registered now, by name, one server a name. */
+/** The services registered now, one server a name, a private one a user's. */
 export class Registrations {
   private readonly live = new Map<string, Registration>();
 
   /**
-   * @param onChange - told the name of each service registered or gone.
+   * @param onChange - told each service registered, or gone, and whose.
    */
   constructor(
     private readonly onChange: (
       name: string,
+      owner: string,
       registration: Registration | undefined,
     ) => void = () => {},
   ) {}
 
-  /** Register `spec` for as long as `tunnel` lasts. */
-  register(spec: Spec, tunnel: AcceptedTunnel): Registration {
-    if (this.live.has(spec.name)) throw nameTaken(spec.name);
-    const registration: Registration = {spec, upstream: tunnel.upstream};
-    this.live.set(spec.name, registration);
-    this.onChange(spec.name, registration);
+  /** Register `spec`, served by user `owner`, for as long as `tunnel` lasts. */
+  register(spec: Spec, owner: string, tunnel: AcceptedTunnel): Registration {
+    const key = keyOf(spec.name, spec.public ? undefined : owner);
+    if (this.live.has(key)) throw nameTaken(spec.name);
+    const registration: Registration = {
+      spec,
+      owner,
+      upstream: tunnel.upstream,
+    };
+    this.live.set(key, registration);
+    this.onChange(spec.name, owner, registration);
     void tunnel.closed.then(() => {
-      if (this.live.get(spec.name) !== registration) return;
-      this.live.delete(spec.name);
-      this.onChange(spec.name, undefined);
+      if (this.live.get(key) !== registration) return;
+      this.live.delete(key);
+      this.onChange(spec.name, owner, undefined);
     });
     return registration;
   }
 
-  get(name: string): Registration | undefined {
-    return this.live.get(name);
+  /** Whether a server of `spec`, as user `owner`, would take a name taken. */
+  taken(spec: Spec, owner: string): boolean {
+    return this.live.has(keyOf(spec.name, spec.public ? undefined : owner));
   }
 
-  /** Every service registered, by name. */
-  list(): Registration[] {
-    return [...this.live.values()].sort((a, b) =>
-      a.spec.name < b.spec.name ? -1 : 1,
-    );
+  /** Service `name` for user `owner`: its own private one, else the public. */
+  resolve(name: string, owner: string): Registration | undefined {
+    return this.live.get(keyOf(name, owner)) ?? this.live.get(keyOf(name));
   }
+
+  /** The services user `owner` reaches, its own and the public, by name. */
+  list(owner: string): Registration[] {
+    return [...this.live.values()]
+      .filter(({spec, owner: of}) => spec.public || of === owner)
+      .sort((a, b) =>
+        a.spec.name !== b.spec.name
+          ? a.spec.name < b.spec.name
+            ? -1
+            : 1
+          : a.spec.public
+            ? 1
+            : -1,
+      );
+  }
+}
+
+/** A registration's key: a public name, or a private one with its user's. */
+function keyOf(name: string, owner?: string): string {
+  return owner === undefined ? `public\n${name}` : `private\n${owner}\n${name}`;
 }

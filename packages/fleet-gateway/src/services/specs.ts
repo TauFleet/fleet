@@ -49,6 +49,11 @@ export interface Spec {
    * package that is its client.
    */
   readonly generated: string;
+  /**
+   * Whether it is public, reached from every box and told the user each call
+   * is of; else private, its server's user's alone.
+   */
+  readonly public: boolean;
 }
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
@@ -79,6 +84,7 @@ export class Specs {
       env,
       commands,
       client,
+      public: isPublic,
     } = request;
     if (!SERVICE_NAME.test(name)) {
       throw invalid(
@@ -122,6 +128,7 @@ export class Specs {
           env: sortedEnv,
           commands: sortedCommands,
           client,
+          public: isPublic,
           generator: GENERATOR,
         }),
       )
@@ -161,6 +168,7 @@ export class Specs {
       commands: sortedCommands,
       client,
       generated,
+      public: isPublic,
     };
     await mkdir(this.dir, {recursive: true, mode: 0o700});
     await writeFile(join(this.dir, `${digest}.binpb`), schemaBytes);

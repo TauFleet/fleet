@@ -41,6 +41,7 @@ uses. fleet's docs and code use these, and no others.
 |---|---|
 | **service** | Something a box's programs call, plugged into the gateway by its name: its schema, its fleet server, its client, and, if it has one, its package. |
 | **fleet server**, **server** | The process that registers a service with the gateway, and serves its calls over its tunnel: fleet-notes for notes, dsh, through dsh-tau, for tau. **Server** alone where it cannot be taken for another. |
+| **mode** | How a service is served: **private**, by default, its server's user's alone, its name that user's, reached from that user's boxes and told the box; or **public**, an admin's to serve, its name the gateway's, reached from every box and told the user too. |
 | **spec** | What a fleet server stages: the service's name, description, schema, the protobuf services it serves, its package's digest and its environment, kept by the gateway under its digest. |
 | **staging** | A fleet server giving the gateway its spec, `Services.Stage`, and its package, if the gateway lacks it; staging alone registers nothing. |
 | **registration** | A service plugged in, served by its fleet server, for as long as the server's tunnel lasts; one server a name. |

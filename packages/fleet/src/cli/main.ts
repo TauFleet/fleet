@@ -32,7 +32,8 @@ Commands:
   box sh <box> [-- <program> [<arg>...]]
                                 a terminal in a box, started first if it is
                                 not, its shell by default
-  service list [--json]         list the services: name, commands, what each is
+  service list [--json]         list the services, one's own and the public:
+                                name, mode, commands, what each is
   image check <image>           check an image Docker has against what a box
                                 needs, and exit 1 unless it has it all
   image admit <name> <image> [--description <text>]
@@ -267,9 +268,10 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
         return;
       }
       table([
-        ['SERVICE', 'COMMANDS', 'WHAT IT IS'],
+        ['SERVICE', 'MODE', 'COMMANDS', 'WHAT IT IS'],
         ...services.map(service => [
           service.name,
+          service.public ? 'public' : 'private',
           service.commands.map(command => command.name).join(' ') || '-',
           service.description,
         ]),

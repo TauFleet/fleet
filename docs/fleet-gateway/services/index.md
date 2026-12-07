@@ -23,8 +23,23 @@ docs/fleet-gateway/services/writing.md.
 
 The gateway knows nothing of what a service does: it checks its spec,
 makes its client, puts it in the boxes, and carries its calls, never
-decoding them. A service is served by the gateway's owner, or an admin
-(docs/fleet-gateway/index.md#users).
+decoding them.
+
+A service is served as its server's user (docs/fleet-gateway/index.md#users),
+in one of two **modes**, which its spec says:
+
+| | private, by default | public |
+|---|---|---|
+| Who serves it | any user, or the gateway's owner | an admin, or the gateway's owner |
+| Its name | its user's: each user serves a service by a name of its own, a `tau` of each | the gateway's: one server a name |
+| Boxes made with it | its user's | anyone's |
+| Clients that call it | its user | anyone |
+| What it is told of a call | the box, or a client | the box, or a client, and the user the call is of: the user that made the box, or the client's user |
+
+A name resolves for a user to its own private service, else the public one:
+a box made by a user with a service by a name has the user's own, if it
+serves one, else the public one; and a call of a box's, or a client's, goes
+the same way.
 
 ## Provides
 
@@ -36,7 +51,7 @@ import { Fleet, boxOf } from '@sleepymug/fleet'
 import { descriptors } from './gen/descriptors.ts'      // its schema, protoc-gen-fleet's
 import { Notes } from './gen/notes/v1/notes_pb.ts'       // protoc-gen-es's
 
-const fleet = await Fleet.connect()                      // $FLEET_ADDRESS, or ~/.fleet/fleet.sock; an admin's
+const fleet = await Fleet.connect()                      // $FLEET_ADDRESS, or ~/.fleet/fleet.sock, as its user
 const registration = await fleet.serve({
   name: 'notes',                                         // its path, /services/notes/, and its client, @fleet/notes
   description: 'A notebook of short notes for this box.',
@@ -46,6 +61,7 @@ const registration = await fleet.serve({
   env: { NOTES_STYLE: 'terse' },                         // optional: for every process in a box made with it
   commands: { notes: 'Keeps a note: `notes <text>`.' },   // optional: what each command does, in a sentence, for the box README
   // client: '`notebook()` keeps …',                     // optional: the package is the client, and how programs use it, for the box README
+  // public: true,                                       // optional: reached from every box, told the user; an admin's to serve
   routes: router => router.service(Notes, {
     add: (req, ctx) => notebooks.add(boxOf(ctx).id, req.text, req.tags),
     tagged: (req, ctx) => ({ notes: notebooks.tagged(boxOf(ctx).id, req.tag) }),
@@ -91,7 +107,8 @@ with its request as JSON:
   service and the spec, after which the WebSocket carries HTTP/2, the gateway the client and the
   server the server (docs/fleet-protocol/net.md). The service is registered
   for as long as the tunnel lasts.
-- **One server a name.** A tunnel for a name another server serves now is
+- **One server a name**, a private name one of each user's. A tunnel for a
+  name another server serves now, as the same user, or a public one, is
   refused, `NAME_TAKEN`, which the fleet SDK does not wait out. A spec the
   gateway does not know, as after it lost its home, is refused,
   `UNKNOWN_SPEC`, or its package, `NO_PACKAGE`, which the fleet SDK stages and
@@ -104,8 +121,12 @@ with its request as JSON:
   carries a call on, at the service's path less its prefix,
   over the service's tunnel, if the box was made with the service, and
   says who calls in `fleet-caller-bin`, a `fleet.gateway.v1.Caller`: the box's id
-  and labels, as the gateway knows them, or a client. The fleet SDK's
-  `callerOf(ctx)` and `boxOf(ctx)` read it. A client of the gateway calls a
+  and labels, as the gateway knows them, or a client; and, to a public
+  service, the user, `user`. The fleet SDK's `callerOf(ctx)`, `boxOf(ctx)`
+  and `userOf(ctx)` read it, the last failing in a private service, which
+  is told no user. The caller is said beside the call, never in it, so a
+  service's schema is its own, the same in either mode, and what the
+  gateway says no caller can say for it. A client of the gateway calls a
   service at `/services/<name>/` on the clients' socket, as the fleet SDK's
   `client(name, Service)` does.
 - **A box's services are fixed when it is made**, each with its spec as it
@@ -120,8 +141,9 @@ with its request as JSON:
   description, its package's name, and the sentence of how to use it.
 - **The threat model.** The model controls everything in a box, so a
   service checks what a box sends, and decides what it may do by the box
-  the gateway says it is, and its labels: fleet-notes gives each box a
-  notebook of its own. Every box made with a service can call it.
+  the gateway says it is, and its labels, and, a public one, the user:
+  fleet-notes gives each box a notebook of its own. Every box made with a
+  service can call it.
 
 ## Built on
 

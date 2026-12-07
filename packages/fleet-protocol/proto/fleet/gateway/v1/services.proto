@@ -44,6 +44,11 @@ message StageServiceRequest {
   // package is its client, which they import by the package's own name, in
   // place of a client made from its schema; empty for a client made from it.
   string client = 8;
+  // Whether it is public, reached from every box, and told the user each
+  // call is of; else private, its server's user's alone, reached from the
+  // boxes that user made, and told the box alone. A public service is an
+  // admin's to serve.
+  bool public = 9;
 }
 
 message StageServiceResponse {
@@ -82,6 +87,8 @@ message Service {
   map<string, string> env = 5;
   // The digest of its spec.
   string spec = 6;
+  // Whether it is public; else it is the caller's own, private.
+  bool public = 7;
 }
 
 // A command of a service's package, on the PATH in a box that has it.

@@ -23,7 +23,7 @@ import {
 } from '@sleepymug/fleet-protocol/box';
 import {BoxState} from '@sleepymug/fleet-protocol/gateway';
 import {SERVICES_SOCKET_VARIABLE} from '@sleepymug/fleet-protocol/layout';
-import {Fleet, Reason, reasonOf} from '@sleepymug/fleet';
+import {Fleet, type FleetBox, Reason, reasonOf} from '@sleepymug/fleet';
 import {writeTar, bytesEntry} from '@sleepymug/fleet-protocol/pack';
 import {FileUsers} from './auth/file.ts';
 import {TestGateway} from './testing.ts';
@@ -762,24 +762,8 @@ test('an image the backend lists is admitted by a name once it passes the check,
   assert.notEqual(await treeOf(box.id), await treeOf(plain.id));
 });
 
-test('users reach the gateway over TCP by their tokens: each makes and drives boxes of its own, an admin every box, and a service is told which user calls', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'fleet-users-'));
-  t.after(() => rm(dir, {recursive: true, force: true}));
-  const users = new FileUsers(join(dir, 'users.json'));
-  await users.setUser('alice', 'user');
-  await users.setUser('bob', 'admin');
-  const aliceToken = await users.createToken('alice', 'laptop');
-  const bobToken = await users.createToken('bob', 'laptop');
-  // A gateway with these users, served on the loopback too.
-  const gateway = await TestGateway.open({authenticator: users});
-  t.after(() => gateway.close());
-  const address = gateway.tcp ?? '';
-  assert.match(address, /^http:\/\/127\.0\.0\.1:\d+$/u);
-  const alice = await Fleet.connect({address, token: aliceToken});
-  const bob = await Fleet.connect({address, token: bobToken});
-  t.after(() => alice.close());
-  t.after(() => bob.close());
-
+test('users reach the gateway over TCP by their tokens: each makes and drives boxes of its own, and an admin every box', async t => {
+  const {gateway, alice, bob} = await withUsers(t);
   const owners = await gateway.fleet.create({labels: {who: 'owner'}});
   const alices = await alice.create({labels: {who: 'alice'}});
   assert.equal((await alices.info()).owner, 'alice');
@@ -794,20 +778,113 @@ test('users reach the gateway over TCP by their tokens: each makes and drives bo
   );
   await alices.start();
   assert.equal(await alices.output(['sh', '-c', 'echo hi']), 'hi\n');
+});
 
+test("each user serves private services of its own, which its boxes reach by name, told the box alone; a public one, an admin's, reaches every box, told the user", async t => {
+  const {gateway, alice, bob, carol} = await withUsers(t);
   const {schema, Echo} = await echoSchema(gateway.dir);
-  await bob.serve({
-    name: 'echo',
+  const echo = (server: string, name = 'echo', isPublic = false) => ({
+    name,
     description: 'Says back.',
     schema,
     services: [Echo],
-    routes: echoRoutes(Echo),
+    routes: echoRoutes(Echo, server),
+    public: isPublic,
   });
-  const echo = alice.client('echo', Echo) as unknown as {
-    say(req: {text: string}): Promise<{text: string; from: string}>;
+  // Two users' own echo, by one name; and a public one, the admin's.
+  await alice.serve(echo('alice'));
+  await carol.serve(echo('carol'));
+  await bob.serve(echo('bob', 'shout', true));
+  assert.deepEqual(
+    (await alice.serviceList()).map(service => [service.name, service.public]),
+    [
+      ['echo', false],
+      ['shout', true],
+    ],
+  );
+
+  const say = async (box: FleetBox): Promise<unknown> => {
+    await box.start();
+    const program = join(
+      gateway.driver.root(box.id),
+      'fleet',
+      'programs',
+      'say.mjs',
+    );
+    await writeFile(
+      program,
+      [
+        "import { echo } from '@fleet/echo'",
+        "import { echo as shout } from '@fleet/shout'",
+        "const a = await echo.say({ text: 'hi' })",
+        "const b = await shout.say({ text: 'hi' })",
+        'console.log(JSON.stringify([a.text, a.from, b.text, b.from]))',
+      ].join('\n'),
+    );
+    return JSON.parse(await box.output([process.execPath, program]));
   };
-  assert.equal((await echo.say({text: 'hi'})).from, 'client alice');
+  const alices = await alice.create({services: ['echo', 'shout']});
+  const carols = await carol.create({services: ['echo', 'shout']});
+  assert.deepEqual(await say(alices), [
+    'alice: hi',
+    alices.id,
+    'bob: hi',
+    `${alices.id} of alice`,
+  ]);
+  assert.deepEqual(await say(carols), [
+    'carol: hi',
+    carols.id,
+    'bob: hi',
+    `${carols.id} of carol`,
+  ]);
+
+  // As clients: a user's own echo, told nothing of the user; the public one,
+  // told it.
+  const call = (fleet: Fleet, name: string) =>
+    fleet.client(name, Echo) as unknown as {
+      say(req: {text: string}): Promise<{text: string; from: string}>;
+    };
+  const own = await call(alice, 'echo').say({text: 'hi'});
+  assert.deepEqual([own.text, own.from], ['alice: hi', 'client']);
+  const shouted = await call(carol, 'shout').say({text: 'hi'});
+  assert.deepEqual(
+    [shouted.text, shouted.from],
+    ['bob: hi', 'client of carol'],
+  );
 });
+
+/**
+ * A gateway with users, served on the loopback too: alice and carol users,
+ * bob an admin, each a client of it over TCP.
+ */
+async function withUsers(t: {
+  after: (fn: () => Promise<void>) => void;
+}): Promise<{gateway: TestGateway; alice: Fleet; bob: Fleet; carol: Fleet}> {
+  const dir = await mkdtemp(join(tmpdir(), 'fleet-users-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const users = new FileUsers(join(dir, 'users.json'));
+  await users.setUser('alice', 'user');
+  await users.setUser('bob', 'admin');
+  await users.setUser('carol', 'user');
+  const gateway = await TestGateway.open({authenticator: users});
+  t.after(() => gateway.close());
+  const address = gateway.tcp ?? '';
+  assert.match(address, /^http:\/\/127\.0\.0\.1:\d+$/u);
+  const client = async (user: string): Promise<Fleet> => {
+    const fleet = await Fleet.connect({
+      address,
+      token: await users.createToken(user, 'test'),
+    });
+    t.after(() => fleet.close());
+    return fleet;
+  };
+  return {
+    gateway,
+    alice: await client('alice'),
+    bob: await client('bob'),
+    carol: await client('carol'),
+  };
+}
 
 test("the file's users are known by their tokens, each token by its hash alone, and a token removed is known no more", async t => {
   const dir = await mkdtemp(join(tmpdir(), 'fleet-users-'));

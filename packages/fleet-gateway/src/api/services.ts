@@ -1,7 +1,7 @@
 /**
  * fleet.gateway.v1's `Services`, served from the gateway's services: a spec
- * staged, a package uploaded, an admin's alone (../auth/principal.ts), and
- * the services registered now.
+ * staged, a package uploaded, and the services registered now that the
+ * caller reaches, its own and the public (../auth/principal.ts).
  * @module @sleepymug/fleet-gateway/api/services
  */
 
@@ -10,7 +10,7 @@ import {
   Services,
   type UploadPackageRequest,
 } from '@sleepymug/fleet-protocol/gateway';
-import {needAdmin, principalOf} from '../auth/principal.ts';
+import {principalOf} from '../auth/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 import {DigestMismatch} from '../store.ts';
 
@@ -20,8 +20,7 @@ export function servicesRoutes(
 ): (router: ConnectRouter) => void {
   return router =>
     router.service(Services, {
-      stage: async (req, ctx) => {
-        needAdmin(principalOf(ctx), 'serving a service');
+      stage: async req => {
         const spec = await gateway.stage(req);
         return {
           spec: spec.digest,
@@ -29,8 +28,7 @@ export function servicesRoutes(
             spec.package !== '' && !(await gateway.store.has(spec.package)),
         };
       },
-      upload: async (requests, ctx) => {
-        needAdmin(principalOf(ctx), 'serving a service');
+      upload: async requests => {
         const iterator = requests[Symbol.asyncIterator]();
         const first = await iterator.next();
         if (first.done === true || first.value.part.case !== 'digest') {
@@ -66,6 +64,8 @@ export function servicesRoutes(
         }
         return {};
       },
-      list: async () => ({services: await gateway.services()}),
+      list: async (_req, ctx) => ({
+        services: await gateway.services(principalOf(ctx)),
+      }),
     });
 }

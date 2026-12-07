@@ -12,7 +12,8 @@
  *   is started, but `Box.Terminal`, which the gateway serves itself
  *   (../api/terminal.ts), each of a box its principal reaches; a service at
  *   `/services/<name>/`, carried to its server, which is told the call is
- *   a client's, and whose; and a service's tunnel, an admin's.
+ *   a client's, and, a public one, whose; and a service's tunnel, served
+ *   as its principal's, a public service an admin's.
  * - Its boxes' helpers', in a folder every box mounts: a helper's tunnel,
  *   saying its box's token.
  * - Each box's own, in a folder that box alone mounts, which the box's
@@ -72,6 +73,7 @@ import {servicesRoutes} from '../api/services.ts';
 import {TERMINAL_BOX, terminalRoutes} from '../api/terminal.ts';
 import {reasonOf} from '../failure.ts';
 import type {FleetGateway} from '../gateway.ts';
+import type {Registration} from '../services/registrations.ts';
 import {messageOf} from '../util/error.ts';
 
 /** Where the gateway listens. */
@@ -173,7 +175,7 @@ export async function serve(
         },
       );
     };
-  /** A service's server's tunnel, an admin's. */
+  /** A service's server's tunnel, as its principal's. */
   const tunnelOf =
     (overTcp: boolean) =>
     (request: TunnelRequest): void => {
@@ -184,13 +186,8 @@ export async function serve(
               401,
               unauthenticated(request.headers.authorization).message,
             );
-          } else if (!isAdmin(principal)) {
-            request.refuse(
-              403,
-              `fleet: serving a service is for an admin; ${ownerIdOf(principal)} is a user`,
-            );
           } else {
-            void serviceTunnel(gateway, request, log);
+            void serviceTunnel(gateway, principal, request, log);
           }
         },
         (error: unknown) => {
@@ -340,7 +337,7 @@ function fromClient(
   if (route.kind === 'service') {
     let registration;
     try {
-      registration = gateway.serviceFor(route.name);
+      registration = gateway.serviceFor(route.name, {by: principal});
     } catch (error) {
       refuse(req, res, ConnectError.from(error));
       return;
@@ -351,7 +348,8 @@ function fromClient(
       drop: name => fleets(name) || name === 'authorization',
       headers: {
         [HEADERS.caller]: encodeCaller({
-          caller: {case: 'client', value: {user: ownerIdOf(principal)}},
+          caller: {case: 'client', value: {}},
+          ...userFor(registration, ownerIdOf(principal)),
         }),
       },
     });
@@ -405,16 +403,13 @@ function fromBox(
     return;
   }
   try {
-    const registration = gateway.serviceFor(route.name, box);
+    const registration = gateway.serviceFor(route.name, {box});
     const caller = encodeCaller({
       caller: {
         case: 'box',
-        value: {
-          id: box,
-          labels: {...gateway.labelsOf(box)},
-          owner: gateway.ownerOf(box),
-        },
+        value: {id: box, labels: {...gateway.labelsOf(box)}},
       },
+      ...userFor(registration, gateway.ownerOf(box)),
     });
     // A token the call says is no server's to see.
     forward(req, res, registration.upstream, {
@@ -428,11 +423,21 @@ function fromBox(
 }
 
 /**
- * A service's server's tunnel, on the clients' socket, naming the service and
- * its spec.
+ * What a call tells a service of its user, `user`: a public service, the user;
+ * a private one, its server's user's every call, nothing.
+ */
+function userFor(registration: Registration, user: string): {user?: string} {
+  return registration.spec.public ? {user} : {};
+}
+
+/**
+ * A service's server's tunnel, on the clients' socket, or over TCP, naming
+ * the service and its spec: served as its principal's, a private service's
+ * name its user's alone; a public service, an admin's.
  */
 async function serviceTunnel(
   gateway: FleetGateway,
+  principal: Principal,
   request: TunnelRequest,
   log: (message: string) => void,
 ): Promise<void> {
@@ -449,15 +454,27 @@ async function serviceTunnel(
       name,
       String(request.headers[HEADERS.spec] ?? ''),
     );
+    if (spec.public && !isAdmin(principal)) {
+      request.refuse(
+        403,
+        `fleet: a public service is for an admin to serve; ${ownerIdOf(principal)} is a user`,
+      );
+      return;
+    }
+    const owner = ownerIdOf(principal);
     // Checked again now that the spec is found, so that two servers of one name
     // cannot both be taken.
-    if (gateway.registrations.get(name) !== undefined) {
+    if (gateway.registrations.taken(spec, owner)) {
       request.refuse(409, `fleet: another server serves ${name} now`, {
         [HEADERS.reason]: Reason[Reason.NAME_TAKEN],
       });
       return;
     }
-    gateway.registrations.register(spec, request.accept(TUNNEL_PROTOCOL));
+    gateway.registrations.register(
+      spec,
+      owner,
+      request.accept(TUNNEL_PROTOCOL),
+    );
   } catch (error) {
     const reason = reasonOf(error);
     const status = error instanceof ConnectError ? statusOf(error.code) : 500;

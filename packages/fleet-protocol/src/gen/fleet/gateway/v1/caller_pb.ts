@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file fleet/gateway/v1/caller.proto.
  */
 export const file_fleet_gateway_v1_caller: GenFile = /*@__PURE__*/
-  fileDesc("Ch1mbGVldC9nYXRld2F5L3YxL2NhbGxlci5wcm90bxIQZmxlZXQuZ2F0ZXdheS52MSJwCgZDYWxsZXISKgoDYm94GAEgASgLMhsuZmxlZXQuZ2F0ZXdheS52MS5Cb3hDYWxsZXJIABIwCgZjbGllbnQYAiABKAsyHi5mbGVldC5nYXRld2F5LnYxLkNsaWVudENhbGxlckgAQggKBmNhbGxlciKOAQoJQm94Q2FsbGVyEgoKAmlkGAEgASgJEjcKBmxhYmVscxgCIAMoCzInLmZsZWV0LmdhdGV3YXkudjEuQm94Q2FsbGVyLkxhYmVsc0VudHJ5Eg0KBW93bmVyGAMgASgJGi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiHAoMQ2xpZW50Q2FsbGVyEgwKBHVzZXIYASABKAliBnByb3RvMw");
+  fileDesc("Ch1mbGVldC9nYXRld2F5L3YxL2NhbGxlci5wcm90bxIQZmxlZXQuZ2F0ZXdheS52MSKMAQoGQ2FsbGVyEioKA2JveBgBIAEoCzIbLmZsZWV0LmdhdGV3YXkudjEuQm94Q2FsbGVySAASMAoGY2xpZW50GAIgASgLMh4uZmxlZXQuZ2F0ZXdheS52MS5DbGllbnRDYWxsZXJIABIRCgR1c2VyGAMgASgJSAGIAQFCCAoGY2FsbGVyQgcKBV91c2VyIn8KCUJveENhbGxlchIKCgJpZBgBIAEoCRI3CgZsYWJlbHMYAiADKAsyJy5mbGVldC5nYXRld2F5LnYxLkJveENhbGxlci5MYWJlbHNFbnRyeRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIg4KDENsaWVudENhbGxlcmIGcHJvdG8z");
 
 /**
  * Who a call the gateway carries to a service comes from, as the gateway
@@ -40,6 +40,15 @@ export type Caller = Message<"fleet.gateway.v1.Caller"> & {
     value: ClientCaller;
     case: "client";
   } | { case: undefined; value?: undefined };
+
+  /**
+   * The user the call is of, to a public service alone: the user that made
+   * the box, or the client's user; empty for the gateway's owner. A private
+   * service is told none, every call of its server's user's.
+   *
+   * @generated from field: optional string user = 3;
+   */
+  user?: string | undefined;
 };
 
 /**
@@ -66,13 +75,6 @@ export type BoxCaller = Message<"fleet.gateway.v1.BoxCaller"> & {
    * @generated from field: map<string, string> labels = 2;
    */
   labels: { [key: string]: string };
-
-  /**
-   * Who made it: a user's id, or empty for the gateway's owner.
-   *
-   * @generated from field: string owner = 3;
-   */
-  owner: string;
 };
 
 /**
@@ -86,13 +88,6 @@ export const BoxCallerSchema: GenMessage<BoxCaller> = /*@__PURE__*/
  * @generated from message fleet.gateway.v1.ClientCaller
  */
 export type ClientCaller = Message<"fleet.gateway.v1.ClientCaller"> & {
-  /**
-   * The user the client is, as the gateway's authenticator found it; empty
-   * for the gateway's owner, on its clients' socket without a token.
-   *
-   * @generated from field: string user = 1;
-   */
-  user: string;
 };
 
 /**

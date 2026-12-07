@@ -1,9 +1,9 @@
 /**
  * Who calls a service, as the gateway says, in the `fleet-caller-bin`
  * header of each call it carries over the service's tunnel: a box, with
- * its labels and who made it, or a client, and which user it is. A server
- * serves its calls over that tunnel alone, so the header is the gateway's,
- * never the caller's own.
+ * its labels, or a client; and, to a public service, the user the call is
+ * of. A server serves its calls over that tunnel alone, so the header is
+ * the gateway's, never the caller's own.
  * @module @sleepymug/fleet/caller
  */
 
@@ -23,14 +23,10 @@ export function callerOf(ctx: HandlerContext): Caller {
   return decodeCaller(header);
 }
 
-/**
- * The box a call comes from, and who made it, a user's id, or empty for the
- * gateway's owner; a call from elsewhere fails.
- */
+/** The box a call comes from; a call from elsewhere fails. */
 export function boxOf(ctx: HandlerContext): {
   id: string;
   labels: Readonly<Record<string, string>>;
-  owner: string;
 } {
   const {caller} = callerOf(ctx);
   if (caller.case !== 'box') {
@@ -39,9 +35,21 @@ export function boxOf(ctx: HandlerContext): {
       Code.PermissionDenied,
     );
   }
-  return {
-    id: caller.value.id,
-    labels: caller.value.labels,
-    owner: caller.value.owner,
-  };
+  return {id: caller.value.id, labels: caller.value.labels};
+}
+
+/**
+ * The user a call to a public service is of: the user that made the calling
+ * box, or the client's user; empty for the gateway's owner. A private
+ * service is told none, every call its server's user's, and fails here.
+ */
+export function userOf(ctx: HandlerContext): string {
+  const {user} = callerOf(ctx);
+  if (user === undefined) {
+    throw new ConnectError(
+      "fleet: a private service is told no user: each call is its own server user's; serve it public to be told",
+      Code.Internal,
+    );
+  }
+  return user;
 }

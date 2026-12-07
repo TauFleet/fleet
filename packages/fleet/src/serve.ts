@@ -71,6 +71,12 @@ export interface ServiceDefinition {
    * from its schema.
    */
   client?: string;
+  /**
+   * Whether it is public, reached from every box and told the user each call
+   * is of, an admin's to serve; else, by default, private: its server's
+   * user's alone, reached from the boxes that user made, and told the box.
+   */
+  public?: boolean;
 }
 
 /** A service registered, for as long as its tunnel lasts. */
@@ -111,6 +117,7 @@ export async function serveService(
     env: definition.env ?? {},
     commands: definition.commands ?? {},
     client: definition.client ?? '',
+    public: definition.public ?? false,
   };
   const register = async (): Promise<string> => {
     const {spec, upload} = await services.stage(request);

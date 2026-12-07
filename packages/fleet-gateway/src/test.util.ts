@@ -93,23 +93,28 @@ export async function echoSchema(
 
 /**
  * The echo service's routes: each answer says who called, as the gateway says
- * it.
+ * it, and what it was told, after `server`, if given, which says whose server
+ * answers.
  */
-export function echoRoutes(echo: DescService): (router: ConnectRouter) => void {
+export function echoRoutes(
+  echo: DescService,
+  server = '',
+): (router: ConnectRouter) => void {
+  const said = (text: string): string =>
+    server === '' ? text : `${server}: ${text}`;
   const from = (
     ctx: Parameters<typeof callerOf>[0],
   ): {from: string; labels: Record<string, string>} => {
-    const {caller} = callerOf(ctx);
-    if (caller.case === 'box') {
-      return {from: caller.value.id, labels: caller.value.labels};
-    }
-    const user = caller.case === 'client' ? caller.value.user : '';
-    return {from: user === '' ? 'client' : `client ${user}`, labels: {}};
+    const {caller, user} = callerOf(ctx);
+    const of = user === undefined || user === '' ? '' : ` of ${user}`;
+    return caller.case === 'box'
+      ? {from: `${caller.value.id}${of}`, labels: caller.value.labels}
+      : {from: `client${of}`, labels: {}};
   };
   return router =>
     router.service(echo, {
       say: (req: {text: string}, ctx: Parameters<typeof callerOf>[0]) => ({
-        text: req.text,
+        text: said(req.text),
         ...from(ctx),
       }),
       async *repeat(
@@ -117,7 +122,7 @@ export function echoRoutes(echo: DescService): (router: ConnectRouter) => void {
         ctx: Parameters<typeof callerOf>[0],
       ) {
         for (let i = 0; i < req.times; i++) {
-          yield {text: `${req.text} ${i + 1}`, ...from(ctx)};
+          yield {text: said(`${req.text} ${i + 1}`), ...from(ctx)};
         }
       },
     } as never);
