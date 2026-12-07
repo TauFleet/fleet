@@ -1,7 +1,7 @@
 {
   "name": "@sleepymug/fleet-service-client",
   "version": "0.0.1",
-  "description": "What a service's client in a box runs on: plain objects, as its declarations have them, to and from the service's protobuf messages, and calls through the box's services socket",
+  "description": "What a service's client in a box runs on: plain objects, as its declarations have them, to and from the service's protobuf messages, and calls through the box's services socket; and where a client reaches the gateway, its address and token",
   "type": "module",
   "engines": {
     "node": ">=22.18"
@@ -10,6 +10,10 @@
     ".": {
       "types": "./lib/index.d.ts",
       "default": "./lib/index.js"
+    },
+    "./address": {
+      "types": "./lib/address.d.ts",
+      "default": "./lib/address.js"
     },
     "./package.json": "./package.json"
   },
@@ -29,7 +33,8 @@
     "@bufbuild/protobuf": "2.17.0",
     "@connectrpc/connect": "2.3.0",
     "@connectrpc/connect-node": "2.3.0",
-    "@sleepymug/fleet-protocol": "workspace:*"
+    "@sleepymug/fleet-protocol": "workspace:*",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@bufbuild/buf": "1.75.0",

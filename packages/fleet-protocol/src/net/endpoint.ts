@@ -5,7 +5,7 @@
  * @module @sleepymug/fleet-protocol/net/endpoint
  */
 
-import {connect, type Socket} from 'node:net';
+import {connect, isIP, type Socket} from 'node:net';
 import {connect as connectTls} from 'node:tls';
 
 /** The authority a call names on a socket, since a socket names its server. */
@@ -63,7 +63,9 @@ export function connectTo(
   return connectTls({
     host: endpoint.host,
     port: endpoint.port,
-    servername: endpoint.host,
+    // A host named by its IP address is checked against the certificate's IP
+    // addresses, and SNI names no IP address.
+    ...(isIP(endpoint.host) === 0 ? {servername: endpoint.host} : {}),
     ALPNProtocols: [protocol],
   });
 }

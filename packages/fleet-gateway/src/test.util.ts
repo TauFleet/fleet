@@ -106,7 +106,7 @@ export function echoRoutes(
     ctx: Parameters<typeof callerOf>[0],
   ): {from: string; labels: Record<string, string>} => {
     const {caller, user} = callerOf(ctx);
-    const of = user === undefined || user === '' ? '' : ` of ${user}`;
+    const of = user === '' ? '' : ` of ${user}`;
     return caller.case === 'box'
       ? {from: `${caller.value.id}${of}`, labels: caller.value.labels}
       : {from: `client${of}`, labels: {}};

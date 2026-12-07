@@ -6,7 +6,8 @@ client the gateway makes imports it (docs/fleet-gateway/codegen.md). It
 turns the plain objects a program gives into the service's protobuf
 messages, by the schema the client embeds, calls the service in Connect's
 protocol and protobuf's binary form, and turns what comes back into plain
-objects again.
+objects again. Outside a box, it reaches the gateway at its address, as
+every client of the gateway does, the fleet SDK too.
 
 ## Provides
 
@@ -21,13 +22,20 @@ objects again.
   at its path, `/services/<name>`, at the address `serviceAddress()`
   finds: in a box, the box's own socket, `$FLEET_SERVICES_SOCKET`, which
   the helper gives every program it runs, or `/run/fleet/box/services.sock`;
-  elsewhere, the gateway's address and token, `$FLEET_ADDRESS` and
-  `$FLEET_TOKEN` (docs/fleet/index.md), where the service is told the call
-  is a client's, and which user's. A package that is its service's client,
+  elsewhere, the gateway's address and its token, as `gatewayAddress(env)`
+  finds them, where the service is told the call is a client's, and which
+  user's. A package that is its service's client,
   as tau is, calls its service through it, so that it names no socket nor
   path of fleet's. Every transport to an address in a program shares one
   HTTP/2 connection to it, made as a call needs it, and again once it is
   lost, which keeps no program alive once its calls are done.
+- `@sleepymug/fleet-service-client/address`, where a client reaches the
+  gateway, as the fleet SDK does too: `gatewayAddress(env)`, its address and
+  the token said there, as one (docs/fleet/index.md#design), from
+  `$FLEET_ADDRESS` (`ADDRESS_VARIABLE`) and `$FLEET_TOKEN`
+  (`GATEWAY_TOKEN_VARIABLE`), or the client's config file,
+  `clientConfigFile(env)` (`$FLEET_CONFIG`, `CONFIG_VARIABLE`), as
+  `loadClientConfig(file)` reads it.
 - `CallError`: a call the service, or fleet, failed, its `code` as Connect
   names it, `'not_found'`, `'invalid_argument'`, `'unavailable'`, and its
   message the service's own.
@@ -70,4 +78,5 @@ one unset.
 - `@bufbuild/protobuf`, for the messages and their binary form.
 - `@connectrpc/connect` and `@connectrpc/connect-node`, for the calls.
 - `@sleepymug/fleet-protocol`, for the box's layout, the services' paths and
-  the gateway's address.
+  what an address names.
+- `yaml`, for the client's config file.

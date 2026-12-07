@@ -1,36 +1,84 @@
 /**
- * The gateway's config file, YAML, the gateway's alone, apart from its home,
- * which keeps its state, and from a client's config: where its home is, the
- * TCP port it serves, its image, its boxes' driver, and its authenticator.
- * The command line comes first, then the environment, then the file, then
- * the defaults.
+ * The gateway's config, as its command (./main.ts) is given it, in layers:
+ * the command line first, then the environment, `$FLEET_HOME`, then its
+ * config file, YAML, the gateway's alone, apart from its home, which keeps
+ * its state, and from a client's config, then the defaults. Each layer is
+ * read into what a layer says, a {@link ConfigLayer}, each value by the one
+ * reader of its kind, and checked there; the first layer that says a thing
+ * has it. A TCP port and its certificate are one thing, said in one layer.
  * @module @sleepymug/fleet-gateway/config
  */
 
 import {readFile} from 'node:fs/promises';
-import {homedir} from 'node:os';
+import {homedir, userInfo} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
+import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
+import {endpointOf} from '@sleepymug/fleet-protocol/net';
 import {parse} from 'yaml';
+import {USER_ID} from './auth/principal.ts';
+import {fleetHome} from './home.ts';
+import {messageOf} from './util/error.ts';
+import {fields, text} from './util/shape.ts';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
 /** The variable that names the config file in place of the default. */
 export const GATEWAY_CONFIG_VARIABLE = 'FLEET_GATEWAY_CONFIG';
 
-/** What the config file says; what it leaves out is decided as without it. */
-export interface GatewayConfig {
-  /** Its home, absolute, unless `$FLEET_HOME` names one. */
-  readonly home?: string;
-  /** A TCP port its clients reach it on too, `http://` or `https://`. */
-  readonly listen?: string;
+/** Where its boxes are: in Docker's containers, or in folders here. */
+export type DriverName = 'docker' | 'local';
+
+/** A TCP port its clients reach it on too. */
+export interface Listen {
+  /** `http://host:port`, or `https://host:port`. */
+  readonly address: string;
+  /** The host the address names. */
+  readonly host: string;
   /** An `https://` port's certificate and key, PEM, each a file's path. */
   readonly tls?: {readonly cert: string; readonly key: string};
+}
+
+/**
+ * Its authenticator: the file of users, at `path`, absolute, or, without it,
+ * `users.json` in its home.
+ */
+export interface AuthSpec {
+  readonly kind: 'file';
+  readonly path?: string;
+}
+
+/** What a layer of the config says; what it leaves out, the next one says. */
+export interface ConfigLayer {
+  /** Its home, absolute. */
+  readonly home?: string;
+  readonly listen?: Listen;
   /** Its own image, as Docker names it. */
   readonly image?: string;
-  /** Where its boxes are. */
-  readonly driver?: 'docker' | 'local';
-  /** Its authenticator: `file`, or `file:<path>`, the path absolute. */
+  readonly driver?: DriverName;
+  readonly auth?: AuthSpec;
+  /** Its owner's user id. */
+  readonly owner?: string;
+}
+
+/** The config, its layers merged, the defaults saying what none does. */
+export interface GatewayConfig {
+  readonly home: string;
+  readonly listen?: Listen;
+  readonly image: string;
+  readonly driver: DriverName;
+  readonly auth: Required<AuthSpec>;
+  readonly owner: string;
+}
+
+/** The command line's options a layer is read from, as parsed. */
+export interface CommandLine {
+  readonly listen?: string;
+  readonly 'tls-cert'?: string;
+  readonly 'tls-key'?: string;
+  readonly image?: string;
+  readonly driver?: string;
   readonly auth?: string;
+  readonly owner?: string;
 }
 
 /**
@@ -49,94 +97,222 @@ export function gatewayConfigFile(env: Env = process.env): string {
 }
 
 /**
+ * The config the command line's layer, `commandLine`, the environment's and
+ * the config file's say, merged: the file `file`, or the default one.
+ * @throws when the file is not one, saying where and why.
+ */
+export async function gatewayConfig(
+  commandLine: ConfigLayer,
+  file: string | undefined,
+  env: Env = process.env,
+): Promise<GatewayConfig> {
+  return mergeConfig([
+    commandLine,
+    environmentLayer(env),
+    await loadGatewayConfig(
+      file === undefined ? gatewayConfigFile(env) : resolve(file),
+    ),
+  ]);
+}
+
+/**
+ * The layers, the first first, merged: each thing as the first that says it
+ * says it, the defaults saying what none does. The users' file is
+ * `users.json` in the home unless one names another, and the owner is this
+ * machine's user that runs the gateway, by its name, unless one names
+ * another.
+ */
+export function mergeConfig(layers: readonly ConfigLayer[]): GatewayConfig {
+  const first = <K extends keyof ConfigLayer>(key: K): ConfigLayer[K] =>
+    layers.find(layer => layer[key] !== undefined)?.[key];
+  const home = first('home') ?? fleetHome({});
+  const listen = first('listen');
+  return {
+    home,
+    ...(listen === undefined ? {} : {listen}),
+    image: first('image') ?? DEFAULT_IMAGE,
+    driver: first('driver') ?? 'docker',
+    auth: {kind: 'file', path: first('auth')?.path ?? join(home, 'users.json')},
+    owner: first('owner') ?? userInfo().username,
+  };
+}
+
+/**
+ * What the command line says, its paths relative to `cwd`.
+ * @throws when an option's value is not one, saying which and why.
+ */
+export function commandLineLayer(
+  values: CommandLine,
+  cwd: string = process.cwd(),
+): ConfigLayer {
+  const cert = values['tls-cert'];
+  const key = values['tls-key'];
+  if ((cert === undefined) !== (key === undefined)) {
+    throw new Error('--tls-cert and --tls-key go together');
+  }
+  return layerOf(
+    {
+      listen: values.listen,
+      tls: cert === undefined ? undefined : {cert, key},
+      image: values.image,
+      driver: values.driver,
+      auth: values.auth,
+      owner: values.owner,
+    },
+    {
+      listen: '--listen',
+      tls: '--tls-cert and --tls-key',
+      cert: '--tls-cert',
+      key: '--tls-key',
+      image: '--image',
+      driver: '--driver',
+      auth: '--auth',
+      owner: '--owner',
+    },
+    cwd,
+  );
+}
+
+/** What the environment says: the home, `$FLEET_HOME`. */
+export function environmentLayer(env: Env = process.env): ConfigLayer {
+  const home = (env.FLEET_HOME ?? '').trim();
+  return home === '' ? {} : {home: resolve(home)};
+}
+
+/**
  * Read the config file at `file`: none there, or an empty one, says nothing.
  * A path in it is relative to its folder, and a leading `~` is the user's
  * home.
  * @throws when it is not one, saying where and why.
  */
-export async function loadGatewayConfig(file: string): Promise<GatewayConfig> {
-  let text: string;
+export async function loadGatewayConfig(file: string): Promise<ConfigLayer> {
+  let source: string;
   try {
-    text = await readFile(file, 'utf8');
+    source = await readFile(file, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
     throw new Error(`fleet: the config ${file}: ${messageOf(error)}`);
   }
   try {
-    return configOf(parse(text) ?? {}, dirname(file));
+    const top = fields(parse(source) ?? {}, 'it', FIELDS);
+    return layerOf(
+      {
+        ...top,
+        tls:
+          top.tls === undefined
+            ? undefined
+            : fields(top.tls, 'tls', ['cert', 'key']),
+      },
+      {
+        listen: 'listen',
+        tls: 'tls',
+        cert: 'tls.cert',
+        key: 'tls.key',
+        image: 'image',
+        driver: 'driver',
+        auth: 'auth',
+        owner: 'owner',
+      },
+      dirname(file),
+    );
   } catch (error) {
     throw new Error(`fleet: the config ${file}: ${messageOf(error)}`);
   }
 }
 
-const FIELDS = ['home', 'listen', 'tls', 'image', 'driver', 'auth'];
+const FIELDS = ['home', 'listen', 'tls', 'image', 'driver', 'auth', 'owner'];
 
-function configOf(value: unknown, dir: string): GatewayConfig {
-  const top = fields(value, 'it', FIELDS);
-  const path = (field: unknown, what: string): string =>
-    resolve(dir, text(field, what).replace(/^~(?=$|\/)/u, homedir()));
-  const config: {-readonly [K in keyof GatewayConfig]: GatewayConfig[K]} = {};
-  if (top.home !== undefined) config.home = path(top.home, 'home');
-  if (top.listen !== undefined) {
-    const listen = text(top.listen, 'listen');
-    if (!/^https?:\/\//u.test(listen)) {
+/** What a layer says, unread: each thing as its source has it. */
+interface Unread {
+  home?: unknown;
+  listen?: unknown;
+  tls?: {cert?: unknown; key?: unknown} | undefined;
+  image?: unknown;
+  driver?: unknown;
+  auth?: unknown;
+  owner?: unknown;
+}
+
+/**
+ * What a layer's source calls each thing, said in what it is told; the home
+ * is the config file's alone.
+ */
+type Names = Readonly<
+  Record<Exclude<keyof Unread, 'home'> | 'cert' | 'key', string>
+>;
+
+/** Read a layer, each thing by its reader, its paths relative to `dir`. */
+function layerOf(unread: Unread, names: Names, dir: string): ConfigLayer {
+  const path = (value: unknown, what: string): string =>
+    resolve(dir, text(value, what).replace(/^~(?=$|\/)/u, homedir()));
+  const layer: {-readonly [K in keyof ConfigLayer]: ConfigLayer[K]} = {};
+  if (unread.home !== undefined) layer.home = path(unread.home, 'home');
+  if (unread.listen !== undefined) {
+    const {tls} = unread;
+    layer.listen = listenOf(
+      text(unread.listen, names.listen),
+      tls === undefined
+        ? undefined
+        : {cert: path(tls.cert, names.cert), key: path(tls.key, names.key)},
+      names,
+    );
+  } else if (unread.tls !== undefined) {
+    throw new Error(
+      `a certificate, ${names.tls}, is for an https:// ${names.listen} beside it`,
+    );
+  }
+  if (unread.image !== undefined) {
+    layer.image = text(unread.image, names.image);
+  }
+  if (unread.driver !== undefined) {
+    if (unread.driver !== 'docker' && unread.driver !== 'local') {
+      throw new Error(`${names.driver} is docker or local`);
+    }
+    layer.driver = unread.driver;
+  }
+  if (unread.auth !== undefined) {
+    const auth = text(unread.auth, names.auth);
+    if (auth === 'file') {
+      layer.auth = {kind: 'file'};
+    } else if (auth.startsWith('file:') && auth.length > 'file:'.length) {
+      layer.auth = {
+        kind: 'file',
+        path: path(auth.slice('file:'.length), names.auth),
+      };
+    } else {
+      throw new Error(`${names.auth} is file, or file:<path>, not ${auth}`);
+    }
+  }
+  if (unread.owner !== undefined) {
+    const owner = text(unread.owner, names.owner);
+    if (!USER_ID.test(owner)) {
       throw new Error(
-        `listen is http://host:port or https://host:port, not ${listen}`,
+        `${names.owner} is a user's id, lowercase letters, digits, ., _ and -, not ${JSON.stringify(owner)}`,
       );
     }
-    config.listen = listen;
+    layer.owner = owner;
   }
-  if (top.tls !== undefined) {
-    const tls = fields(top.tls, 'tls', ['cert', 'key']);
-    config.tls = {
-      cert: path(tls.cert, 'tls.cert'),
-      key: path(tls.key, 'tls.key'),
-    };
-  }
-  if (top.image !== undefined) config.image = text(top.image, 'image');
-  if (top.driver !== undefined) {
-    if (top.driver !== 'docker' && top.driver !== 'local') {
-      throw new Error('driver is docker or local');
-    }
-    config.driver = top.driver;
-  }
-  if (top.auth !== undefined) {
-    const auth = text(top.auth, 'auth');
-    if (auth === 'file') {
-      config.auth = auth;
-    } else if (auth.startsWith('file:') && auth.length > 'file:'.length) {
-      config.auth = `file:${path(auth.slice('file:'.length), 'auth')}`;
-    } else {
-      throw new Error(`auth is file, or file:<path>, not ${auth}`);
-    }
-  }
-  return config;
+  return layer;
 }
 
-/** `value`'s fields, each of `known`, as a mapping must have them. */
-function fields(
-  value: unknown,
-  what: string,
-  known: readonly string[],
-): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error(`${what} is no mapping`);
-  }
-  for (const key of Object.keys(value)) {
-    if (!known.includes(key)) {
-      throw new Error(`${key} is no field of ${what}: ${known.join(', ')} are`);
+/** The TCP port `address` names, with its certificate, `tls`, if it has one. */
+function listenOf(address: string, tls: Listen['tls'], names: Names): Listen {
+  const endpoint = (() => {
+    try {
+      return endpointOf(address);
+    } catch {
+      return undefined;
     }
+  })();
+  if (endpoint?.kind !== 'tcp') {
+    throw new Error(
+      `${names.listen} is http://host:port or https://host:port, not ${address}`,
+    );
   }
-  return value as Record<string, unknown>;
-}
-
-function text(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new Error(`${what} is a string, not empty`);
+  if (endpoint.tls !== (tls !== undefined)) {
+    throw new Error(
+      `an https:// ${names.listen} takes a certificate and its key, ${names.tls}, an http:// one neither`,
+    );
   }
-  return value;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return {address, host: endpoint.host, ...(tls === undefined ? {} : {tls})};
 }

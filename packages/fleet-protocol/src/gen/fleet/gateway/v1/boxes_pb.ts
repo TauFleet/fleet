@@ -67,8 +67,8 @@ export type Box = Message<"fleet.gateway.v1.Box"> & {
   state: BoxState;
 
   /**
-   * Who made it: a user's id, or empty for the gateway's owner. A user
-   * reaches the boxes it made alone; an admin and the owner, every box.
+   * Who made it: a user's id, the gateway's owner's as any. A user reaches
+   * the boxes it made alone; an admin and the owner, every box.
    *
    * @generated from field: string owner = 9;
    */

@@ -114,6 +114,7 @@ export class DockerDriver implements BoxDriver {
     this.docker = options.docker ?? 'docker';
   }
 
+  readonly isolates = true;
   readonly helperUid = 0;
 
   async create({

@@ -45,10 +45,10 @@ Commands:
   image rm <name>...            forget images' names
 
 The commands reach the gateway, which fleet-gateway runs, at $FLEET_ADDRESS,
-a socket's path or a URL, http://host:port or https://host:port, else the
-address in ~/.config/fleet/config.yaml ($FLEET_CONFIG), else
-~/.fleet/fleet.sock; saying a user's token, $FLEET_TOKEN, else the file's
-token, if either says one.
+a socket's path or a URL, http://host:port or https://host:port, saying a
+user's token, $FLEET_TOKEN, if set; else at the address in
+~/.config/fleet/config.yaml ($FLEET_CONFIG), else ~/.fleet/fleet.sock, saying
+$FLEET_TOKEN, else the file's token, if either says one.
 `;
 
 /** What a thrown value says: an error's message, or the value as text. */
@@ -128,7 +128,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
               box.id,
               STATES[box.state],
               box.image,
-              box.owner || '-',
+              box.owner,
               box.services.join(' ') || '-',
               Object.entries(box.labels)
                 .map(([key, value]) => `${key}=${value}`)

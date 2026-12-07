@@ -117,6 +117,14 @@ export interface DriverTerminal {
 /** What runs boxes' containers, one driver for all the gateway's boxes. */
 export interface BoxDriver {
   /**
+   * Whether it isolates a box from the gateway's host, so that what runs in
+   * the box reaches nothing of the host's but what the box is given. What
+   * runs in a box of one that does not runs as the gateway's own user, with
+   * the powers of the gateway's owner, so `fleet-gateway` serves no TCP port
+   * with it.
+   */
+  readonly isolates: boolean;
+  /**
    * The user a box's container starts its helper as, by its uid, before the
    * image's entrypoint, if it has one, runs it.
    */

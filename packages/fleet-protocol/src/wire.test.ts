@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {
+  bearer,
   boxPath,
   decodeCaller,
   encodeCaller,
   routeOf,
   servicePath,
+  tokenOf,
 } from './wire.ts';
 
 test("a call's path says where it goes, a service or box not named rightly nowhere", () => {
@@ -46,4 +48,10 @@ test('a caller goes through its header as it is', () => {
       .case,
     'client',
   );
+});
+
+test('a bearer token is read as said, its scheme in any case', () => {
+  assert.equal(tokenOf(bearer('fleet_abc')), 'fleet_abc');
+  assert.equal(tokenOf('bearer  fleet_abc'), 'fleet_abc');
+  assert.equal(tokenOf('BEARER fleet_abc'), 'fleet_abc');
 });

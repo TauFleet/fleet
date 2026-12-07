@@ -3,8 +3,9 @@
  * tunnel the server opened naming it, for as long as the tunnel lasts. A
  * public service's name is the gateway's, one server a name; a private
  * one's is its user's, one server a name of each user's, so that each user
- * serves a `tau` of its own. A name resolves for a user to its own private
- * service, else the public one.
+ * serves a `tau` of its own. A name resolves for a user, as a client or as it
+ * makes a box, to its own private service, else the public one; a box's calls
+ * go to the one it was made with alone.
  * @module @sleepymug/fleet-gateway/services/registrations
  */
 
@@ -16,8 +17,8 @@ import type {Spec} from './specs.ts';
 export interface Registration {
   readonly spec: Spec;
   /**
-   * The user its server is: a user's id, or empty for the gateway's owner;
-   * a private service's calls are this user's alone.
+   * The user its server is, by its id; a private service's calls are this
+   * user's alone.
    */
   readonly owner: string;
   /** Where its calls go: its server, through its tunnel. */
@@ -65,7 +66,15 @@ export class Registrations {
 
   /** Service `name` for user `owner`: its own private one, else the public. */
   resolve(name: string, owner: string): Registration | undefined {
-    return this.live.get(keyOf(name, owner)) ?? this.live.get(keyOf(name));
+    return this.find(name, owner) ?? this.find(name);
+  }
+
+  /**
+   * Service `name`, that one alone: the private one of user `owner`, or,
+   * without one, the public one.
+   */
+  find(name: string, owner?: string): Registration | undefined {
+    return this.live.get(keyOf(name, owner));
   }
 
   /** The services user `owner` reaches, its own and the public, by name. */

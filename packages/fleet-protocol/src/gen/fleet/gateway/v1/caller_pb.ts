@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file fleet/gateway/v1/caller.proto.
  */
 export const file_fleet_gateway_v1_caller: GenFile = /*@__PURE__*/
-  fileDesc("Ch1mbGVldC9nYXRld2F5L3YxL2NhbGxlci5wcm90bxIQZmxlZXQuZ2F0ZXdheS52MSKMAQoGQ2FsbGVyEioKA2JveBgBIAEoCzIbLmZsZWV0LmdhdGV3YXkudjEuQm94Q2FsbGVySAASMAoGY2xpZW50GAIgASgLMh4uZmxlZXQuZ2F0ZXdheS52MS5DbGllbnRDYWxsZXJIABIRCgR1c2VyGAMgASgJSAGIAQFCCAoGY2FsbGVyQgcKBV91c2VyIn8KCUJveENhbGxlchIKCgJpZBgBIAEoCRI3CgZsYWJlbHMYAiADKAsyJy5mbGVldC5nYXRld2F5LnYxLkJveENhbGxlci5MYWJlbHNFbnRyeRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIg4KDENsaWVudENhbGxlcmIGcHJvdG8z");
+  fileDesc("Ch1mbGVldC9nYXRld2F5L3YxL2NhbGxlci5wcm90bxIQZmxlZXQuZ2F0ZXdheS52MSJ+CgZDYWxsZXISKgoDYm94GAEgASgLMhsuZmxlZXQuZ2F0ZXdheS52MS5Cb3hDYWxsZXJIABIwCgZjbGllbnQYAiABKAsyHi5mbGVldC5nYXRld2F5LnYxLkNsaWVudENhbGxlckgAEgwKBHVzZXIYAyABKAlCCAoGY2FsbGVyIn8KCUJveENhbGxlchIKCgJpZBgBIAEoCRI3CgZsYWJlbHMYAiADKAsyJy5mbGVldC5nYXRld2F5LnYxLkJveENhbGxlci5MYWJlbHNFbnRyeRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIg4KDENsaWVudENhbGxlcmIGcHJvdG8z");
 
 /**
  * Who a call the gateway carries to a service comes from, as the gateway
@@ -42,13 +42,13 @@ export type Caller = Message<"fleet.gateway.v1.Caller"> & {
   } | { case: undefined; value?: undefined };
 
   /**
-   * The user the call is of, to a public service alone: the user that made
-   * the box, or the client's user; empty for the gateway's owner. A private
-   * service is told none, every call of its server's user's.
+   * The user the call is of, by its id, to a public service alone: the user
+   * that made the box, or the client's user. A private service is told none,
+   * empty, every call of its server's user's.
    *
-   * @generated from field: optional string user = 3;
+   * @generated from field: string user = 3;
    */
-  user?: string | undefined;
+  user: string;
 };
 
 /**

@@ -8,7 +8,6 @@
 
 import {existsSync} from 'node:fs';
 import type {Transport} from '@connectrpc/connect';
-import {gatewayAddress, gatewayToken} from '@sleepymug/fleet-protocol/address';
 import {
   BOX_LAYOUT,
   SERVICES_SOCKET_VARIABLE,
@@ -19,6 +18,7 @@ import {
   type Dialed,
 } from '@sleepymug/fleet-protocol/net';
 import {servicePath} from '@sleepymug/fleet-protocol/wire';
+import {gatewayAddress} from './address.ts';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -46,7 +46,8 @@ export function serviceTransport(
  * Where a program reaches the services: in a box, the box's own socket,
  * `$FLEET_SERVICES_SOCKET`, which the helper gives every program it runs, or
  * `/run/fleet/box/services.sock`; elsewhere, the gateway's address, with its
- * token, `$FLEET_ADDRESS` and `$FLEET_TOKEN`.
+ * token, as one, `$FLEET_ADDRESS` and `$FLEET_TOKEN`, else the client's config
+ * file's (./address.ts).
  */
 export function serviceAddress(env: Env = process.env): ServiceAddress {
   const named = env[SERVICES_SOCKET_VARIABLE] ?? '';
@@ -54,11 +55,7 @@ export function serviceAddress(env: Env = process.env): ServiceAddress {
   if (existsSync(BOX_LAYOUT.servicesSocket)) {
     return {address: BOX_LAYOUT.servicesSocket};
   }
-  const token = gatewayToken(env);
-  return {
-    address: gatewayAddress(env),
-    ...(token === undefined ? {} : {token}),
-  };
+  return gatewayAddress(env);
 }
 
 /** The connection to each address, with its token, which a process shares. */

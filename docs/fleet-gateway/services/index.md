@@ -38,8 +38,11 @@ in one of two **modes**, which its spec says:
 
 A name resolves for a user to its own private service, else the public one:
 a box made by a user with a service by a name has the user's own, if it
-serves one, else the public one; and a call of a box's, or a client's, goes
-the same way.
+serves one, else the public one, and a client's call goes the same way. A
+box keeps the one it was made with: its calls go to that one alone, never
+to another of the name, so a box made with the public one keeps it once its
+user serves its own, and one made with its user's own fails its calls,
+`NO_SERVICE`, while that one's server is away, as any service gone does.
 
 ## Provides
 

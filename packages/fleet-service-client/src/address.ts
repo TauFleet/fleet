@@ -1,15 +1,18 @@
 /**
  * Where a client reaches the gateway: its address, which is all a client
- * knows of it, and the token it says there, if the gateway asks for one: each
- * `$FLEET_ADDRESS` or `$FLEET_TOKEN`, else the client's config file's. The
- * gateway's home, where it keeps its things, is the gateway's alone, and so
- * is its config (@sleepymug/fleet-gateway/gateway's `fleetHome`).
- * @module @sleepymug/fleet-protocol/address
+ * knows of it, and the token it says there, if the gateway asks for one, the
+ * two from one place, so that a token goes to the address it was given with
+ * alone: `$FLEET_ADDRESS`, with `$FLEET_TOKEN`; else the client's config
+ * file's. The gateway's home, where it keeps its things, is the gateway's
+ * alone, and so is its config (@sleepymug/fleet-gateway/gateway's
+ * `fleetHome`).
+ * @module @sleepymug/fleet-service-client/address
  */
 
 import {readFileSync, statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
+import {endpointOf} from '@sleepymug/fleet-protocol/net';
 import {parse} from 'yaml';
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -31,31 +34,40 @@ export interface ClientConfig {
   readonly token?: string;
 }
 
-/**
- * The gateway's address: `$FLEET_ADDRESS`, a socket's path or a URL,
- * `http://host:port` or `https://host:port`; or the client's config file's
- * `address`; or `~/.fleet/fleet.sock`, the clients' socket of a gateway in its
- * default home.
- * @throws when the config file is not one.
- */
-export function gatewayAddress(env: Env = process.env): string {
-  const given = (env[ADDRESS_VARIABLE] ?? '').trim();
-  if (given !== '') return isUrl(given) ? given : resolve(given);
-  return (
-    loadClientConfig(clientConfigFile(env)).address ??
-    join(homedir(), '.fleet', 'fleet.sock')
-  );
+/** Where a client reaches the gateway, and the token it says there. */
+export interface GatewayAddress {
+  /**
+   * A socket's path, absolute, or a URL, `http://host:port` or
+   * `https://host:port`.
+   */
+  address: string;
+  /** The token said there, a user's; none, as the gateway's owner. */
+  token?: string;
 }
 
 /**
- * The token a client says to the gateway: `$FLEET_TOKEN`, or the client's
- * config file's `token`; none without either.
- * @throws when the config file is not one.
+ * The gateway's address, and the token said there, as one: `$FLEET_ADDRESS`, a
+ * socket's path or a URL, with `$FLEET_TOKEN`, or none, no file read; else
+ * the client's config file's `address`, or `~/.fleet/fleet.sock`, the
+ * clients' socket of a gateway in its default home, with `$FLEET_TOKEN`, in
+ * place of the file's `token`, or the file's, or none.
+ * @throws when the config file is not one, or an address no address.
  */
-export function gatewayToken(env: Env = process.env): string | undefined {
-  const given = (env[GATEWAY_TOKEN_VARIABLE] ?? '').trim();
-  if (given !== '') return given;
-  return loadClientConfig(clientConfigFile(env)).token;
+export function gatewayAddress(env: Env = process.env): GatewayAddress {
+  const named = (env[GATEWAY_TOKEN_VARIABLE] ?? '').trim();
+  const given = (env[ADDRESS_VARIABLE] ?? '').trim();
+  if (given !== '') {
+    return {
+      address: addressOf(given, process.cwd()),
+      ...(named === '' ? {} : {token: named}),
+    };
+  }
+  const config = loadClientConfig(clientConfigFile(env));
+  const token = named === '' ? config.token : named;
+  return {
+    address: config.address ?? join(homedir(), '.fleet', 'fleet.sock'),
+    ...(token === undefined ? {} : {token}),
+  };
 }
 
 /**
@@ -104,9 +116,10 @@ export function loadClientConfig(file: string): ClientConfig {
       if (key === 'token') {
         config.token = field.trim();
       } else {
-        config.address = isUrl(field)
-          ? field
-          : resolve(dirname(file), field.replace(/^~(?=$|\/)/u, homedir()));
+        config.address = addressOf(
+          field.trim().replace(/^~(?=$|\/)/u, homedir()),
+          dirname(file),
+        );
       }
     }
     if (config.token !== undefined && (statSync(file).mode & 0o077) !== 0) {
@@ -120,8 +133,9 @@ export function loadClientConfig(file: string): ClientConfig {
   }
 }
 
-function isUrl(address: string): boolean {
-  return /^https?:\/\//u.test(address);
+/** `address` as a client dials it: a URL as it is, a path from `dir`. */
+function addressOf(address: string, dir: string): string {
+  return endpointOf(address).kind === 'unix' ? resolve(dir, address) : address;
 }
 
 function messageOf(error: unknown): string {

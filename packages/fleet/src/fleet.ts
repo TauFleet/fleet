@@ -25,13 +25,16 @@ import {
   type Service,
   Services,
 } from '@sleepymug/fleet-protocol/gateway';
-import {gatewayAddress, gatewayToken} from '@sleepymug/fleet-protocol/address';
 import {servicePath} from '@sleepymug/fleet-protocol/wire';
 import {
   connectTransport,
   dial,
   type Dialed,
 } from '@sleepymug/fleet-protocol/net';
+import {
+  gatewayAddress,
+  type GatewayAddress,
+} from '@sleepymug/fleet-service-client/address';
 import {FleetBox} from './box.ts';
 import {FleetUnreachable} from './errors.ts';
 import {
@@ -44,17 +47,33 @@ import {
 export interface ConnectOptions {
   /**
    * The gateway's address, a socket's path or a URL, `http://host:port` or
-   * `https://host:port`: by default `$FLEET_ADDRESS`, or `~/.fleet/fleet.sock`.
+   * `https://host:port`: by default `$FLEET_ADDRESS`, or the client's config
+   * file's, or `~/.fleet/fleet.sock`, with the token said with it there.
    */
   address?: string;
   /**
    * The token the client says, which the gateway's authenticator knows: by
-   * default `$FLEET_TOKEN`, if set. On the gateway's own socket, a client
-   * without one is the gateway's owner.
+   * default, with no address given, the one said with the default address,
+   * `$FLEET_TOKEN` or the config file's; with one, none. On the gateway's own
+   * socket, a client without one is the gateway's owner.
    */
   token?: string;
   /** Told what goes wrong outside a call, as a tunnel lost. */
   log?: (message: string) => void;
+}
+
+/**
+ * Whether `error` says no gateway answered: unavailable, as Connect has a
+ * connection refused or a host unknown, or the connection's own failure,
+ * which Connect wraps, as a socket that is not there, which it has as
+ * internal; not a gateway's refusal.
+ */
+function unanswered(error: unknown): boolean {
+  return (
+    !(error instanceof ConnectError) ||
+    error.code === Code.Unavailable ||
+    (error.cause instanceof Error && !(error.cause instanceof ConnectError))
+  );
 }
 
 /** A client of the gateway, made by `Fleet.connect`. */
@@ -82,26 +101,25 @@ export class Fleet {
 
   /**
    * A client of the gateway at `address`, which must answer now.
-   * @throws FleetUnreachable when no gateway answers; a ConnectError,
-   *     unauthenticated, when it knows no user by the token.
+   * @throws FleetUnreachable when no gateway answers; the gateway's
+   *     ConnectError when it refuses, as unauthenticated when it knows no user
+   *     by the token.
    */
   static async connect({
-    address = gatewayAddress(),
-    token = gatewayToken(),
+    address,
+    token,
     log = () => {},
   }: ConnectOptions = {}): Promise<Fleet> {
-    const fleet = new Fleet(address, token, dial(address, token), log);
+    // A token goes to the address it is given with alone.
+    const at: GatewayAddress =
+      address === undefined ? gatewayAddress() : {address};
+    const said = token ?? at.token;
+    const fleet = new Fleet(at.address, said, dial(at.address, said), log);
     try {
       await fleet.services.list({});
     } catch (error) {
       fleet.upstream.close();
-      if (
-        error instanceof ConnectError &&
-        error.code === Code.Unauthenticated
-      ) {
-        throw error;
-      }
-      throw new FleetUnreachable(address, error);
+      throw unanswered(error) ? new FleetUnreachable(at.address, error) : error;
     }
     return fleet;
   }

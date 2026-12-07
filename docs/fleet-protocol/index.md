@@ -23,8 +23,9 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
   path }` or `{ kind: 'box', box, path }`; `servicePath(name)` and
   `boxPath(id)`; `TUNNEL_PATH`, `/fleet/tunnel`, and `TUNNEL_PROTOCOL`,
   `fleet-tunnel`, a tunnel's WebSocket subprotocol; `HEADERS`, fleet's own, below; `HELPER_PROTOCOL`, the
-  helper's tunnel's version; `SERVICE_NAME` and `BOX_ID`; and
-  `encodeCaller` and `decodeCaller`.
+  helper's tunnel's version; `SERVICE_NAME` and `BOX_ID`; `bearer(token)`
+  and `tokenOf(authorization)`, a bearer token said, and read, its scheme
+  in any case; and `encodeCaller` and `decodeCaller`.
 - `@sleepymug/fleet-protocol/layout`: where things lie in a box, which the
   gateway, the helper and the box's programs agree on, `boxLayout(root)`,
   `BOX_LAYOUT` the box's own:
@@ -41,14 +42,6 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
   | `CLIENT_SCOPE`, `clientPackage(name)` | `@fleet`, and `@fleet/<name>` |
   | `DEFAULT_IMAGE`, `DEFAULT_IMAGE_NAME` | `node:26.9.0-trixie`, the gateway's own image unless `fleet-gateway --image` names another, admitted as `default` |
 
-- `@sleepymug/fleet-protocol/address`: `gatewayAddress(env)`, where a
-  client reaches the gateway, `$FLEET_ADDRESS` (`ADDRESS_VARIABLE`), a
-  socket's path or a URL, or the client's config file's, `clientConfigFile(env)`
-  (`$FLEET_CONFIG`, `CONFIG_VARIABLE`, or `~/.config/fleet/config.yaml`), as
-  `loadClientConfig(file)` reads it, or `~/.fleet/fleet.sock`; and
-  `gatewayToken(env)`, the token it says there, `$FLEET_TOKEN`
-  (`GATEWAY_TOKEN_VARIABLE`), or the config file's, if either says one
-  (docs/fleet/index.md).
 - `@sleepymug/fleet-protocol/net`: how fleet's ends reach one another over
   HTTP/2, listening, dialing, tunnels and calls carried
   (docs/fleet-protocol/net.md).
@@ -69,4 +62,4 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
 
 `@bufbuild/protobuf`, as a peer (docs/fleet/index.md), for the
 generated code; `@connectrpc/connect` and `@connectrpc/connect-node`, as
-peers, for `net`; `yaml`, for the client's config file.
+peers, for `net`.

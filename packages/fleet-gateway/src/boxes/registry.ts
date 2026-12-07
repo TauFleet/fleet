@@ -19,11 +19,14 @@ import {join} from 'node:path';
 import {BOX_ID} from '@sleepymug/fleet-protocol/wire';
 
 /**
- * A service of a box: its name, and its spec as it was when the box was made.
+ * A service of a box: its name, its spec as it was when the box was made, and
+ * which service of that name it is, the public one, or the private one of the
+ * box's owner, which its calls go to alone.
  */
 export interface BoxService {
   name: string;
   spec: string;
+  public: boolean;
 }
 
 /** A box, as the gateway made it. */
@@ -57,8 +60,8 @@ export interface BoxRecord {
   token: string;
   /** When it was made, as an ISO date. */
   createdAt: string;
-  /** Who made it: a user's id; none for the gateway's owner. */
-  owner?: string;
+  /** Who made it: a user's id, the gateway's owner's as any. */
+  owner: string;
   /**
    * The digest of the tree its helper last installed whole; none before the
    * first, or while one is installed.

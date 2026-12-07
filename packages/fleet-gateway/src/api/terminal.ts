@@ -49,7 +49,7 @@ async function* terminal(
   requests: AsyncIterable<TerminalRequest>,
   ctx: HandlerContext,
 ): AsyncGenerator<TerminalResponse> {
-  gateway.reach(box, principalOf(ctx));
+  const by = principalOf(ctx);
   const iterator = requests[Symbol.asyncIterator]();
   const first = await iterator.next();
   if (first.done === true || first.value.request.case !== 'start') {
@@ -65,7 +65,7 @@ async function* terminal(
   if (!posix.isAbsolute(cwd)) {
     throw invalid(`the working folder ${cwd} is not an absolute path`);
   }
-  const running = await gateway.terminal(box, {
+  const running = await gateway.terminal(box, by, {
     argv,
     cwd,
     env: {...program?.env, TERM: term === '' ? 'xterm-256color' : term},

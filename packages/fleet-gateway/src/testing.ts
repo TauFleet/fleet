@@ -23,6 +23,9 @@ import {fleetPaths, type FleetPaths} from './home.ts';
 import {serve, type Serving} from './http/server.ts';
 import {systemPlatform} from './platform.ts';
 
+/** The test gateway's owner, whom its client on its socket calls as. */
+const OWNER = 'owner';
+
 /** What a test's gateway is opened with. */
 export interface TestGatewayOptions {
   /**
@@ -30,11 +33,13 @@ export interface TestGatewayOptions {
    * nothing is without it.
    */
   log?: (message: string) => void;
-  /**
-   * Finds the user a call's token is of; with it, the gateway is served on a
-   * TCP port of the loopback too, `tcp`, as one with users is.
-   */
+  /** Finds the user a call's token is of; without it, no token is known. */
   authenticator?: Authenticator;
+  /**
+   * Whether the gateway is served on a TCP port of the loopback too, `tcp`,
+   * where every call says a token, as on one with users.
+   */
+  tcp?: boolean;
 }
 
 /** A gateway of a test's, until it is closed. */
@@ -77,26 +82,39 @@ export class TestGateway {
         gateway,
         {clients: paths.socket, boxes: paths.gatewaySocket},
         {
+          owner: OWNER,
           log,
           ...(options.authenticator === undefined
             ? {}
             : {
-                authenticator: options.authenticator,
-                tcp: {address: 'http://127.0.0.1:0'},
+                users: {
+                  authenticator: options.authenticator,
+                  ...(options.tcp === true
+                    ? {tcp: {address: 'http://127.0.0.1:0'}}
+                    : {}),
+                },
               }),
         },
       );
       return {gateway, serving};
     };
-    const current = await reopen();
-    return new TestGateway(
-      dir,
-      paths,
-      driver,
-      await Fleet.connect({address: paths.socket, log}),
-      current,
-      reopen,
-    );
+    // What is opened is closed again if what follows fails.
+    let current: {gateway: FleetGateway; serving: Serving} | undefined;
+    try {
+      current = await reopen();
+      return new TestGateway(
+        dir,
+        paths,
+        driver,
+        await Fleet.connect({address: paths.socket, log}),
+        current,
+        reopen,
+      );
+    } catch (error) {
+      await current?.serving.close();
+      await rm(dir, {recursive: true, force: true});
+      throw error;
+    }
   }
 
   /** The gateway, the one served now. */
@@ -105,7 +123,7 @@ export class TestGateway {
   }
 
   /**
-   * The TCP address the gateway is served on, with an authenticator; its port
+   * The TCP address the gateway is served on, if `tcp` asked for one; its port
    * is another once it restarts.
    */
   get tcp(): string | undefined {
@@ -142,7 +160,8 @@ export class TestGateway {
   async close(): Promise<void> {
     await this.fleet.close();
     await this.current.serving.close();
-    for (const box of this.current.gateway.listBoxes()) {
+    const owner = {id: OWNER, role: 'admin'} as const;
+    for (const box of this.current.gateway.listBoxes({}, owner)) {
       await this.driver.remove(box.id).catch(() => {});
     }
     await rm(this.dir, {recursive: true, force: true});

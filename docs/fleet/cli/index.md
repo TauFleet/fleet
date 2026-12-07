@@ -38,12 +38,12 @@ fleet image rm <name>...      forget images' names
 - The commands reach the gateway, which `fleet-gateway` runs
   (docs/fleet-gateway/index.md#the-command), at its address,
   `$FLEET_ADDRESS`, a socket's path or a URL, `http://host:port` or
-  `https://host:port`, or its config file's, `~/.config/fleet/config.yaml`,
-  or `~/.fleet/fleet.sock`, saying a user's token, `$FLEET_TOKEN` or the
-  file's, if either says one (docs/fleet/index.md). A user sees and drives
+  `https://host:port`, saying `$FLEET_TOKEN`, a user's, if set; or its
+  config file's, `~/.config/fleet/config.yaml`, or `~/.fleet/fleet.sock`,
+  saying `$FLEET_TOKEN` or the file's token, if either says one
+  (docs/fleet/index.md#design). A user sees and drives
   the boxes it made alone, and admits no image (docs/fleet-gateway/index.md#users).
-- `box list` says each box's owner, the user that made it, `-` for the
-  gateway's owner.
+- `box list` says each box's owner, the user that made it.
 - `image admit`'s description is for the agents in the boxes made from
   the image, whose README says it, as it was when each was made: what the
   image has beyond what every box has, such as `git, curl, python3 and

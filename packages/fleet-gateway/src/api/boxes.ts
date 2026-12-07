@@ -27,23 +27,17 @@ export function boxesRoutes(
       list: (req, ctx) => ({
         boxes: gateway.listBoxes(req.labels, principalOf(ctx)),
       }),
-      get: (req, ctx) => {
-        gateway.reach(req.box, principalOf(ctx));
-        return gateway.getBox(req.box);
-      },
+      get: (req, ctx) => gateway.getBox(req.box, principalOf(ctx)),
       start: async (req, ctx) => {
-        gateway.reach(req.box, principalOf(ctx));
-        await gateway.box(req.box).start();
+        await gateway.boxFor(req.box, principalOf(ctx)).start();
         return {};
       },
       stop: async (req, ctx) => {
-        gateway.reach(req.box, principalOf(ctx));
-        await gateway.box(req.box).stop();
+        await gateway.boxFor(req.box, principalOf(ctx)).stop();
         return {};
       },
       remove: async (req, ctx) => {
-        gateway.reach(req.box, principalOf(ctx));
-        await gateway.removeBox(req.box);
+        await gateway.removeBox(req.box, principalOf(ctx));
         return {};
       },
       watch: (req, ctx) => watch(gateway, req.box, ctx),
@@ -58,10 +52,9 @@ async function* watch(
   box: string,
   ctx: HandlerContext,
 ): AsyncGenerator<WatchBoxResponse> {
-  gateway.reach(box, principalOf(ctx));
   const states: Array<BoxState | 'removed'> = [];
   let wake: (() => void) | undefined;
-  const stop = gateway.watch(box, state => {
+  const stop = gateway.watch(box, principalOf(ctx), state => {
     states.push(state);
     wake?.();
   });

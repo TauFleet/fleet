@@ -1,7 +1,8 @@
 /**
  * fleet.gateway.v1's `Services`, served from the gateway's services: a spec
- * staged, a package uploaded, and the services registered now that the
- * caller reaches, its own and the public (../auth/principal.ts).
+ * staged, a public one an admin's alone, a package uploaded, and the services
+ * registered now that the caller reaches, its own and the public
+ * (../auth/principal.ts).
  * @module @sleepymug/fleet-gateway/api/services
  */
 
@@ -10,7 +11,7 @@ import {
   Services,
   type UploadPackageRequest,
 } from '@sleepymug/fleet-protocol/gateway';
-import {principalOf} from '../auth/principal.ts';
+import {needAdmin, principalOf} from '../auth/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 import {DigestMismatch} from '../store.ts';
 
@@ -20,7 +21,8 @@ export function servicesRoutes(
 ): (router: ConnectRouter) => void {
   return router =>
     router.service(Services, {
-      stage: async req => {
+      stage: async (req, ctx) => {
+        if (req.public) needAdmin(principalOf(ctx), 'serving a public service');
         const spec = await gateway.stage(req);
         return {
           spec: spec.digest,

@@ -15,10 +15,11 @@ export {
   type ServeOptions,
   type Serving,
   type Sockets,
+  type TcpOptions,
 } from './http/server.ts';
 export type {Authenticator} from './auth/authenticator.ts';
 export {FileUsers, type UserEntry} from './auth/file.ts';
-export type {Principal, Role, User} from './auth/principal.ts';
+export type {Role, User} from './auth/principal.ts';
 export {fleetHome, fleetPaths, type FleetPaths} from './home.ts';
 export {systemPlatform, type Platform} from './platform.ts';
 export type {BoxDriver, ContainerSpec, ContainerState} from './boxes/driver.ts';

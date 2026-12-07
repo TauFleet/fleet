@@ -23,10 +23,6 @@
       "types": "./lib/layout.d.ts",
       "default": "./lib/layout.js"
     },
-    "./address": {
-      "types": "./lib/address.d.ts",
-      "default": "./lib/address.js"
-    },
     "./net": {
       "types": "./lib/net/index.d.ts",
       "default": "./lib/net/index.js"
@@ -61,8 +57,5 @@
     "@connectrpc/connect": "2.3.0",
     "@connectrpc/connect-node": "2.3.0",
     "@types/node": "22.18.13"
-  },
-  "dependencies": {
-    "yaml": "2.9.1"
   }
 }

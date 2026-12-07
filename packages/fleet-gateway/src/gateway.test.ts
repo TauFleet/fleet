@@ -82,8 +82,12 @@ test('a box made with a service has its client, which a program below /fleet imp
   assert.equal((await box.info()).state, BoxState.STARTED);
 
   // Run outside the box, the same client reaches the service as a client of
-  // the gateway, at its address.
-  const {[SERVICES_SOCKET_VARIABLE]: _, ...outside} = process.env;
+  // the gateway, at its address, as its owner, saying no token.
+  const {
+    [SERVICES_SOCKET_VARIABLE]: _,
+    FLEET_TOKEN: _token,
+    ...outside
+  } = process.env;
   const {stdout} = await promisify(execFile)(
     process.execPath,
     [join(root, 'fleet', 'programs', 'say.mjs')],
@@ -767,7 +771,7 @@ test('users reach the gateway over TCP by their tokens: each makes and drives bo
   const owners = await gateway.fleet.create({labels: {who: 'owner'}});
   const alices = await alice.create({labels: {who: 'alice'}});
   assert.equal((await alices.info()).owner, 'alice');
-  assert.equal((await owners.info()).owner, '');
+  assert.equal((await owners.info()).owner, 'owner');
   assert.deepEqual(
     (await alice.list()).map(box => box.id),
     [alices.id],
@@ -851,6 +855,24 @@ test("each user serves private services of its own, which its boxes reach by nam
     [shouted.text, shouted.from],
     ['bob: hi', 'client of carol'],
   );
+
+  // A box's service is the one it was made with: alice's own shout, served
+  // since, is her boxes' made from then on, and her box made with the public
+  // one keeps it.
+  await alice.serve(echo('alice', 'shout'));
+  const newer = await alice.create({services: ['echo', 'shout']});
+  assert.deepEqual(await say(newer), [
+    'alice: hi',
+    newer.id,
+    'alice: hi',
+    newer.id,
+  ]);
+  assert.deepEqual(await say(alices), [
+    'alice: hi',
+    alices.id,
+    'bob: hi',
+    `${alices.id} of alice`,
+  ]);
 });
 
 /**
@@ -866,7 +888,7 @@ async function withUsers(t: {
   await users.setUser('alice', 'user');
   await users.setUser('bob', 'admin');
   await users.setUser('carol', 'user');
-  const gateway = await TestGateway.open({authenticator: users});
+  const gateway = await TestGateway.open({authenticator: users, tcp: true});
   t.after(() => gateway.close());
   const address = gateway.tcp ?? '';
   assert.match(address, /^http:\/\/127\.0\.0\.1:\d+$/u);
@@ -886,7 +908,7 @@ async function withUsers(t: {
   };
 }
 
-test("the file's users are known by their tokens, each token by its hash alone, and a token removed is known no more", async t => {
+test("the file's users are known by their tokens, each token by its hash alone, a token removed is known no more, a user removed keeps its id, and changes made side by side are all kept", async t => {
   const dir = await mkdtemp(join(tmpdir(), 'fleet-users-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
   const users = new FileUsers(join(dir, 'users.json'));
@@ -904,14 +926,26 @@ test("the file's users are known by their tokens, each token by its hash alone, 
   });
   const file = await readFile(join(dir, 'users.json'), 'utf8');
   assert.equal(file.includes(laptop), false);
-  assert.deepEqual(
-    (await users.list()).map(({id, tokens}) => [
-      id,
-      tokens.map(token => token.name),
-    ]),
-    [['alice', ['laptop', 'phone']]],
-  );
+  const listed = async (): Promise<Array<[string, string[] | 'removed']>> =>
+    (await users.list()).map(entry => [
+      entry.id,
+      'removed' in entry
+        ? 'removed'
+        : entry.tokens.map(token => token.name).sort(),
+    ]);
+  assert.deepEqual(await listed(), [['alice', ['laptop', 'phone']]]);
   await users.removeToken('alice', 'laptop');
   assert.equal(await users.authenticate(laptop), undefined);
   assert.equal((await users.authenticate(phone))?.id, 'alice');
+  await users.setUser('bob', 'user');
+  await users.removeUser('bob');
+  await Promise.all(
+    ['a', 'b', 'c', 'd'].map(name =>
+      new FileUsers(join(dir, 'users.json')).createToken('alice', name),
+    ),
+  );
+  assert.deepEqual(await listed(), [
+    ['alice', ['a', 'b', 'c', 'd', 'phone']],
+    ['bob', 'removed'],
+  ]);
 });

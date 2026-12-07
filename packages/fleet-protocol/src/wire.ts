@@ -65,13 +65,12 @@ export function bearer(token: string): string {
 }
 
 /**
- * The token an `authorization` header gives, as {@link bearer} says it; empty
- * for none.
+ * The token an `authorization` header gives, as {@link bearer} says it, its
+ * scheme in any case (RFC 7235); empty for none, or a header that says no
+ * bearer token.
  */
 export function tokenOf(authorization: string | undefined): string {
-  return authorization?.startsWith('Bearer ') === true
-    ? authorization.slice('Bearer '.length)
-    : '';
+  return /^Bearer +(\S+) *$/iu.exec(authorization ?? '')?.[1] ?? '';
 }
 
 /** A service's name: lowercase letters, digits and hyphens, a letter first. */

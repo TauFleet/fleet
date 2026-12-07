@@ -208,6 +208,9 @@ importers:
       '@sleepymug/fleet-protocol':
         specifier: workspace:*
         version: link:../fleet-protocol
+      '@sleepymug/fleet-service-client':
+        specifier: workspace:*
+        version: link:../fleet-service-client
     devDependencies:
       '@bufbuild/buf':
         specifier: 1.75.0
@@ -288,10 +291,6 @@ importers:
         version: 6.0.3
 
   packages/fleet-protocol:
-    dependencies:
-      yaml:
-        specifier: 2.9.1
-        version: 2.9.1
     devDependencies:
       '@bufbuild/protobuf':
         specifier: 2.17.0
@@ -320,6 +319,9 @@ importers:
       '@sleepymug/fleet-protocol':
         specifier: workspace:*
         version: link:../fleet-protocol
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
     devDependencies:
       '@bufbuild/buf':
         specifier: 1.75.0

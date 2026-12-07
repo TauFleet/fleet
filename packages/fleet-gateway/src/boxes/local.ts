@@ -70,6 +70,8 @@ export interface LocalOptions {
 
 /** The driver whose boxes are folders on this machine. */
 export class LocalDriver implements BoxDriver {
+  /** A box is a folder here, its programs run as the gateway's own user. */
+  readonly isolates = false;
   readonly helperUid: number = process.getuid?.() ?? -1;
   private readonly boxes = new Map<string, LocalBox>();
 

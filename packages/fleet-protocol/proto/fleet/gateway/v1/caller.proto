@@ -12,10 +12,10 @@ message Caller {
     // A client of the gateway's, such as a harness, or another service.
     ClientCaller client = 2;
   }
-  // The user the call is of, to a public service alone: the user that made
-  // the box, or the client's user; empty for the gateway's owner. A private
-  // service is told none, every call of its server's user's.
-  optional string user = 3;
+  // The user the call is of, by its id, to a public service alone: the user
+  // that made the box, or the client's user. A private service is told none,
+  // empty, every call of its server's user's.
+  string user = 3;
 }
 
 message BoxCaller {
