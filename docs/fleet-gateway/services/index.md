@@ -30,15 +30,17 @@ in one of two **modes**, which its spec says:
 
 | | private, by default | public |
 |---|---|---|
-| Who serves it | any user, or no user | an admin, or no user |
-| Its name | its user's: each user serves a service by a name of its own, a `tau` of each; no user's, the gateway's own | the gateway's: one server a name |
+| Who serves it | any user | an admin |
+| Its name | its user's: each user serves a service by a name of its own, a `tau` of each | the gateway's: one server a name |
 | Boxes made with it | its user's | anyone's |
 | Clients that call it | its user | anyone |
-| What it is told of a call | the box, or a client | the box, or a client, and the user the call is of: the user that made the box, or the client's user; none for no user |
 
-A name resolves for a user, or for no user, to its own private service,
-else the public one: a box made by a user, or by no user, with a service by
-a name has the user's own, if it serves one, else the public one, and a client's call goes the same way. A
+Either is told who each call is from, the same in both modes: a box, its
+id, its labels and its owner, the user that made it; or a client, and the
+user whose token it said.
+
+A name resolves for a user to its own private service, else the public
+one: a box made by a user with a service by a name has the user's own, if it serves one, else the public one, and a client's call goes the same way. A
 box keeps the one it was made with: its calls go to that one alone, never
 to another of the name, so a box made with the public one keeps it once its
 user serves its own, and one made with its user's own fails its calls,
@@ -123,11 +125,9 @@ with its request as JSON:
   socket, the box's own, on which the gateway knows the box; the gateway
   carries a call on, at the service's path less its prefix,
   over the service's tunnel, if the box was made with the service, and
-  says who calls in `fleet-caller-bin`, a `fleet.gateway.v1.Caller`: the box's id
-  and labels, as the gateway knows them, or a client; and, to a public
-  service, the user, `user`, absent for no user, the gateway's local
-  caller. A private service is never told a user, since it knows it is
-  private, every call its server's user's, and reads none. The fleet SDK's
+  says who calls in `fleet-caller-bin`, a `fleet.gateway.v1.Caller`, `from`
+  one of: `box`, the box's `id`, `labels` and `owner`, as the gateway knows
+  them; or `client`, the `user` whose token it said. The fleet SDK's
   `callerOf(ctx)`, `boxOf(ctx)` and `userOf(ctx)` read it. The caller is said beside the call, never in it, so a
   service's schema is its own, the same in either mode, and what the
   gateway says no caller can say for it. A client of the gateway calls a
@@ -145,7 +145,7 @@ with its request as JSON:
   description, its package's name, and the sentence of how to use it.
 - **The threat model.** The model controls everything in a box, so a
   service checks what a box sends, and decides what it may do by the box
-  the gateway says it is, and its labels, and, a public one, the user:
+  the gateway says it is, its labels, and the user:
   fleet-notes gives each box a notebook of its own. Every box made with a
   service can call it.
 
@@ -154,5 +154,5 @@ with its request as JSON:
 - The gateway's codegen, for the clients (docs/fleet-gateway/codegen.md);
   fleet-protocol's `pack`, for the packages and the trees, and its `net`,
   for the tunnels and the carrying of calls.
-- The fleet SDK's `serve`, `callerOf` and `boxOf`, for a server
+- The fleet SDK's `serve`, `callerOf`, `boxOf` and `userOf`, for a server
   (docs/fleet/index.md).

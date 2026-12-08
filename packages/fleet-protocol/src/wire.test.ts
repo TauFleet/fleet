@@ -32,21 +32,25 @@ test("a call's path says where it goes, a service or box not named rightly nowhe
 test('a caller goes through its header as it is', () => {
   const caller = decodeCaller(
     encodeCaller({
-      caller: {
+      from: {
         case: 'box',
-        value: {id: 'box-0123456789abcdef', labels: {who: 'me'}},
+        value: {id: 'box-0123456789abcdef', labels: {who: 'me'}, owner: 'ann'},
       },
     }),
   );
-  assert.equal(caller.caller.case, 'box');
+  assert.equal(caller.from.case, 'box');
   assert.deepEqual(
-    caller.caller.case === 'box' ? {...caller.caller.value.labels} : {},
-    {who: 'me'},
+    caller.from.case === 'box'
+      ? [{...caller.from.value.labels}, caller.from.value.owner]
+      : [],
+    [{who: 'me'}, 'ann'],
   );
-  assert.equal(
-    decodeCaller(encodeCaller({caller: {case: 'client', value: {}}})).caller
-      .case,
-    'client',
+  const client = decodeCaller(
+    encodeCaller({from: {case: 'client', value: {user: 'ann'}}}),
+  ).from;
+  assert.deepEqual(
+    client.case === 'client' ? client.value.user : undefined,
+    'ann',
   );
 });
 

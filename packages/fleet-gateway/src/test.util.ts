@@ -34,7 +34,10 @@ export interface Serve {
   driver: LocalDriver;
   /** The gateway served now. */
   readonly gateway: FleetGateway;
+  /** A client of it, its admin's. */
   client: Fleet;
+  /** The admin's token, which `client` says. */
+  token: string;
   /** What the gateway, its helpers and its client said went wrong. */
   logs: string[];
   /**
@@ -63,6 +66,7 @@ export async function serving(t: {
       return test.gateway;
     },
     client: test.fleet,
+    token: test.token,
     logs,
     restart: () => test.restart(),
   };
@@ -93,8 +97,8 @@ export async function echoSchema(
 
 /**
  * The echo service's routes: each answer says who called, as the gateway says
- * it, and what it was told, after `server`, if given, which says whose server
- * answers.
+ * it, the box or a client, and whose, and what it was told, after `server`,
+ * if given, which says whose server answers.
  */
 export function echoRoutes(
   echo: DescService,
@@ -105,11 +109,13 @@ export function echoRoutes(
   const from = (
     ctx: Parameters<typeof callerOf>[0],
   ): {from: string; labels: Record<string, string>} => {
-    const {caller, user} = callerOf(ctx);
-    const of = user === undefined ? '' : ` of ${user}`;
-    return caller.case === 'box'
-      ? {from: `${caller.value.id}${of}`, labels: caller.value.labels}
-      : {from: `client${of}`, labels: {}};
+    const {from} = callerOf(ctx);
+    return from.case === 'box'
+      ? {
+          from: `${from.value.id} of ${from.value.owner}`,
+          labels: from.value.labels,
+        }
+      : {from: `client of ${from.value?.user ?? ''}`, labels: {}};
   };
   return router =>
     router.service(echo, {

@@ -14,13 +14,12 @@ uses. fleet's docs and code use these, and no others.
 | **address** | Where a client reaches the gateway, all it knows of it but its token, which comes with it: `$FLEET_ADDRESS`, a socket's path or the URL of its TCP port, `http://host:port` or `https://host:port`; or its client config's; or `~/.fleet/fleet.sock`, the clients' socket of a gateway in its default home. |
 | **gateway config** | The gateway's config file, YAML, `~/.config/fleet-gateway/config.yaml` or `$FLEET_GATEWAY_CONFIG`: its home, TCP port, certificate, image, driver and authenticator; apart from the fleet home, which keeps its state. |
 | **client config** | A client's config file, YAML, `~/.config/fleet/config.yaml` or `$FLEET_CONFIG`: the gateway's address, and the user's token, the file then its owner's alone. |
-| **TCP port** | Where the gateway serves its clients beside its socket, if `--listen` asks, plain or TLS; each call there a user's. |
-| **principal** | Who a client's call is from, as the gateway finds it before the call goes anywhere: a user, or no user. |
-| **no user** | Whoever can open the clients' socket, which is its owner's alone: a call there that says no token, the gateway's local caller. Does everything; the boxes it makes have no owner, and its private services are the gateway's own. |
+| **TCP port** | Where the gateway serves its clients beside its socket, if `--listen` asks, plain or TLS. |
+| **principal** | Who a client's call is from, as the gateway finds it before the call goes anywhere: the user of the token it says, every call's, on the socket and over TCP alike. |
 | **user** | A client known by a token it says, with an id and a role, `admin`, which does everything, or `user`, which reaches the boxes it made alone. |
 | **token** | A user's secret, said as a call's bearer, which the authenticator knows the user of. Not a box's token, which the helper says. |
 | **authenticator** | What finds the user a token is of, given to the gateway: the file one, `users.json` in the fleet home, or another. |
-| **owner** (of a box) | The user that made it, which the box is stamped with; none for no user. |
+| **owner** (of a box) | The user that made it, which the box is stamped with. |
 | **boxes' socket** | `gateway/gateway.sock` in the fleet home, mounted in every box at `/run/fleet/gateway`, on which the helpers reach the gateway, their tunnels alone. |
 | **box's socket** | A box's own socket, `box-sockets/<id>/services.sock` in the fleet home, which the gateway serves, mounted in that box alone, as the services socket; the gateway knows the box by it. |
 | **gateway API** | `fleet.gateway.v1`, the gateway's own calls: `Boxes`, which makes, lists, starts, stops, watches and removes boxes, `Images`, which checks, admits, lists and forgets images, and `Services`, which stages and lists services. |

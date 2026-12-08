@@ -14,7 +14,7 @@ A service is a Connect service, with fleet's parts around it:
 | Its code, `src/gen/…_pb.ts` | protoc-gen-es's |
 | The schema as its server stages it, `src/gen/descriptors.ts` | the fleet SDK's `protoc-gen-fleet` |
 | The routes, `router.service(Notes, { … })`, and their errors, `ConnectError` | Connect's |
-| Who calls, `boxOf(ctx)` and `callerOf(ctx)` | the fleet SDK's |
+| Who calls, `boxOf(ctx)`, `userOf(ctx)` and `callerOf(ctx)` | the fleet SDK's |
 | The service's definition, and serving it, `fleet.serve(definition)` | the fleet SDK's |
 | Its test's gateway, `TestGateway` | `@sleepymug/fleet-gateway/testing`'s |
 | Its client in a box, `@fleet/<name>`, and its part of the box's README | the gateway's, made from the schema |
@@ -67,9 +67,11 @@ the build.
 as any connect-node server has them, taking and giving the generated
 messages; a call refused is a `ConnectError`. What fleet adds is who calls:
 
-- `boxOf(ctx)`, the box a call comes from, `{ id, labels }`, as the gateway
-  knows it, never as the box says, a call from a client of the gateway
-  refused;
+- `boxOf(ctx)`, the box a call comes from, `{ id, labels, owner }`, as the
+  gateway knows it, never as the box says, a call from a client of the
+  gateway refused;
+- `userOf(ctx)`, the user every call is of, the box's owner or the
+  client's user;
 - `callerOf(ctx)`, the caller whoever it is, a box or a client, as the
   host's own commands are.
 

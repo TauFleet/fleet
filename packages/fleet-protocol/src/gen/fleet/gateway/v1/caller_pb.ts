@@ -10,20 +10,20 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file fleet/gateway/v1/caller.proto.
  */
 export const file_fleet_gateway_v1_caller: GenFile = /*@__PURE__*/
-  fileDesc("Ch1mbGVldC9nYXRld2F5L3YxL2NhbGxlci5wcm90bxIQZmxlZXQuZ2F0ZXdheS52MSKMAQoGQ2FsbGVyEioKA2JveBgBIAEoCzIbLmZsZWV0LmdhdGV3YXkudjEuQm94Q2FsbGVySAASMAoGY2xpZW50GAIgASgLMh4uZmxlZXQuZ2F0ZXdheS52MS5DbGllbnRDYWxsZXJIABIRCgR1c2VyGAMgASgJSAGIAQFCCAoGY2FsbGVyQgcKBV91c2VyIn8KCUJveENhbGxlchIKCgJpZBgBIAEoCRI3CgZsYWJlbHMYAiADKAsyJy5mbGVldC5nYXRld2F5LnYxLkJveENhbGxlci5MYWJlbHNFbnRyeRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIg4KDENsaWVudENhbGxlcmIGcHJvdG8z");
+  fileDesc("Ch1mbGVldC9nYXRld2F5L3YxL2NhbGxlci5wcm90bxIQZmxlZXQuZ2F0ZXdheS52MSJ6CgZDYWxsZXISKgoDYm94GAEgASgLMhsuZmxlZXQuZ2F0ZXdheS52MS5Cb3hDYWxsZXJIABIwCgZjbGllbnQYAiABKAsyHi5mbGVldC5nYXRld2F5LnYxLkNsaWVudENhbGxlckgAQgYKBGZyb21KBAgDEARSBHVzZXIijgEKCUJveENhbGxlchIKCgJpZBgBIAEoCRI3CgZsYWJlbHMYAiADKAsyJy5mbGVldC5nYXRld2F5LnYxLkJveENhbGxlci5MYWJlbHNFbnRyeRINCgVvd25lchgDIAEoCRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIhwKDENsaWVudENhbGxlchIMCgR1c2VyGAEgASgJYgZwcm90bzM");
 
 /**
  * Who a call the gateway carries to a service comes from, as the gateway
  * knows it, never as the caller says: in the `fleet-caller-bin` header of
- * every call a service's tunnel carries.
+ * every call a service's tunnel carries. Each is a user's.
  *
  * @generated from message fleet.gateway.v1.Caller
  */
 export type Caller = Message<"fleet.gateway.v1.Caller"> & {
   /**
-   * @generated from oneof fleet.gateway.v1.Caller.caller
+   * @generated from oneof fleet.gateway.v1.Caller.from
    */
-  caller: {
+  from: {
     /**
      * A program in a box.
      *
@@ -40,16 +40,6 @@ export type Caller = Message<"fleet.gateway.v1.Caller"> & {
     value: ClientCaller;
     case: "client";
   } | { case: undefined; value?: undefined };
-
-  /**
-   * The user the call is of, by its id, to a public service alone: the user
-   * that made the box, or the client's user; none for no user, the gateway's
-   * local caller. A private service is told none, every call of its server's
-   * user's.
-   *
-   * @generated from field: optional string user = 3;
-   */
-  user?: string | undefined;
 };
 
 /**
@@ -76,6 +66,13 @@ export type BoxCaller = Message<"fleet.gateway.v1.BoxCaller"> & {
    * @generated from field: map<string, string> labels = 2;
    */
   labels: { [key: string]: string };
+
+  /**
+   * The user that made the box, by its id.
+   *
+   * @generated from field: string owner = 3;
+   */
+  owner: string;
 };
 
 /**
@@ -89,6 +86,12 @@ export const BoxCallerSchema: GenMessage<BoxCaller> = /*@__PURE__*/
  * @generated from message fleet.gateway.v1.ClientCaller
  */
 export type ClientCaller = Message<"fleet.gateway.v1.ClientCaller"> & {
+  /**
+   * The user whose token the client said, by its id.
+   *
+   * @generated from field: string user = 1;
+   */
+  user: string;
 };
 
 /**

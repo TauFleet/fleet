@@ -1,16 +1,20 @@
 #!/usr/bin/env node
 /**
  * `fleet-gateway` (docs/fleet-gateway/index.md#the-command): the gateway in
- * its home, on its sockets, and a TCP port if asked, until interrupted; and
- * the users of the file authenticator (./auth/file.ts) and their tokens.
+ * its home, on its sockets, and a TCP port if asked, until interrupted; its
+ * first admin and a client config reaching it as that admin (./init.ts);
+ * and the users of the file authenticator (./auth/file.ts) and their
+ * tokens.
  * @module @sleepymug/fleet-gateway/main
  */
 
 import {readFile} from 'node:fs/promises';
 import {isIP} from 'node:net';
+import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {parseArgs} from 'node:util';
 import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
+import {clientConfigFile} from '@sleepymug/fleet-service-client/address';
 import {FileUsers} from './auth/file.ts';
 import {
   commandLineLayer,
@@ -19,19 +23,21 @@ import {
   type ConfigLayer,
   type GatewayConfig,
 } from './config.ts';
-import type {Role} from './auth/principal.ts';
+import {USER_ID, type Role} from './auth/principal.ts';
 import {DockerDriver} from './boxes/docker.ts';
 import type {BoxDriver} from './boxes/driver.ts';
 import {LocalDriver} from './boxes/local.ts';
 import {FleetGateway} from './gateway.ts';
 import {fleetPaths} from './home.ts';
 import {serve} from './http/server.ts';
+import {init} from './init.ts';
 import {systemPlatform} from './platform.ts';
 import {messageOf} from './util/error.ts';
 
 const USAGE = `Usage: fleet-gateway [--image <image>] [--driver docker|local]
                      [--listen <url> [--tls-cert <file> --tls-key <file>]]
                      [--auth file[:<path>]] [--config <file>]
+       fleet-gateway init [<user>] [--auth …] [--config …]
        fleet-gateway user add <user> [--role admin|user] [--auth …] [--config …]
        fleet-gateway user rm <user> [--auth …] [--config …]
        fleet-gateway user list [--auth …] [--config …]
@@ -42,17 +48,21 @@ Run the gateway, until interrupted; the boxes it started run on. Its own
 image, admitted as default, is ${DEFAULT_IMAGE} unless given.
 
 It keeps its home in $FLEET_HOME, or ~/.fleet, and serves its clients on
-fleet.sock there, each no user, who may do everything, unless it says a
-token; and, with --listen, on a TCP port too, http://host:port, or
-https://host:port with a certificate and its key, each call saying a user's
-token, its boxes Docker's, since a local one is not isolated from this
-machine.
+fleet.sock there; and, with --listen, on a TCP port too, http://host:port,
+or https://host:port with a certificate and its key, its boxes Docker's,
+since a local one is not isolated from this machine. Every call, on either,
+says a user's token.
 
 --auth names the authenticator, which finds the user a token is of: file,
-the users in users.json in the home, or in the file it names. user and token
-manage that file's users, an admin's role doing everything, a user's its own
-boxes alone; a token is printed once, as it is made; a user removed keeps
-its id, which no user added later takes.
+the users in users.json in the home, or in the file it names. init makes
+<user>, this machine's user's name unless given, an admin, unless it is
+one, and a token of its, and writes the client config, $FLEET_CONFIG or
+~/.config/fleet/config.yaml, saying fleet.sock and that token, so that
+fleet reaches the gateway from here as that admin; it leaves a config that
+holds a token as it is. user and token manage the file's users, an admin's
+role doing everything, a user's its own boxes alone; a token is printed
+once, as it is made; a user removed keeps its id, which no user added later
+takes.
 
 Each option may be said in its config file instead, YAML, $FLEET_GATEWAY_CONFIG,
 or ~/.config/fleet-gateway/config.yaml, unless --config names another: home,
@@ -118,7 +128,7 @@ async function run(args: string[]): Promise<void> {
   const {listen} = config;
   if (listen !== undefined && !driver.isolates) {
     // A user over the port would make a box, and from it read the users'
-    // file, or open the clients' socket, as no user, who may do everything.
+    // file, or the gateway's home, as this machine's user.
     throw new Error(
       `fleet: the ${config.driver} driver's boxes run as this machine's user that runs the gateway, which nothing isolates, so a user over ${listen.address} would do everything from one; serve a TCP port with the docker driver`,
     );
@@ -140,6 +150,16 @@ async function run(args: string[]): Promise<void> {
       `${listen.address} is plain TCP off this machine's loopback: its calls' tokens cross the network in the clear`,
     );
   }
+  const users = usersOf(config);
+  if (
+    !(await users.list()).some(
+      entry => !('removed' in entry) && entry.tokens.length > 0,
+    )
+  ) {
+    platform.log(
+      `no user in ${users.path} has a token, so nobody can call yet: run \`fleet-gateway init\`, or \`fleet-gateway user add\` and \`fleet-gateway token create\``,
+    );
+  }
   const gateway = await FleetGateway.open({
     paths,
     driver,
@@ -150,11 +170,9 @@ async function run(args: string[]): Promise<void> {
     gateway,
     {clients: paths.socket, boxes: paths.gatewaySocket},
     {
+      authenticator: users,
       log: platform.log,
-      users: {
-        authenticator: usersOf(config),
-        ...(tcp === undefined ? {} : {tcp}),
-      },
+      ...(tcp === undefined ? {} : {tcp}),
     },
   );
   platform.log(
@@ -182,6 +200,31 @@ function isLoopback(host: string): boolean {
     host === 'localhost' ||
     (isIP(host) === 4 && host.startsWith('127.')) ||
     host === '::1'
+  );
+}
+
+/** `fleet-gateway init [<user>]`: the first admin, and a client config. */
+async function initCommand(args: string[]): Promise<void> {
+  const {values, positionals} = parseArgs({
+    args,
+    allowPositionals: true,
+    options: CONFIG,
+  });
+  if (positionals.length > 1) throw new UsageError('init takes one user');
+  const [named] = positionals;
+  const user = named ?? userInfo().username;
+  if (named === undefined && !USER_ID.test(user)) {
+    throw new UsageError(
+      `this machine's user, ${JSON.stringify(user)}, is no user's id, lowercase letters, digits, ., _ and -: name one`,
+    );
+  }
+  const config = await configOf(values);
+  const users = usersOf(config);
+  const configFile = clientConfigFile();
+  const socket = fleetPaths(config.home).socket;
+  const {added, tokenName} = await init({users, user, socket, configFile});
+  process.stdout.write(
+    `${added ? 'added the admin' : 'made a token of the admin'} ${user}, ${tokenName}, in ${users.path}, and wrote ${configFile}, which reaches ${socket} as ${user}\n`,
   );
 }
 
@@ -280,6 +323,7 @@ async function main(args: string[]): Promise<void> {
     process.stdout.write(USAGE);
     return;
   }
+  if (command === 'init') return initCommand(rest);
   if (command === 'user') return user(rest);
   if (command === 'token') return token(rest);
   return run(args);

@@ -4,19 +4,16 @@ package fleet.gateway.v1;
 
 // Who a call the gateway carries to a service comes from, as the gateway
 // knows it, never as the caller says: in the `fleet-caller-bin` header of
-// every call a service's tunnel carries.
+// every call a service's tunnel carries. Each is a user's.
 message Caller {
-  oneof caller {
+  reserved 3;
+  reserved "user";
+  oneof from {
     // A program in a box.
     BoxCaller box = 1;
     // A client of the gateway's, such as a harness, or another service.
     ClientCaller client = 2;
   }
-  // The user the call is of, by its id, to a public service alone: the user
-  // that made the box, or the client's user; none for no user, the gateway's
-  // local caller. A private service is told none, every call of its server's
-  // user's.
-  optional string user = 3;
 }
 
 message BoxCaller {
@@ -24,6 +21,11 @@ message BoxCaller {
   string id = 1;
   // The labels its creator gave it.
   map<string, string> labels = 2;
+  // The user that made the box, by its id.
+  string owner = 3;
 }
 
-message ClientCaller {}
+message ClientCaller {
+  // The user whose token the client said, by its id.
+  string user = 1;
+}

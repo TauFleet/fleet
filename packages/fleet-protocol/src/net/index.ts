@@ -14,6 +14,8 @@
  * @module @sleepymug/fleet-protocol/net
  */
 
+import type {ClientHttp2Stream} from 'node:http2';
+import {PassThrough} from 'node:stream';
 import {createConnectTransport} from '@connectrpc/connect-node';
 import type {Interceptor, Transport} from '@connectrpc/connect';
 import type {Upstream} from './upstream.ts';
@@ -63,8 +65,38 @@ export function connectTransport(
   return createConnectTransport({
     httpVersion: '2',
     baseUrl: `${upstream.authority}${base}`,
-    sessionManager: upstream,
+    sessionManager: {
+      authority: upstream.authority,
+      request: async (method, path, headers, options) =>
+        readFromStart(await upstream.request(method, path, headers, options)),
+      notifyResponseByteRead: stream => {
+        upstream.notifyResponseByteRead(stream);
+      },
+    },
     useBinaryFormat: true,
     interceptors,
   });
+}
+
+/**
+ * `stream`, its response read from the start, as Connect iterates it, through
+ * a PassThrough it is piped into at once. Node takes an HTTP/2 stream closed
+ * on the wire as closed, so an iterator Connect begins once the response's
+ * last bytes are in, still unread, would fail at once, a premature close.
+ * The stream is never ended from here, so that Connect's own reset of it, as
+ * when its call is cancelled, goes out as it says.
+ */
+function readFromStart(stream: ClientHttp2Stream): ClientHttp2Stream {
+  const body = new PassThrough();
+  // Its reader sees a failure as it reads; none may never read.
+  body.on('error', () => {});
+  stream.pipe(body);
+  stream.on('error', error => {
+    body.destroy(error);
+  });
+  stream.on('close', () => {
+    if (!stream.readableEnded) body.destroy(new Error('Premature close'));
+  });
+  stream[Symbol.asyncIterator] = () => body[Symbol.asyncIterator]();
+  return stream;
 }

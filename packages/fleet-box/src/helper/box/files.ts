@@ -295,6 +295,9 @@ export async function writeFile(
       );
       if (exclusive) {
         await link(staged, at);
+        // Its staged name goes before its version is taken, since the unlink
+        // changes the file's ctime.
+        await rm(staged);
       } else {
         await rename(staged, at);
       }

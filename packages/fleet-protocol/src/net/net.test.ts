@@ -103,6 +103,26 @@ test('one socket takes HTTP/2 and HTTP/1.1 calls alike', async t => {
   );
 });
 
+test('a response read once it is all in, its stream closed, is read whole', async t => {
+  const dir = await folder(t);
+  const listener = await listen(join(dir, 's.sock'), {
+    request: connectNodeAdapter({routes: routes({cancelled: false})}),
+  });
+  t.after(() => listener.close());
+  const upstream = dial(listener.address);
+  t.after(() => {
+    upstream.close();
+  });
+  const box = createClient(Box, connectTransport(upstream));
+  const chunks = box.readFile({path: 'late'});
+  await new Promise(resolve => setTimeout(resolve, 100));
+  const read: string[] = [];
+  for await (const {chunk} of chunks) {
+    read.push(Buffer.from(chunk).toString());
+  }
+  assert.deepEqual(read, ['late:0;', 'late:1;', 'late:2;']);
+});
+
 test('a TCP port takes HTTP/2 and HTTP/1.1 calls alike, plain or over TLS, and a dialed upstream says its token on each call', async t => {
   const said: Array<string | undefined> = [];
   const adapter = connectNodeAdapter({routes: routes({cancelled: false})});

@@ -7,13 +7,12 @@
  * the compatibility check, the helper, staged here, copied into each box;
  * and the services (./services/), each a
  * spec staged and a server's tunnel naming it, whose clients and packages
- * it puts in the boxes made with them. Each box is its maker's, a user, or no
- * user, and each call of a client's is a user's, or no user's, as the
- * surface found it (./auth/principal.ts), which reaches the boxes it may
- * alone; a service is public, or a user's private one, or no user's, the
- * gateway's own. It knows nothing of what its services do: a box is its id,
- * its labels, its owner and its services; a service is its name, its schema
- * and its server. Its HTTP/2 surface is ./http/; this
+ * it puts in the boxes made with them. Each box is its maker's, a user, and
+ * each call of a client's is a user's, as the surface found it
+ * (./auth/principal.ts), who reaches the boxes it may alone; a service is
+ * public, or a user's private one. It knows nothing of what its services
+ * do: a box is its id, its labels, its owner and its services; a service is
+ * its name, its schema and its server. Its HTTP/2 surface is ./http/; this
  * is what that surface asks of it.
  * @module @sleepymug/fleet-gateway/gateway
  */
@@ -37,7 +36,7 @@ import {
 import {SERVICES_SOCKET} from '@sleepymug/fleet-protocol/layout';
 import {stageModules, stagePackage} from '@sleepymug/fleet-protocol/pack';
 import type {AcceptedTunnel} from '@sleepymug/fleet-protocol/net';
-import {mayReach, type Principal} from './auth/principal.ts';
+import {mayReach, type User} from './auth/principal.ts';
 import {contentsOf, type Contents} from './boxes/contents.ts';
 import type {BoxDriver, DriverTerminal, TerminalSpec} from './boxes/driver.ts';
 import {helperLink} from './boxes/link.ts';
@@ -121,11 +120,10 @@ export class FleetGateway {
       helper: async () => this.store.path(await this.stagedHelper()),
     });
     this.registrations = new Registrations((name, owner, registration) => {
-      const of = owner === undefined ? '' : ` of ${owner}`;
       deps.platform.log(
         registration === undefined
-          ? `the service ${name}${of} is gone`
-          : `registered the ${registration.spec.public ? 'public' : 'private'} service ${name}${of}, its spec ${registration.spec.digest.slice(0, 12)}`,
+          ? `the service ${name} of ${owner} is gone`
+          : `registered the ${registration.spec.public ? 'public' : 'private'} service ${name} of ${owner}, its spec ${registration.spec.digest.slice(0, 12)}`,
       );
     });
   }
@@ -156,14 +154,14 @@ export class FleetGateway {
   // The boxes.
 
   /**
-   * Make a box, stopped, owned by `by`'s user, none for no user, with the
-   * services it names, each as registered now: `by`'s own by the name, else
-   * the public one, which the box's calls go to from then on.
+   * Make a box, stopped, owned by user `by`, with the services it names,
+   * each as registered now: `by`'s own by the name, else the public one,
+   * which the box's calls go to from then on.
    */
-  async createBox(request: CreateBoxRequest, by: Principal): Promise<Box> {
+  async createBox(request: CreateBoxRequest, by: User): Promise<Box> {
     const image = await this.images.resolve(request.image);
     const specs = request.services.map(name => {
-      const registration = this.registrations.resolve(name, by.user?.id);
+      const registration = this.registrations.resolve(name, by.id);
       if (registration === undefined) {
         throw noService(`no service ${name} is registered`);
       }
@@ -211,7 +209,7 @@ export class FleetGateway {
       })),
       token: hashOf(token),
       createdAt: this.deps.platform.now().toISOString(),
-      ...(by.user === undefined ? {} : {owner: by.user.id}),
+      owner: by.id,
     };
     // The record first, so a gateway that dies before the container is made
     // leaves a box gone, never a container nothing knows.
@@ -236,9 +234,8 @@ export class FleetGateway {
       await this.registry.delete(record.id);
       throw error;
     }
-    const of = record.owner === undefined ? '' : ` for ${record.owner}`;
     this.deps.platform.log(
-      `created ${record.id}${of}${Object.entries(record.labels)
+      `created ${record.id} for ${record.owner}${Object.entries(record.labels)
         .map(([key, value]) => ` ${key}=${value}`)
         .join('')}`,
     );
@@ -249,7 +246,7 @@ export class FleetGateway {
    * Every box `by` reaches, oldest first, or those whose labels hold each of
    * `labels`.
    */
-  listBoxes(labels: Readonly<Record<string, string>>, by: Principal): Box[] {
+  listBoxes(labels: Readonly<Record<string, string>>, by: User): Box[] {
     return [...this.boxes.values()]
       .filter(
         ({record}) =>
@@ -269,19 +266,19 @@ export class FleetGateway {
   }
 
   /** Box `id`, which `by` must reach. */
-  getBox(id: string, by: Principal): Box {
+  getBox(id: string, by: User): Box {
     return this.infoOf(this.reached(id, by));
   }
 
   /** Box `id`, as the gateway keeps it, which `by` must reach. */
-  boxFor(id: string, by: Principal): ManagedBox {
+  boxFor(id: string, by: User): ManagedBox {
     return this.reached(id, by).managed;
   }
 
   /** Run a terminal in box `id`, which `by` must reach, and must be started. */
   async terminal(
     id: string,
-    by: Principal,
+    by: User,
     spec: TerminalSpec,
   ): Promise<DriverTerminal> {
     this.reached(id, by).managed.started();
@@ -293,11 +290,11 @@ export class FleetGateway {
   }
 
   /**
-   * Who made box `id`, a user, or none for no user, and its labels, as a call
-   * on the box's own socket tells a service.
+   * Who made box `id`, a user, and its labels, as a call on the box's own
+   * socket tells a service.
    */
   callerOfBox(id: string): {
-    owner: string | undefined;
+    owner: string;
     labels: Readonly<Record<string, string>>;
   } {
     const {record} = this.find(id);
@@ -305,7 +302,7 @@ export class FleetGateway {
   }
 
   /** Remove box `id`, which `by` must reach. */
-  async removeBox(id: string, by: Principal): Promise<void> {
+  async removeBox(id: string, by: User): Promise<void> {
     const kept = this.reached(id, by);
     await kept.managed.remove(async () => {
       await this.registry.delete(id);
@@ -324,7 +321,7 @@ export class FleetGateway {
    * Follow the state of box `id`, which `by` must reach: `listener` is told it
    * now and at each change, until the returned stop, or the box's removal.
    */
-  watch(id: string, by: Principal, listener: BoxListener): () => void {
+  watch(id: string, by: User, listener: BoxListener): () => void {
     const {managed} = this.reached(id, by);
     const listeners = this.listeners.get(id) ?? new Set();
     this.listeners.set(id, listeners);
@@ -395,9 +392,9 @@ export class FleetGateway {
   }
 
   /** The services registered now that `by` reaches: its own and the public. */
-  async services(by: Principal): Promise<Service[]> {
+  async services(by: User): Promise<Service[]> {
     return await Promise.all(
-      this.registrations.list(by.user?.id).map(async ({spec}) =>
+      this.registrations.list(by.id).map(async ({spec}) =>
         create(ServiceSchema, {
           name: spec.name,
           description: spec.description,
@@ -419,14 +416,10 @@ export class FleetGateway {
   /**
    * Where a call to service `name` goes, from box `box`, or a client, `by`:
    * from a box, the service of that name it was made with, the public one or
-   * its owner's private one, no user's for a box of no user's, that one
-   * alone, refused for a box made without it; from a client, its user's own,
-   * or no user's, else the public one.
+   * its owner's private one, that one alone, refused for a box made without
+   * it; from a client, its user's own, else the public one.
    */
-  serviceFor(
-    name: string,
-    from: {box: string} | {by: Principal},
-  ): Registration {
+  serviceFor(name: string, from: {box: string} | {by: User}): Registration {
     let registration: Registration | undefined;
     if ('box' in from) {
       const {record} = this.find(from.box);
@@ -438,7 +431,7 @@ export class FleetGateway {
         ? this.registrations.findPublic(name)
         : this.registrations.findPrivate(name, record.owner);
     } else {
-      registration = this.registrations.resolve(name, from.by.user?.id);
+      registration = this.registrations.resolve(name, from.by.id);
     }
     if (registration === undefined) {
       throw noService(`no service ${name} is registered now`);
@@ -551,12 +544,12 @@ export class FleetGateway {
   }
 
   /**
-   * Box `id`, which `by` must reach, one it made, or any, for an admin or no
-   * user; one it does not refused as a box not known.
+   * Box `id`, which `by` must reach, one it made, or any, for an admin; one
+   * it does not refused as a box not known.
    */
   private reached(
     id: string,
-    by: Principal,
+    by: User,
   ): {managed: ManagedBox; record: BoxRecord} {
     const kept = this.find(id);
     if (!mayReach(by, kept.record.owner)) throw noBox(id);
@@ -578,7 +571,7 @@ export class FleetGateway {
       services: record.services.map(service => service.name),
       createdAt: timestampFromDate(new Date(record.createdAt)),
       state: managed.state,
-      ...(record.owner === undefined ? {} : {owner: record.owner}),
+      owner: record.owner,
     });
   }
 }

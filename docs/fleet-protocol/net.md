@@ -42,6 +42,12 @@ them imports another for it.
 - **Carrying is per call**: each call is its own HTTP/2 stream both ways,
   so HTTP/2's flow control paces each, a cancellation is a stream's reset,
   and a deadline is a header like any other.
+- **A response is read from its start.** `connectTransport` pipes each
+  response's stream into a buffer of its own as the stream is made, which
+  Connect then reads: Node takes an HTTP/2 stream closed on the wire as
+  closed, so a reader begun once a response's last bytes are in, still
+  unread, would fail at once, a premature close. The stream itself is left
+  to Connect, so a cancelled call's reset goes out as it says.
 - **The origin** of every call is `http://fleet`: a socket names its server.
 
 ## Built on

@@ -51,10 +51,10 @@ await fleet.close()                                      // what the client held
 | `get(from)`, `getPath(from, to)`, `getFile(from, to)` | A folder of the box, or a file, as a tar archive, or into a folder or a file here. |
 
 A server reads who calls with `callerOf(ctx)`, a `fleet.gateway.v1.Caller`, a
-box, or a client; `boxOf(ctx)`, the box's `{ id, labels }`, a call from
-elsewhere refused; and `userOf(ctx)`, the id of the user a call to a public
-service is of, or undefined, for the gateway's local caller and in a
-private service (docs/fleet-gateway/services/index.md).
+box, or a client; `boxOf(ctx)`, the box's `{ id, labels, owner }`, a call
+from elsewhere refused; and `userOf(ctx)`, the id of the user every call
+is of, the box's owner, or the client's user
+(docs/fleet-gateway/services/index.md).
 The gateway's failures are `ConnectError`s, whose reason `reasonOf(error)`
 gives, a `Reason`: `NO_BOX`, `BOX_GONE`, `NOT_STARTED`, `NO_SERVICE`,
 `UNKNOWN_SPEC`, `NO_PACKAGE`, `NAME_TAKEN`, `NO_IMAGE` or `NOT_COMPATIBLE`,
@@ -83,8 +83,8 @@ plugins:
 ## Design
 
 - **The gateway's address is all a client knows of it**, with the token it
-  says there, a user's, which a call over TCP says, and one on the socket
-  says to be that user, not no user (docs/fleet-gateway/index.md#users). The two come as one, so that a
+  says there, a user's, which every call says, on the socket and over TCP
+  alike (docs/fleet-gateway/index.md#users). The two come as one, so that a
   token goes to the address it was given with alone
   (fleet-service-client's `gatewayAddress`): `$FLEET_ADDRESS`, a socket's
   path, or a URL, `http://host:port` or `https://host:port`, the TCP port a

@@ -1,9 +1,9 @@
 /**
  * Who calls a service, as the gateway says, in the `fleet-caller-bin`
  * header of each call it carries over the service's tunnel: a box, with
- * its labels, or a client; and, to a public service, the user the call is
- * of. A server serves its calls over that tunnel alone, so the header is
- * the gateway's, never the caller's own.
+ * its labels and the user that made it, or a client, with the user whose
+ * token it said. A server serves its calls over that tunnel alone, so the
+ * header is the gateway's, never the caller's own.
  * @module @sleepymug/fleet/caller
  */
 
@@ -27,24 +27,34 @@ export function callerOf(ctx: HandlerContext): Caller {
 export function boxOf(ctx: HandlerContext): {
   id: string;
   labels: Readonly<Record<string, string>>;
+  owner: string;
 } {
-  const {caller} = callerOf(ctx);
-  if (caller.case !== 'box') {
+  const {from} = callerOf(ctx);
+  if (from.case !== 'box') {
     throw new ConnectError(
       'fleet: this service takes calls from boxes alone',
       Code.PermissionDenied,
     );
   }
-  return {id: caller.value.id, labels: caller.value.labels};
+  const {id, labels, owner} = from.value;
+  return {id, labels, owner};
 }
 
 /**
- * The user a call to a public service is of, by its id: the user that made
- * the calling box, or the client's user; undefined for the gateway's local
- * caller, no user, on its clients' socket without a token, and for a box it
- * made. A private service is never told a user, every call its server's
- * user's, so undefined here too.
+ * The user a call is of, by its id: the user that made the calling box, or
+ * the user whose token the client said.
  */
-export function userOf(ctx: HandlerContext): string | undefined {
-  return callerOf(ctx).user;
+export function userOf(ctx: HandlerContext): string {
+  const {from} = callerOf(ctx);
+  switch (from.case) {
+    case 'box':
+      return from.value.owner;
+    case 'client':
+      return from.value.user;
+    default:
+      throw new ConnectError(
+        'fleet: the gateway says no caller of the call',
+        Code.PermissionDenied,
+      );
+  }
 }

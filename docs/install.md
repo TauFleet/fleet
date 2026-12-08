@@ -42,7 +42,17 @@ On linux, with Docker on the PATH:
    The description is what the README of each box made from the image
    tells the box's agent it has, such as `git, curl and python3`.
 
-3. The gateway, in a terminal, or as a systemd user unit, its home
+3. Its first admin, once, as the user that runs it: `fleet-gateway init`
+   makes this machine's user's name an admin, or the user it names, and
+   writes the client config, `~/.config/fleet/config.yaml`, with the
+   gateway's socket and a token of the admin's, since every call says a
+   user's token (docs/fleet-gateway/index.md#users):
+
+   ```
+   fleet-gateway init
+   ```
+
+4. The gateway, in a terminal, or as a systemd user unit, its home
    `~/.fleet` unless `$FLEET_HOME` names another
    (docs/fleet-gateway/index.md#the-command);
    and, beside it, each service, such as fleet-notes:
@@ -52,10 +62,10 @@ On linux, with Docker on the PATH:
    fleet-notes
    ```
 
-   Its clients reach it at its address, `$FLEET_ADDRESS`, or
-   `~/.fleet/fleet.sock` (docs/fleet/index.md).
+   Its clients on this machine reach it as the client config says
+   (docs/fleet/index.md).
 
-4. If wanted, its clients elsewhere: a TCP port, served beside the
+5. If wanted, its clients elsewhere: a TCP port, served beside the
    socket, over TLS, with a certificate and its key, and a user for each,
    with a token, which the user's client says, `$FLEET_TOKEN`
    (docs/fleet-gateway/index.md#users):

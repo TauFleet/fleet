@@ -23,14 +23,15 @@ import {
 } from '@sleepymug/fleet-protocol/box';
 import {BoxState} from '@sleepymug/fleet-protocol/gateway';
 import {SERVICES_SOCKET_VARIABLE} from '@sleepymug/fleet-protocol/layout';
-import {Fleet, type FleetBox, Reason, reasonOf} from '@sleepymug/fleet';
+import type {Fleet} from '@sleepymug/fleet';
+import {type FleetBox, Reason, reasonOf} from '@sleepymug/fleet';
 import {writeTar, bytesEntry} from '@sleepymug/fleet-protocol/pack';
 import {FileUsers} from './auth/file.ts';
 import {TestGateway} from './testing.ts';
 import {echoRoutes, echoSchema, serving, until} from './test.util.ts';
 
 test('a box made with a service has its client, which a program below /fleet imports, and the service is told the box, or, outside a box, the client', async t => {
-  const {dir, client, driver, paths} = await serving(t);
+  const {dir, client, driver, paths, token} = await serving(t);
   const {schema, Echo} = await echoSchema(dir);
   await client.serve({
     name: 'echo',
@@ -62,7 +63,7 @@ test('a box made with a service has its client, which a program below /fleet imp
   ]);
   assert.deepEqual(JSON.parse(out), {
     text: 'hello',
-    from: box.id,
+    from: `${box.id} of admin`,
     labels: {who: 'test'},
     repeated: ['again 1', 'again 2'],
   });
@@ -82,18 +83,20 @@ test('a box made with a service has its client, which a program below /fleet imp
   assert.equal((await box.info()).state, BoxState.STARTED);
 
   // Run outside the box, the same client reaches the service as a client of
-  // the gateway, at its address, as no user, saying no token.
-  const {
-    [SERVICES_SOCKET_VARIABLE]: _,
-    FLEET_TOKEN: _token,
-    ...outside
-  } = process.env;
+  // the gateway, at its address, saying a user's token.
+  const {[SERVICES_SOCKET_VARIABLE]: _, ...outside} = process.env;
   const {stdout} = await promisify(execFile)(
     process.execPath,
     [join(root, 'fleet', 'programs', 'say.mjs')],
-    {env: {...outside, FLEET_ADDRESS: paths.socket}},
+    {
+      env: {
+        ...outside,
+        FLEET_ADDRESS: paths.socket,
+        FLEET_TOKEN: token,
+      },
+    },
   );
-  assert.equal(JSON.parse(stdout).from, 'client');
+  assert.equal(JSON.parse(stdout).from, 'client of admin');
 });
 
 test("a service's package's commands are on a box's PATH, and the README and the service list say what each does, as its spec says", async t => {
@@ -213,7 +216,7 @@ test('a client calls a service through the gateway as a client; a box not made w
   const echo = client.client('echo', Echo) as unknown as {
     say(req: {text: string}): Promise<{text: string; from: string}>;
   };
-  assert.equal((await echo.say({text: 'hi'})).from, 'client');
+  assert.equal((await echo.say({text: 'hi'})).from, 'client of admin');
 
   const bare = await client.create({});
   const program = [
@@ -564,7 +567,10 @@ test("a service gone fails its calls, and the box's client calls it again once i
     program,
     "import { echo } from '@fleet/echo'\ntry { console.log((await echo.say({ text: 'x' })).from) } catch (error) { console.log(error.code === 'not_found' ? 'not found' : String(error)) }\n",
   );
-  assert.equal((await box.output([process.execPath, program])).trim(), box.id);
+  assert.equal(
+    (await box.output([process.execPath, program])).trim(),
+    `${box.id} of admin`,
+  );
   first.close();
   await until(
     () => client.serviceList().then(list => list.length === 0),
@@ -576,7 +582,10 @@ test("a service gone fails its calls, and the box's client calls it again once i
     'not found',
   );
   await client.serve(definition);
-  assert.equal((await box.output([process.execPath, program])).trim(), box.id);
+  assert.equal(
+    (await box.output([process.execPath, program])).trim(),
+    `${box.id} of admin`,
+  );
 });
 
 test("the gateway restarted, a running box's helper dials it again, and a service's server opens its tunnel again", async t => {
@@ -766,25 +775,25 @@ test('an image the backend lists is admitted by a name once it passes the check,
   assert.notEqual(await treeOf(box.id), await treeOf(plain.id));
 });
 
-test('users reach the gateway over TCP by their tokens: each makes and drives boxes of its own, and an admin every box', async t => {
+test('users reach the gateway over TCP by their tokens, and on its socket: each makes and drives boxes of its own, and an admin every box', async t => {
   const {gateway, alice, bob} = await withUsers(t);
-  const noUsers = await gateway.fleet.create({labels: {who: 'none'}});
+  const admins = await gateway.fleet.create({labels: {who: 'admin'}});
   const alices = await alice.create({labels: {who: 'alice'}});
   assert.equal((await alices.info()).owner, 'alice');
-  assert.equal((await noUsers.info()).owner, '');
+  assert.equal((await admins.info()).owner, 'admin');
   assert.deepEqual(
     (await alice.list()).map(box => box.id),
     [alices.id],
   );
   assert.deepEqual(
     (await bob.list()).map(box => box.id),
-    [noUsers.id, alices.id],
+    [admins.id, alices.id],
   );
   await alices.start();
   assert.equal(await alices.output(['sh', '-c', 'echo hi']), 'hi\n');
 });
 
-test("each user serves private services of its own, which its boxes reach by name, told the box alone; a public one, an admin's, reaches every box, told the user", async t => {
+test("each user serves private services of its own, which its boxes reach by name; a public one, an admin's, reaches every box; each is told the box and its owner, or the client's user", async t => {
   const {gateway, alice, bob, carol} = await withUsers(t);
   const {schema, Echo} = await echoSchema(gateway.dir);
   const echo = (server: string, name = 'echo', isPublic = false) => ({
@@ -831,25 +840,24 @@ test("each user serves private services of its own, which its boxes reach by nam
   const carols = await carol.create({services: ['echo', 'shout']});
   assert.deepEqual(await say(alices), [
     'alice: hi',
-    alices.id,
+    `${alices.id} of alice`,
     'bob: hi',
     `${alices.id} of alice`,
   ]);
   assert.deepEqual(await say(carols), [
     'carol: hi',
-    carols.id,
+    `${carols.id} of carol`,
     'bob: hi',
     `${carols.id} of carol`,
   ]);
 
-  // As clients: a user's own echo, told nothing of the user; the public one,
-  // told it.
+  // As clients: a user's own echo, and the public one, each told the user.
   const call = (fleet: Fleet, name: string) =>
     fleet.client(name, Echo) as unknown as {
       say(req: {text: string}): Promise<{text: string; from: string}>;
     };
   const own = await call(alice, 'echo').say({text: 'hi'});
-  assert.deepEqual([own.text, own.from], ['alice: hi', 'client']);
+  assert.deepEqual([own.text, own.from], ['alice: hi', 'client of alice']);
   const shouted = await call(carol, 'shout').say({text: 'hi'});
   assert.deepEqual(
     [shouted.text, shouted.from],
@@ -863,48 +871,34 @@ test("each user serves private services of its own, which its boxes reach by nam
   const newer = await alice.create({services: ['echo', 'shout']});
   assert.deepEqual(await say(newer), [
     'alice: hi',
-    newer.id,
+    `${newer.id} of alice`,
     'alice: hi',
-    newer.id,
+    `${newer.id} of alice`,
   ]);
   assert.deepEqual(await say(alices), [
     'alice: hi',
-    alices.id,
+    `${alices.id} of alice`,
     'bob: hi',
     `${alices.id} of alice`,
   ]);
 });
 
 /**
- * A gateway with users, served on the loopback too: alice and carol users,
+ * A gateway served on the loopback too, with users: alice and carol users,
  * bob an admin, each a client of it over TCP.
  */
 async function withUsers(t: {
   after: (fn: () => Promise<void>) => void;
 }): Promise<{gateway: TestGateway; alice: Fleet; bob: Fleet; carol: Fleet}> {
-  const dir = await mkdtemp(join(tmpdir(), 'fleet-users-'));
-  t.after(() => rm(dir, {recursive: true, force: true}));
-  const users = new FileUsers(join(dir, 'users.json'));
-  await users.setUser('alice', 'user');
-  await users.setUser('bob', 'admin');
-  await users.setUser('carol', 'user');
-  const gateway = await TestGateway.open({authenticator: users, tcp: true});
+  const gateway = await TestGateway.open({tcp: true});
   t.after(() => gateway.close());
   const address = gateway.tcp ?? '';
   assert.match(address, /^http:\/\/127\.0\.0\.1:\d+$/u);
-  const client = async (user: string): Promise<Fleet> => {
-    const fleet = await Fleet.connect({
-      address,
-      token: await users.createToken(user, 'test'),
-    });
-    t.after(() => fleet.close());
-    return fleet;
-  };
   return {
     gateway,
-    alice: await client('alice'),
-    bob: await client('bob'),
-    carol: await client('carol'),
+    alice: await gateway.client('alice', {address}),
+    bob: await gateway.client('bob', {role: 'admin', address}),
+    carol: await gateway.client('carol', {address}),
   };
 }
 

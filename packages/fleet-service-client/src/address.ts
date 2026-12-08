@@ -41,7 +41,7 @@ export interface GatewayAddress {
    * `https://host:port`.
    */
   address: string;
-  /** The token said there, a user's; none, as no user, on its socket. */
+  /** The token said there, a user's, which every call says; none unknown. */
   token?: string;
 }
 

@@ -1,8 +1,9 @@
 /**
  * `@sleepymug/fleet-gateway/testing`: a gateway for a test, in this process,
  * as a service's server is tested with: its home a folder of its own, its
- * sockets there, its boxes local ones (./boxes/local.ts), and a client of
- * it, `fleet`, which serves the service under test as its server does.
+ * sockets there, its boxes local ones (./boxes/local.ts), its users in
+ * memory (./auth/memory.ts), and a client of it, `fleet`, an admin's, which
+ * serves the service under test as its server does.
  * A local box is no container: its layout, `/fleet` and `/run/fleet`, is
  * rooted in its folder, which `TestBox.path` says, but its programs run on
  * this machine, as the test's user, with this machine's Node, and every
@@ -17,7 +18,8 @@ import type {MessageInitShape} from '@bufbuild/protobuf';
 import type {CreateBoxRequestSchema} from '@sleepymug/fleet-protocol/gateway';
 import {Fleet, type FleetBox} from '@sleepymug/fleet';
 import type {Authenticator} from './auth/authenticator.ts';
-import {NO_USER} from './auth/principal.ts';
+import {MemoryUsers} from './auth/memory.ts';
+import type {Role, User} from './auth/principal.ts';
 import {LocalDriver} from './boxes/local.ts';
 import {FleetGateway} from './gateway.ts';
 import {fleetPaths, type FleetPaths} from './home.ts';
@@ -31,18 +33,24 @@ export interface TestGatewayOptions {
    * nothing is without it.
    */
   log?: (message: string) => void;
-  /** Finds the user a call's token is of; without it, no token is known. */
-  authenticator?: Authenticator;
   /**
-   * Whether the gateway is served on a TCP port of the loopback too, `tcp`,
-   * where every call says a token, as on one with users.
+   * Its users: what finds the user a token is of, and `token`, an admin's,
+   * which `fleet` says. Without it, they are in memory, the admin
+   * {@link ADMIN} among them, and `client` adds others.
    */
+  users?: {authenticator: Authenticator; token: string};
+  /** Whether the gateway is served on a TCP port of the loopback too, `tcp`. */
   tcp?: boolean;
 }
+
+/** The admin of a test's gateway whose users are in memory, by its id. */
+export const ADMIN = 'admin';
 
 /** A gateway of a test's, until it is closed. */
 export class TestGateway {
   private programs = 0;
+  /** The clients `client` connected, which closing closes. */
+  private readonly clients: Fleet[] = [];
 
   private constructor(
     /** The folder it keeps everything in, which closing removes. */
@@ -50,8 +58,12 @@ export class TestGateway {
     readonly paths: FleetPaths,
     /** Where its boxes are. */
     readonly driver: LocalDriver,
-    /** A client of it, connected to its clients' socket. */
+    /** A client of it, an admin's, connected to its clients' socket. */
     readonly fleet: Fleet,
+    /** The admin's token, which `fleet` says. */
+    readonly token: string,
+    /** Its users, unless the test gave its own. */
+    private readonly users: MemoryUsers | undefined,
     private current: {gateway: FleetGateway; serving: Serving},
     private readonly reopen: () => Promise<{
       gateway: FleetGateway;
@@ -62,6 +74,13 @@ export class TestGateway {
   /** A gateway in a folder of its own, served on its sockets. */
   static async open(options: TestGatewayOptions = {}): Promise<TestGateway> {
     const log = options.log ?? ((): void => {});
+    let users: MemoryUsers | undefined;
+    let given = options.users;
+    if (given === undefined) {
+      users = new MemoryUsers();
+      given = {authenticator: users, token: users.add(ADMIN, 'admin')};
+    }
+    const {authenticator, token} = given;
     const dir = await mkdtemp(join(tmpdir(), 'fleet-test-'));
     const paths = fleetPaths(join(dir, 'home'));
     const driver = new LocalDriver({
@@ -80,17 +99,11 @@ export class TestGateway {
         gateway,
         {clients: paths.socket, boxes: paths.gatewaySocket},
         {
+          authenticator,
           log,
-          ...(options.authenticator === undefined
-            ? {}
-            : {
-                users: {
-                  authenticator: options.authenticator,
-                  ...(options.tcp === true
-                    ? {tcp: {address: 'http://127.0.0.1:0'}}
-                    : {}),
-                },
-              }),
+          ...(options.tcp === true
+            ? {tcp: {address: 'http://127.0.0.1:0'}}
+            : {}),
         },
       );
       return {gateway, serving};
@@ -103,7 +116,9 @@ export class TestGateway {
         dir,
         paths,
         driver,
-        await Fleet.connect({address: paths.socket, log}),
+        await Fleet.connect({address: paths.socket, token, log}),
+        token,
+        users,
         current,
         reopen,
       );
@@ -125,6 +140,29 @@ export class TestGateway {
    */
   get tcp(): string | undefined {
     return this.current.serving.tcp;
+  }
+
+  /**
+   * A client of user `id`'s, which is added with `role`, connected at
+   * `address`, the clients' socket unless given, as the TCP port `tcp` says;
+   * closed as the gateway is. A test that gave its own users connects its
+   * own.
+   */
+  async client(
+    id: string,
+    {role = 'user', address}: {role?: Role; address?: string} = {},
+  ): Promise<Fleet> {
+    if (this.users === undefined) {
+      throw new Error(
+        "fleet: the test gave the gateway's users, and connects its clients itself",
+      );
+    }
+    const fleet = await Fleet.connect({
+      address: address ?? this.paths.socket,
+      token: this.users.add(id, role),
+    });
+    this.clients.push(fleet);
+    return fleet;
   }
 
   /**
@@ -153,11 +191,14 @@ export class TestGateway {
     this.current = await this.reopen();
   }
 
-  /** Close the client and the gateway, and remove its boxes and its folder. */
+  /** Close the clients and the gateway, and remove its boxes and its folder. */
   async close(): Promise<void> {
-    await this.fleet.close();
+    await Promise.allSettled(
+      [this.fleet, ...this.clients].map(fleet => fleet.close()),
+    );
     await this.current.serving.close();
-    for (const box of this.current.gateway.listBoxes({}, NO_USER)) {
+    const admin: User = {id: ADMIN, role: 'admin'};
+    for (const box of this.current.gateway.listBoxes({}, admin)) {
       await this.driver.remove(box.id).catch(() => {});
     }
     await rm(this.dir, {recursive: true, force: true});

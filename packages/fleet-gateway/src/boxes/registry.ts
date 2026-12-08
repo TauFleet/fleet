@@ -60,8 +60,8 @@ export interface BoxRecord {
   token: string;
   /** When it was made, as an ISO date. */
   createdAt: string;
-  /** Who made it: a user's id; none for no user. */
-  owner?: string;
+  /** Who made it: a user's id. */
+  owner: string;
   /**
    * The digest of the tree its helper last installed whole; none before the
    * first, or while one is installed.
