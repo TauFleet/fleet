@@ -10,6 +10,7 @@ import {parseArgs} from 'node:util';
 import {
   BoxState,
   type CheckImageResponse,
+  ServiceKind,
 } from '@sleepymug/fleet-protocol/gateway';
 import {reportOf} from '../errors.ts';
 import {Fleet} from '../fleet.ts';
@@ -33,7 +34,7 @@ Commands:
                                 a terminal in a box, started first if it is
                                 not, its shell by default
   service list [--json]         list the services, one's own and the public:
-                                name, mode, commands, what each is
+                                name, mode, kind, commands, what each is
   image check <image>           check an image Docker has against what a box
                                 needs, and exit 1 unless it has it all
   image admit <name> <image> [--description <text>]
@@ -262,7 +263,11 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
       if (values.json === true) {
         process.stdout.write(
           `${JSON.stringify(
-            services.map(service => ({...service, $typeName: undefined})),
+            services.map(service => ({
+              ...service,
+              kind: kindName(service.kind),
+              $typeName: undefined,
+            })),
             null,
             2,
           )}\n`,
@@ -270,10 +275,11 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
         return;
       }
       table([
-        ['SERVICE', 'MODE', 'COMMANDS', 'WHAT IT IS'],
+        ['SERVICE', 'MODE', 'KIND', 'COMMANDS', 'WHAT IT IS'],
         ...services.map(service => [
           service.name,
           service.public ? 'public' : 'private',
+          kindName(service.kind),
           service.commands.map(command => command.name).join(' ') || '-',
           service.description,
         ]),
@@ -444,4 +450,16 @@ try {
     `fleet: ${messageOf(error)}${usage ? '\nRun `fleet --help` for the commands.' : ''}\n`,
   );
   process.exitCode = usage ? 2 : 1;
+}
+
+/** A service's kind, as a definition names it. */
+function kindName(kind: ServiceKind): string {
+  switch (kind) {
+    case ServiceKind.ARUN_BACKEND:
+      return 'arun-backend';
+    case ServiceKind.TAU_RUNNER:
+      return 'tau-runner';
+    default:
+      return 'plain';
+  }
 }

@@ -7,7 +7,11 @@
 
 export {Fleet, type ConnectOptions} from './fleet.ts';
 export {BoxState, FleetBox, type BoxListener, type ExecOptions} from './box.ts';
-export type {Registration, ServiceDefinition} from './serve.ts';
+export type {
+  Registration,
+  ServiceDefinition,
+  ServiceKindName,
+} from './serve.ts';
 export {boxOf, callerOf, userOf} from './caller.ts';
 export {FleetUnreachable, Reason, reasonOf, reportOf} from './errors.ts';
 export type {

@@ -79,6 +79,18 @@ export function nameTaken(name: string): ConnectError {
   );
 }
 
+/**
+ * A refusal: another server serves the TAU runner `name` now, of which there
+ * is one at a time.
+ */
+export function runnerTaken(name: string): ConnectError {
+  return failure(
+    Reason.NAME_TAKEN,
+    Code.AlreadyExists,
+    `fleet: another server serves a TAU runner now, ${name}, of which there is one at a time`,
+  );
+}
+
 /** A refusal: no image, admitted or listed, as `message` says. */
 export function noImage(message: string): ConnectError {
   return failure(Reason.NO_IMAGE, Code.NotFound, `fleet: ${message}`);

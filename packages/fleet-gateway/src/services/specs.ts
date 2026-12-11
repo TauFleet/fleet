@@ -2,7 +2,8 @@
  * The services' specs, as their servers stage them: a service's name, what it
  * is, its schema, the protobuf services it serves, its package, if it has one,
  * what it adds to a box's environment, what each of the package's commands
- * does, and, for a service whose package is its client, how programs use it.
+ * does, for a service whose package is its client, how programs use it, and
+ * its kind, which the protobuf services it serves are checked against.
  * Staging checks the spec, makes its client from its schema (../codegen/),
  * unless its package is its client, and keeps both, the client in the store,
  * under the spec's digest, which a server's tunnel names; the same spec staged
@@ -18,7 +19,10 @@ import {toBinary} from '@bufbuild/protobuf';
 import {FileDescriptorSetSchema} from '@bufbuild/protobuf/wkt';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {generateClient, GENERATOR, SchemaError} from '../codegen/index.ts';
-import type {StageServiceRequest} from '@sleepymug/fleet-protocol/gateway';
+import {
+  ServiceKind,
+  type StageServiceRequest,
+} from '@sleepymug/fleet-protocol/gateway';
 import {boxLayout, clientPackage} from '@sleepymug/fleet-protocol/layout';
 import {SERVICE_NAME} from '@sleepymug/fleet-protocol/wire';
 import type {Store} from '../store.ts';
@@ -54,7 +58,23 @@ export interface Spec {
    * is of; else private, its server's user's alone.
    */
   readonly public: boolean;
+  /** What the gateway does with it, beyond carrying its calls. */
+  readonly kind: Kind;
 }
+
+/**
+ * What the gateway does with a service, beyond carrying its calls: nothing,
+ * for a plain one; list the agents of an arun backend, and carry their runs to
+ * it; and run TAUs on a TAU runner, an arun backend too (../agents/).
+ */
+export type Kind = 'plain' | 'arun-backend' | 'tau-runner';
+
+/** The protobuf services a service of each kind serves, at least. */
+const NEEDS: Record<Kind, readonly string[]> = {
+  plain: [],
+  'arun-backend': ['arun.v1.Agents', 'arun.v1.Runs'],
+  'tau-runner': ['arun.v1.Agents', 'arun.v1.Runs', 'tau.v1.Taus'],
+};
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 const DIGEST = /^[0-9a-f]{64}$/u;
@@ -86,6 +106,7 @@ export class Specs {
       client,
       public: isPublic,
     } = request;
+    const kind = kindOf(request.kind);
     if (!SERVICE_NAME.test(name)) {
       throw invalid(
         `${JSON.stringify(name)} is no service's name: lowercase letters, digits and hyphens, a letter first`,
@@ -96,6 +117,12 @@ export class Specs {
     }
     if (services.length === 0) {
       throw invalid(`${name} serves no protobuf service`);
+    }
+    const missing = NEEDS[kind].filter(service => !services.includes(service));
+    if (missing.length > 0) {
+      throw invalid(
+        `${name} does not serve ${missing.join(' and ')}, as a service of kind ${kind} does`,
+      );
     }
     if (pkg !== '' && !DIGEST.test(pkg)) {
       throw invalid(`${JSON.stringify(pkg)} is no package's digest`);
@@ -129,6 +156,7 @@ export class Specs {
           commands: sortedCommands,
           client,
           public: isPublic,
+          kind,
           generator: GENERATOR,
         }),
       )
@@ -169,6 +197,7 @@ export class Specs {
       client,
       generated,
       public: isPublic,
+      kind,
     };
     await mkdir(this.dir, {recursive: true, mode: 0o700});
     await writeFile(join(this.dir, `${digest}.binpb`), schemaBytes);
@@ -259,6 +288,20 @@ export class Specs {
       commands[command] = inside;
     }
     return commands;
+  }
+}
+
+/** A service's kind, as a request says it. */
+function kindOf(kind: ServiceKind): Kind {
+  switch (kind) {
+    case ServiceKind.PLAIN:
+      return 'plain';
+    case ServiceKind.ARUN_BACKEND:
+      return 'arun-backend';
+    case ServiceKind.TAU_RUNNER:
+      return 'tau-runner';
+    default:
+      throw invalid(`${String(kind)} is no service's kind`);
   }
 }
 

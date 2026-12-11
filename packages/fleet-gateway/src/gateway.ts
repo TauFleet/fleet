@@ -5,15 +5,17 @@
  * running from their start until they are stopped, as their creators ask;
  * the images they run (./images/), each admitted by a name once it passes
  * the compatibility check, the helper, staged here, copied into each box;
- * and the services (./services/), each a
+ * the services (./services/), each a
  * spec staged and a server's tunnel naming it, whose clients and packages
- * it puts in the boxes made with them. Each box is its maker's, a user, and
- * each call of a client's is a user's, as the surface found it
- * (./auth/principal.ts), who reaches the boxes it may alone; a service is
- * public, or a user's private one. It knows nothing of what its services
- * do: a box is its id, its labels, its owner and its services; a service is
- * its name, its schema and its server. Its HTTP/2 surface is ./http/; this
- * is what that surface asks of it.
+ * it puts in the boxes made with them; and its own service, `tau`
+ * (./agents/), which calls the agents of the services that are arun
+ * backends, and the TAUs registered with it, which it keeps. Each box is its
+ * maker's, a user, and each call of a client's is a user's, as the surface
+ * found it (./auth/principal.ts), who reaches the boxes it may alone; a
+ * service is public, or a user's private one. It knows nothing else of what
+ * its services do: a box is its id, its labels, its owner and its services;
+ * a service is its name, its kind, its schema and its server. Its HTTP/2
+ * surface is ./http/; this is what that surface asks of it.
  * @module @sleepymug/fleet-gateway/gateway
  */
 
@@ -30,12 +32,18 @@ import {
   BoxSchema,
   type CreateBoxRequest,
   type Service,
+  ServiceKind,
   ServiceSchema,
   type StageServiceRequest,
 } from '@sleepymug/fleet-protocol/gateway';
 import {SERVICES_SOCKET} from '@sleepymug/fleet-protocol/layout';
+import {encodeCaller} from '@sleepymug/fleet-protocol/wire';
 import {stageModules, stagePackage} from '@sleepymug/fleet-protocol/pack';
 import type {AcceptedTunnel} from '@sleepymug/fleet-protocol/net';
+import type {TauBackend} from '@sleepymug/tau/rpc';
+import {agentFront} from './agents/front.ts';
+import {TAU_PACKAGE, TAU_SERVICE, tauServiceRequest} from './agents/service.ts';
+import {TauStore} from './agents/taus.ts';
 import {mayReach, type User} from './auth/principal.ts';
 import {contentsOf, type Contents} from './boxes/contents.ts';
 import type {BoxDriver, DriverTerminal, TerminalSpec} from './boxes/driver.ts';
@@ -47,7 +55,7 @@ import type {FleetPaths} from './home.ts';
 import {Images} from './images/images.ts';
 import type {Platform} from './platform.ts';
 import {Registrations, type Registration} from './services/registrations.ts';
-import {Specs, type Spec} from './services/specs.ts';
+import {type Kind, Specs, type Spec} from './services/specs.ts';
 import {Store} from './store.ts';
 import {messageOf} from './util/error.ts';
 import {hashOf} from './util/hash.ts';
@@ -92,9 +100,13 @@ export class FleetGateway {
   readonly specs: Specs;
   readonly registrations: Registrations;
   readonly images: Images;
+  /** The TAUs registered with its service `tau`. */
+  readonly taus: TauStore;
   private readonly registry: Registry;
   /** The helper, staged in the store, by its digest. */
   private helper: Promise<string> | undefined;
+  /** The spec of its own service, `tau`, staged. */
+  private tauSpec: Promise<Spec> | undefined;
   /** What serves the boxes' own sockets, once the surface serves them. */
   private sockets: BoxSockets | undefined;
   private readonly boxes = new Map<
@@ -112,6 +124,7 @@ export class FleetGateway {
     this.store = new Store(deps.paths.store);
     this.specs = new Specs(deps.paths.specs, this.store);
     this.registry = new Registry(deps.paths.boxes);
+    this.taus = new TauStore(deps.paths.taus);
     this.images = new Images({
       dir: deps.paths.images,
       driver: deps.driver,
@@ -156,17 +169,20 @@ export class FleetGateway {
   /**
    * Make a box, stopped, owned by user `by`, with the services it names,
    * each as registered now: `by`'s own by the name, else the public one,
-   * which the box's calls go to from then on.
+   * which the box's calls go to from then on; `tau`, the gateway's own.
    */
   async createBox(request: CreateBoxRequest, by: User): Promise<Box> {
     const image = await this.images.resolve(request.image);
-    const specs = request.services.map(name => {
-      const registration = this.registrations.resolve(name, by.id);
-      if (registration === undefined) {
-        throw noService(`no service ${name} is registered`);
-      }
-      return registration.spec;
-    });
+    const specs = await Promise.all(
+      request.services.map(async name => {
+        if (name === TAU_SERVICE) return await this.stagedTauSpec();
+        const registration = this.registrations.resolve(name, by.id);
+        if (registration === undefined) {
+          throw noService(`no service ${name} is registered`);
+        }
+        return registration.spec;
+      }),
+    );
     if (new Set(request.services).size !== request.services.length) {
       throw new ConnectError(
         'fleet: a box names each of its services once',
@@ -362,7 +378,9 @@ export class FleetGateway {
 
   // The services.
 
+  /** Stage a server's spec; `tau` is the gateway's own, which none serves. */
   stage(request: StageServiceRequest): Promise<Spec> {
+    if (request.name === TAU_SERVICE) throw ownService();
     return this.specs.stage(request);
   }
 
@@ -383,6 +401,7 @@ export class FleetGateway {
 
   /** The spec a tunnel names, checked as one a server may serve now. */
   async specForTunnel(name: string, digest: string): Promise<Spec> {
+    if (name === TAU_SERVICE) throw ownService();
     const spec = await this.specs.get(digest);
     if (spec === undefined || spec.name !== name) throw unknownSpec(digest);
     if (spec.package !== '' && !(await this.store.has(spec.package))) {
@@ -391,10 +410,17 @@ export class FleetGateway {
     return spec;
   }
 
-  /** The services registered now that `by` reaches: its own and the public. */
+  /**
+   * The services registered now that `by` reaches: its own and the public, and
+   * the gateway's own, `tau`, by name.
+   */
   async services(by: User): Promise<Service[]> {
+    const specs = [
+      await this.stagedTauSpec(),
+      ...this.registrations.list(by.id).map(({spec}) => spec),
+    ].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     return await Promise.all(
-      this.registrations.list(by.id).map(async ({spec}) =>
+      specs.map(async spec =>
         create(ServiceSchema, {
           name: spec.name,
           description: spec.description,
@@ -408,9 +434,43 @@ export class FleetGateway {
           env: {...spec.env},
           spec: spec.digest,
           public: spec.public,
+          kind: KINDS[spec.kind],
         }),
       ),
     );
+  }
+
+  /**
+   * The gateway's service `tau` for a call from box `box`, which must have
+   * been made with it, or a client, `by`: its agents those of the arun
+   * backends of the box's owner, or of the user, as its names resolve, and the
+   * TAUs registered here, each call carried on as from the caller.
+   */
+  agentsFor(from: {box: string} | {by: User}): TauBackend {
+    let owner: string;
+    let caller: string;
+    if ('box' in from) {
+      const {record} = this.find(from.box);
+      if (!record.services.some(({name}) => name === TAU_SERVICE)) {
+        throw noService(`${from.box} has no service ${TAU_SERVICE}`);
+      }
+      owner = record.owner;
+      caller = encodeCaller({
+        from: {
+          case: 'box',
+          value: {id: record.id, labels: {...record.labels}, owner},
+        },
+      });
+    } else {
+      owner = from.by.id;
+      caller = encodeCaller({from: {case: 'client', value: {user: owner}}});
+    }
+    return agentFront({
+      backends: this.registrations.backends(owner),
+      runner: this.registrations.runner(owner),
+      taus: this.taus,
+      caller,
+    });
   }
 
   /**
@@ -454,6 +514,24 @@ export class FleetGateway {
       throw error;
     });
     return this.helper;
+  }
+
+  /**
+   * The spec of the gateway's own service, `tau`, its package tau as
+   * installed here, staged for the boxes' platform.
+   */
+  private stagedTauSpec(): Promise<Spec> {
+    this.tauSpec ??= (async () => {
+      const {arch} = await this.deps.driver.platform();
+      const pkg = await this.store.make(dir =>
+        stagePackage(TAU_PACKAGE, dir, arch),
+      );
+      return await this.specs.stage(tauServiceRequest(pkg));
+    })().catch((error: unknown) => {
+      this.tauSpec = undefined;
+      throw error;
+    });
+    return this.tauSpec;
   }
 
   /** The host's folder of a box's own socket, which the box mounts. */
@@ -574,4 +652,19 @@ export class FleetGateway {
       owner: record.owner,
     });
   }
+}
+
+/** A spec's kind, as fleet.gateway.v1 has it. */
+const KINDS: Record<Kind, ServiceKind> = {
+  plain: ServiceKind.PLAIN,
+  'arun-backend': ServiceKind.ARUN_BACKEND,
+  'tau-runner': ServiceKind.TAU_RUNNER,
+};
+
+/** A refusal: `tau` is the gateway's own service, which no server serves. */
+function ownService(): ConnectError {
+  return new ConnectError(
+    `fleet: ${TAU_SERVICE} is the gateway's own service, which no server serves`,
+    Code.InvalidArgument,
+  );
 }

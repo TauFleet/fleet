@@ -35,7 +35,7 @@ await fleet.close()                                      // what the client held
 | `list(labels?)`, `imageList()`, `serviceList()` | `Boxes.List`, `Images.List` and `Services.List`. |
 | `box(id)` | A `FleetBox`, to ask of. |
 | `client(name, Service)` | A service's client, which calls it through the gateway as a client. |
-| `serve(definition)` | Serve a service to the gateway (docs/fleet-gateway/services/index.md), and settle once it is registered, its `Registration`, `{ spec, close() }`. |
+| `serve(definition)` | Serve a service to the gateway (docs/fleet-gateway/services/index.md), of its `kind`, `plain`, `arun-backend` or `tau-runner` (docs/fleet-gateway/agents.md), and settle once it is registered, its `Registration`, `{ spec, close() }`. |
 | `close()` | Close the client: its services' tunnels, its watches, and its connection. |
 
 `FleetBox`:

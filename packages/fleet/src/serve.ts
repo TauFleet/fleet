@@ -20,6 +20,7 @@ import type {Client, ConnectRouter} from '@connectrpc/connect';
 import {connectNodeAdapter} from '@connectrpc/connect-node';
 import {
   Reason,
+  ServiceKind,
   type Services,
   UploadPackageRequestSchema,
 } from '@sleepymug/fleet-protocol/gateway';
@@ -77,7 +78,24 @@ export interface ServiceDefinition {
    * user's alone, reached from the boxes that user made, and told the box.
    */
   public?: boolean;
+  /**
+   * What the gateway does with it, beyond carrying its calls: `plain`, by
+   * default, nothing; `arun-backend`, for a service that serves arun's API,
+   * whose agents the gateway's service `tau` lists and runs; `tau-runner`, for
+   * one that serves `tau.v1.Taus` too, which runs the TAUs the gateway keeps
+   * and those a call brings.
+   */
+  kind?: ServiceKindName;
 }
+
+/** What the gateway does with a service, by its name in a definition. */
+export type ServiceKindName = 'plain' | 'arun-backend' | 'tau-runner';
+
+const KINDS: Record<ServiceKindName, ServiceKind> = {
+  plain: ServiceKind.PLAIN,
+  'arun-backend': ServiceKind.ARUN_BACKEND,
+  'tau-runner': ServiceKind.TAU_RUNNER,
+};
 
 /** A service registered, for as long as its tunnel lasts. */
 export interface Registration {
@@ -118,6 +136,7 @@ export async function serveService(
     commands: definition.commands ?? {},
     client: definition.client ?? '',
     public: definition.public ?? false,
+    kind: KINDS[definition.kind ?? 'plain'],
   };
   const register = async (): Promise<string> => {
     const {spec, upload} = await services.stage(request);

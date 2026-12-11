@@ -2,8 +2,8 @@
 // @generated from file fleet/gateway/v1/services.proto (package fleet.gateway.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { FileDescriptorSet } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_descriptor } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file fleet/gateway/v1/services.proto.
  */
 export const file_fleet_gateway_v1_services: GenFile = /*@__PURE__*/
-  fileDesc("Ch9mbGVldC9nYXRld2F5L3YxL3NlcnZpY2VzLnByb3RvEhBmbGVldC5nYXRld2F5LnYxIpADChNTdGFnZVNlcnZpY2VSZXF1ZXN0EgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSMgoGc2NoZW1hGAMgASgLMiIuZ29vZ2xlLnByb3RvYnVmLkZpbGVEZXNjcmlwdG9yU2V0EhAKCHNlcnZpY2VzGAQgAygJEg8KB3BhY2thZ2UYBSABKAkSOwoDZW52GAYgAygLMi4uZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXF1ZXN0LkVudkVudHJ5EkUKCGNvbW1hbmRzGAcgAygLMjMuZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXF1ZXN0LkNvbW1hbmRzRW50cnkSDgoGY2xpZW50GAggASgJEg4KBnB1YmxpYxgJIAEoCBoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGi8KDUNvbW1hbmRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASI0ChRTdGFnZVNlcnZpY2VSZXNwb25zZRIMCgRzcGVjGAEgASgJEg4KBnVwbG9hZBgCIAEoCCJBChRVcGxvYWRQYWNrYWdlUmVxdWVzdBIQCgZkaWdlc3QYASABKAlIABIPCgVjaHVuaxgCIAEoDEgAQgYKBHBhcnQiFwoVVXBsb2FkUGFja2FnZVJlc3BvbnNlIhUKE0xpc3RTZXJ2aWNlc1JlcXVlc3QiQwoUTGlzdFNlcnZpY2VzUmVzcG9uc2USKwoIc2VydmljZXMYASADKAsyGS5mbGVldC5nYXRld2F5LnYxLlNlcnZpY2Ui5gEKB1NlcnZpY2USDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIQCghzZXJ2aWNlcxgDIAMoCRIrCghjb21tYW5kcxgEIAMoCzIZLmZsZWV0LmdhdGV3YXkudjEuQ29tbWFuZBIvCgNlbnYYBSADKAsyIi5mbGVldC5nYXRld2F5LnYxLlNlcnZpY2UuRW52RW50cnkSDAoEc3BlYxgGIAEoCRIOCgZwdWJsaWMYByABKAgaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIsCgdDb21tYW5kEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkylgIKCFNlcnZpY2VzElYKBVN0YWdlEiUuZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXF1ZXN0GiYuZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXNwb25zZRJbCgZVcGxvYWQSJi5mbGVldC5nYXRld2F5LnYxLlVwbG9hZFBhY2thZ2VSZXF1ZXN0GicuZmxlZXQuZ2F0ZXdheS52MS5VcGxvYWRQYWNrYWdlUmVzcG9uc2UoARJVCgRMaXN0EiUuZmxlZXQuZ2F0ZXdheS52MS5MaXN0U2VydmljZXNSZXF1ZXN0GiYuZmxlZXQuZ2F0ZXdheS52MS5MaXN0U2VydmljZXNSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_descriptor]);
+  fileDesc("Ch9mbGVldC9nYXRld2F5L3YxL3NlcnZpY2VzLnByb3RvEhBmbGVldC5nYXRld2F5LnYxIr0DChNTdGFnZVNlcnZpY2VSZXF1ZXN0EgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSMgoGc2NoZW1hGAMgASgLMiIuZ29vZ2xlLnByb3RvYnVmLkZpbGVEZXNjcmlwdG9yU2V0EhAKCHNlcnZpY2VzGAQgAygJEg8KB3BhY2thZ2UYBSABKAkSOwoDZW52GAYgAygLMi4uZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXF1ZXN0LkVudkVudHJ5EkUKCGNvbW1hbmRzGAcgAygLMjMuZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXF1ZXN0LkNvbW1hbmRzRW50cnkSDgoGY2xpZW50GAggASgJEg4KBnB1YmxpYxgJIAEoCBIrCgRraW5kGAogASgOMh0uZmxlZXQuZ2F0ZXdheS52MS5TZXJ2aWNlS2luZBoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGi8KDUNvbW1hbmRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASI0ChRTdGFnZVNlcnZpY2VSZXNwb25zZRIMCgRzcGVjGAEgASgJEg4KBnVwbG9hZBgCIAEoCCJBChRVcGxvYWRQYWNrYWdlUmVxdWVzdBIQCgZkaWdlc3QYASABKAlIABIPCgVjaHVuaxgCIAEoDEgAQgYKBHBhcnQiFwoVVXBsb2FkUGFja2FnZVJlc3BvbnNlIhUKE0xpc3RTZXJ2aWNlc1JlcXVlc3QiQwoUTGlzdFNlcnZpY2VzUmVzcG9uc2USKwoIc2VydmljZXMYASADKAsyGS5mbGVldC5nYXRld2F5LnYxLlNlcnZpY2UikwIKB1NlcnZpY2USDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIQCghzZXJ2aWNlcxgDIAMoCRIrCghjb21tYW5kcxgEIAMoCzIZLmZsZWV0LmdhdGV3YXkudjEuQ29tbWFuZBIvCgNlbnYYBSADKAsyIi5mbGVldC5nYXRld2F5LnYxLlNlcnZpY2UuRW52RW50cnkSDAoEc3BlYxgGIAEoCRIOCgZwdWJsaWMYByABKAgSKwoEa2luZBgIIAEoDjIdLmZsZWV0LmdhdGV3YXkudjEuU2VydmljZUtpbmQaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIsCgdDb21tYW5kEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkqYQoLU2VydmljZUtpbmQSFgoSU0VSVklDRV9LSU5EX1BMQUlOEAASHQoZU0VSVklDRV9LSU5EX0FSVU5fQkFDS0VORBABEhsKF1NFUlZJQ0VfS0lORF9UQVVfUlVOTkVSEAIylgIKCFNlcnZpY2VzElYKBVN0YWdlEiUuZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXF1ZXN0GiYuZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXNwb25zZRJbCgZVcGxvYWQSJi5mbGVldC5nYXRld2F5LnYxLlVwbG9hZFBhY2thZ2VSZXF1ZXN0GicuZmxlZXQuZ2F0ZXdheS52MS5VcGxvYWRQYWNrYWdlUmVzcG9uc2UoARJVCgRMaXN0EiUuZmxlZXQuZ2F0ZXdheS52MS5MaXN0U2VydmljZXNSZXF1ZXN0GiYuZmxlZXQuZ2F0ZXdheS52MS5MaXN0U2VydmljZXNSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_descriptor]);
 
 /**
  * @generated from message fleet.gateway.v1.StageServiceRequest
@@ -89,6 +89,13 @@ export type StageServiceRequest = Message<"fleet.gateway.v1.StageServiceRequest"
    * @generated from field: bool public = 9;
    */
   public: boolean;
+
+  /**
+   * What the gateway does with it, beyond carrying its calls.
+   *
+   * @generated from field: fleet.gateway.v1.ServiceKind kind = 10;
+   */
+  kind: ServiceKind;
 };
 
 /**
@@ -249,6 +256,13 @@ export type Service = Message<"fleet.gateway.v1.Service"> & {
    * @generated from field: bool public = 7;
    */
   public: boolean;
+
+  /**
+   * What the gateway does with it, beyond carrying its calls.
+   *
+   * @generated from field: fleet.gateway.v1.ServiceKind kind = 8;
+   */
+  kind: ServiceKind;
 };
 
 /**
@@ -284,6 +298,44 @@ export type Command = Message<"fleet.gateway.v1.Command"> & {
  */
 export const CommandSchema: GenMessage<Command> = /*@__PURE__*/
   messageDesc(file_fleet_gateway_v1_services, 7);
+
+/**
+ * What the gateway does with a service, beyond carrying its calls at
+ * /services/<name>/.
+ *
+ * @generated from enum fleet.gateway.v1.ServiceKind
+ */
+export enum ServiceKind {
+  /**
+   * A plain service: the gateway carries its calls, and does nothing more.
+   *
+   * @generated from enum value: SERVICE_KIND_PLAIN = 0;
+   */
+  PLAIN = 0,
+
+  /**
+   * An arun backend: it serves arun's API, `arun.v1.Agents` and
+   * `arun.v1.Runs`, and the gateway's service `tau` lists its agents and
+   * carries their runs to it.
+   *
+   * @generated from enum value: SERVICE_KIND_ARUN_BACKEND = 1;
+   */
+  ARUN_BACKEND = 1,
+
+  /**
+   * A TAU runner: an arun backend that serves `tau.v1.Taus` too, which runs
+   * the TAUs the gateway keeps and those a call brings.
+   *
+   * @generated from enum value: SERVICE_KIND_TAU_RUNNER = 2;
+   */
+  TAU_RUNNER = 2,
+}
+
+/**
+ * Describes the enum fleet.gateway.v1.ServiceKind.
+ */
+export const ServiceKindSchema: GenEnum<ServiceKind> = /*@__PURE__*/
+  enumDesc(file_fleet_gateway_v1_services, 0);
 
 /**
  * The services that plug into the gateway. A service's server stages its

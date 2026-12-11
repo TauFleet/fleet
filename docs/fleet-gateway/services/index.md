@@ -23,7 +23,11 @@ docs/fleet-gateway/services/writing.md.
 
 The gateway knows nothing of what a service does: it checks its spec,
 makes its client, puts it in the boxes, and carries its calls, never
-decoding them.
+decoding them. A service's **kind** says what more the gateway does with
+it: nothing, for a `plain` one, by default; for an `arun-backend`, one that
+serves arun's API, list its agents and carry their runs to it, through the
+gateway's own service, `tau`; and for a `tau-runner`, an arun backend that
+serves `tau.v1.Taus` too, run TAUs on it (docs/fleet-gateway/agents.md).
 
 A service is served as its server's user (docs/fleet-gateway/index.md#users),
 in one of two **modes**, which its spec says:
@@ -31,7 +35,7 @@ in one of two **modes**, which its spec says:
 | | private, by default | public |
 |---|---|---|
 | Who serves it | any user | an admin |
-| Its name | its user's: each user serves a service by a name of its own, a `tau` of each | the gateway's: one server a name |
+| Its name | its user's: each user serves a service by a name of its own, a `notes` of each | the gateway's: one server a name |
 | Boxes made with it | its user's | anyone's |
 | Clients that call it | its user | anyone |
 
@@ -67,6 +71,7 @@ const registration = await fleet.serve({
   commands: { notes: 'Keeps a note: `notes <text>`.' },   // optional: what each command does, in a sentence, for the box README
   // client: '`notebook()` keeps …',                     // optional: the package is the client, and how programs use it, for the box README
   // public: true,                                       // optional: reached from every box, told the user; an admin's to serve
+  // kind: 'arun-backend',                               // optional: what more the gateway does with it, docs/fleet-gateway/agents.md
   routes: router => router.service(Notes, {
     add: (req, ctx) => notebooks.add(boxOf(ctx).id, req.text, req.tags),
     tagged: (req, ctx) => ({ notes: notebooks.tagged(boxOf(ctx).id, req.tag) }),
@@ -100,12 +105,14 @@ with its request as JSON:
 
 - **Staging and the tunnel.** A server stages its spec, `Services.Stage`:
   its name, description, schema, the protobuf services it serves, its
-  package's digest, its environment, its commands' sentences, and, for a
-  package that is its client, how programs use it. The gateway checks it, a
-  name of lowercase letters, digits and hyphens, a schema whole, each
-  service named in it, a client sentence only with a package, and makes its
-  client, unless its package is its client, keeping both under the spec's digest; the
-  same spec staged again is the one kept, so staging is not registering. If
+  package's digest, its environment, its commands' sentences, for a
+  package that is its client, how programs use it, and its kind. The
+  gateway checks it, a name of lowercase letters, digits and hyphens, but
+  `tau`, the gateway's own, a schema whole, each service named in it, those
+  its kind serves among them, a client sentence only with a package, and
+  makes its client, unless its package is its client, keeping both under
+  the spec's digest; the same spec staged again is the one kept, so
+  staging is not registering. If
   the gateway lacks the package, the server uploads it, `Services.Upload`,
   checked to have its digest. Then the server opens its tunnel, a
   WebSocket at `/fleet/tunnel`, its subprotocol `fleet-tunnel`, naming the
@@ -115,7 +122,8 @@ with its request as JSON:
 - **One server a name**, a private name one of each user's, and of no
   user's. A tunnel for a name another server serves now, as the same user,
   or a public one, is refused, `NAME_TAKEN`, which the fleet SDK does not
-  wait out. A spec the gateway does not know, as after it lost its home, is
+  wait out; so is one of a second TAU runner, of a user's or public
+  (docs/fleet-gateway/agents.md). A spec the gateway does not know, as after it lost its home, is
   refused, `UNKNOWN_SPEC`, or its package, `NO_PACKAGE`, which the fleet SDK
   stages and uploads again before it opens the tunnel again.
 - **A tunnel lost is opened again**, after a pause, a tenth of a second at

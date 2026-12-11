@@ -131,9 +131,11 @@ test("a service's package's commands are on a box's PATH, and the README and the
     commands: {say: 'Says its arguments back.'},
   });
   assert.deepEqual(
-    (await client.serviceList()).map(({commands}) =>
-      commands.map(({name, description}) => ({name, description})),
-    ),
+    (await client.serviceList())
+      .filter(({name}) => name === 'echo')
+      .map(({commands}) =>
+        commands.map(({name, description}) => ({name, description})),
+      ),
     [
       [
         {name: 'quiet', description: ''},
@@ -573,7 +575,8 @@ test("a service gone fails its calls, and the box's client calls it again once i
   );
   first.close();
   await until(
-    () => client.serviceList().then(list => list.length === 0),
+    () =>
+      client.serviceList().then(list => list.every(({name}) => name === 'tau')),
     5000,
     'the service to be gone',
   );
@@ -605,7 +608,7 @@ test("the gateway restarted, a running box's helper dials it again, and a servic
   await until(
     () =>
       client.serviceList().then(
-        list => list.length === 1,
+        list => list.some(({name}) => name === 'echo'),
         () => false,
       ),
     10_000,
@@ -813,6 +816,7 @@ test("each user serves private services of its own, which its boxes reach by nam
     [
       ['echo', false],
       ['shout', true],
+      ['tau', true],
     ],
   );
 

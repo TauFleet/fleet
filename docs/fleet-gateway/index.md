@@ -7,11 +7,14 @@ it admits the images boxes run, each one the box backend has that passes
 its compatibility check; it takes in services,
 each served by its fleet server over a tunnel the server opens to it
 (docs/fleet-gateway/services/index.md); and it carries each call to where it goes:
-a box's to its helper, a service's to its server. It dials nothing itself,
-so a box, the gateway and a service's server may each be on a machine of
-its own. It knows nothing of tau or dsh: a box is its id, its labels and
-its services; a service is its name, its schema and its server. The names
-fleet gives things are docs/VOCAB.md's.
+a box's to its helper, a service's to its server. It serves one service
+itself, `tau`, which calls the agents of the services that serve arun's API
+and the TAUs registered with it (docs/fleet-gateway/agents.md). It dials
+nothing itself, so a box, the gateway and a service's server may each be on
+a machine of its own. It knows nothing of dsh, and of agents, arun's API
+and tau's format alone: a box is its id, its labels and its services; a
+service is its name, its kind, its schema and its server. The names fleet
+gives things are docs/VOCAB.md's.
 
 ## Provides
 
@@ -68,6 +71,7 @@ The gateway's **home** is `$FLEET_HOME`, or `~/.fleet`:
 | `images/<name>.json` | Each image admitted: its name, the image as Docker names it and its id then, its Node's path and version, what it is for, when, and what the check asked (`images/registry.ts`). |
 | `specs/<digest>.json`, `.binpb` | Each service's spec as staged, and its schema (`services/specs.ts`). |
 | `store/<digest>/` | Trees by their digest: the helper, services' packages, their clients, and what the clients import (`store.ts`). |
+| `taus/<name>/` | Each TAU registered with its service `tau`, its directory, by the name it was registered as (`agents/taus.ts`). |
 
 ## The command
 
@@ -214,13 +218,13 @@ user's ([Users](#users)). What is where is fleet-protocol's wire
 |---|---|---|
 | clients' | `/fleet.gateway.v1.Boxes/*`, `Images/*`, `Services/*` | The gateway's own API (below). |
 | clients' | `/boxes/<id>/fleet.box.v1.Box/*` | A box's API, carried to the helper of the box, started; a box that is not fails, `NOT_STARTED`, and the call starts none. `Box.Terminal` the gateway serves itself, through the box's driver (`api/terminal.ts`). |
-| clients' | `/services/<name>/<package>.<Service>/*` | A service, the caller's own by the name, else the public one, carried to its server, told the call is a client's, and whose. |
+| clients' | `/services/<name>/<package>.<Service>/*` | A service, the caller's own by the name, else the public one, carried to its server, told the call is a client's, and whose; but `tau`, the gateway's own, which it serves (docs/fleet-gateway/agents.md). |
 | clients' | `/fleet/tunnel`, a WebSocket | A service's server's tunnel, naming the service and its spec, served as its principal's; a public service's, an admin's. |
 | boxes' | `/fleet/tunnel`, a WebSocket | A box's helper's tunnel, saying its box's token. |
-| a box's own | `/services/<name>/<package>.<Service>/*` | A service, called by a box's program, the box the one whose socket the call came on, if the box was made with the service: the one of that name it was made with, the public one or its owner's own, and no other, `NO_SERVICE` while it is not served; carried to the service's server, told the box, its labels and its owner. |
+| a box's own | `/services/<name>/<package>.<Service>/*` | A service, called by a box's program, the box the one whose socket the call came on, if the box was made with the service: the one of that name it was made with, the public one or its owner's own, and no other, `NO_SERVICE` while it is not served; carried to the service's server, told the box, its labels and its owner; or `tau`, the gateway's own. |
 
 A call is carried as it came, its headers, body and trailers, both ways as
-they come, never decoded; a caller's `fleet-` headers are dropped, so what
+they come, never decoded, but those of the gateway's own `tau`; a caller's `fleet-` headers are dropped, so what
 fleet's headers say, the gateway alone says; a token, a box's or a user's,
 its `authorization`, goes no further than the gateway. A call refused is refused as
 its protocol has it, with a `fleet.gateway.v1.Failure` detail giving the reason:
@@ -239,9 +243,9 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
 | `Images.Check { image }` | The compatibility check of an image Docker has, as it names it: each requirement, met or not, with what it needs and what the image has. |
 | `Images.Admit { name, image, description }` | Check an image Docker has, and admit it by `name`, in place of what had it; refused, `NOT_COMPATIBLE`, unless it meets every requirement. |
 | `Images.List {}`, `Images.Remove { name }` | The images admitted, `default` first; a name forgotten, the boxes made from it running on. `default` stays. |
-| `Services.Stage { name, description, schema, services, package, env, public }` | Stage a service's spec, private or public: check it, make its client, keep both; answer its digest, and whether the package is to be uploaded. |
+| `Services.Stage { name, description, schema, services, package, env, public, kind }` | Stage a service's spec, private or public, of its kind, plain, an arun backend or a TAU runner (docs/fleet-gateway/agents.md): check it, make its client, keep both; answer its digest, and whether the package is to be uploaded. `tau` is the gateway's own, which none stages. |
 | `Services.Upload`, a stream | Take in a package: its digest, then its tar archive. |
-| `Services.List {}` | The services registered now. |
+| `Services.List {}` | The services registered now, the gateway's own `tau` among them. |
 
 ## Design
 
@@ -366,6 +370,11 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   it, so a tree cut short is installed again, as is one a later gateway
   makes otherwise. Its environment is its
   services', then its creator's, given the container as it is made.
+- **The gateway's own service, `tau`** (`agents/`, `api/agents.ts`), is
+  served in its process, its spec staged as any service's, its package
+  tau as installed beside the gateway, so that a box is made with it by its
+  name; it calls each arun backend and TAU runner over the backend's tunnel,
+  as from the call's caller (docs/fleet-gateway/agents.md).
 - **When a box runs is its creator's to say.** A box runs from its start
   until it is stopped, or removed; the gateway starts and stops none of its
   own accord, and a call of a box's API needs the box started, which the
@@ -412,6 +421,8 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   (docs/fleet-protocol/pack.md); its own codegen, for the services'
   clients (docs/fleet-gateway/codegen.md), with fleet-service-client, which the
   clients import.
+- arun's `@sleepymug/arun` and tau's `@sleepymug/tau`, for its service
+  `tau` (docs/fleet-gateway/agents.md).
 - `@connectrpc/connect-node`, for the gateway's own API, as a peer, with
   `@connectrpc/connect` and `@bufbuild/protobuf` (docs/fleet/index.md).
 - The Docker CLI, and Docker's Engine API for terminals, through

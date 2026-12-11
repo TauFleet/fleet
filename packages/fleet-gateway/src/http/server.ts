@@ -12,15 +12,16 @@
  *   gateway serves itself (../api/terminal.ts), each of a box its principal
  *   reaches; a service at `/services/<name>/`, the principal's own, else the
  *   public one, carried to its server, which is told the call is a client's,
- *   and whose; and a service's tunnel, served as its principal's, a public
- *   service an admin's.
+ *   and whose, but the gateway's own, `tau`, which it serves itself
+ *   (../api/agents.ts); and a service's tunnel, served as its principal's, a
+ *   public service an admin's.
  * - Its boxes' helpers', in a folder every box mounts: a helper's tunnel,
  *   saying its box's token.
  * - Each box's own, in a folder that box alone mounts, which the box's
  *   programs reach: a service at `/services/<name>/`, the one the box was
  *   made with, carried to the service's server, told the box, its labels and
- *   its owner as the gateway knows them; the box is the one whose socket the
- *   call came on.
+ *   its owner as the gateway knows them, or `tau`, served by the gateway; the
+ *   box is the one whose socket the call came on.
  *
  * Nothing else is taken on either, and what a caller says of fleet's own,
  * in its `fleet-` headers, is said again by the gateway alone.
@@ -59,6 +60,8 @@ import {
   type Response,
   type TunnelRequest,
 } from '@sleepymug/fleet-protocol/net';
+import {TAU_SERVICE} from '../agents/service.ts';
+import {AGENT_CALLER, type AgentCaller, agentsRoutes} from '../api/agents.ts';
 import type {Authenticator} from '../auth/authenticator.ts';
 import {needAdmin, PRINCIPAL, type User} from '../auth/principal.ts';
 import {boxesRoutes} from '../api/boxes.ts';
@@ -149,6 +152,19 @@ export async function serve(
         .set(TERMINAL_BOX, terminalBoxes.get(req as Request) ?? '')
         .set(PRINCIPAL, principals.get(req as Request)),
   });
+  // The gateway's own service, `tau`, each call's caller from how it came.
+  const agentCallers = new WeakMap<Request, AgentCaller>();
+  const agentsAdapter = connectNodeAdapter({
+    interceptors,
+    routes: agentsRoutes(gateway),
+    contextValues: req =>
+      createContextValues().set(AGENT_CALLER, agentCallers.get(req as Request)),
+  });
+  const agents: Agents = (req, res, path, caller) => {
+    agentCallers.set(req, caller);
+    req.url = path;
+    agentsAdapter(req, res);
+  };
   /**
    * The principal of a call, or a tunnel, as it says: undefined, refused
    * `unauthenticated`; an authenticator that fails is logged, its failure
@@ -184,7 +200,7 @@ export async function serve(
           terminals(req, res);
           return;
         }
-        fromClient(gateway, principal, req, res, api);
+        fromClient(gateway, principal, req, res, api, agents);
       } catch (error) {
         refuse(req, res, internal(error, log));
       }
@@ -263,7 +279,7 @@ export async function serve(
         await listen(path, {
           mode: 0o666,
           request: (req, res) => {
-            fromBox(gateway, id, req, res);
+            fromBox(gateway, id, req, res, agents);
           },
         }),
       );
@@ -288,6 +304,17 @@ export async function serve(
     },
   };
 }
+
+/**
+ * Serve a call of the gateway's own service, `tau`, at `path` in it, as from
+ * `caller`.
+ */
+type Agents = (
+  req: Request,
+  res: Response,
+  path: string,
+  caller: AgentCaller,
+) => void;
 
 /** The path of `Box.Terminal` in a box's API. */
 const TERMINAL_PATH = `/${Box.typeName}/${Box.method.terminal.name}`;
@@ -340,6 +367,7 @@ function fromClient(
   req: Request,
   res: Response,
   api: ReturnType<typeof connectNodeAdapter>,
+  agents: Agents,
 ): void {
   const route = routeOf(req.url ?? '');
   if (route === undefined) {
@@ -352,6 +380,10 @@ function fromClient(
   }
   if (route.kind === 'gateway') {
     api(req, res);
+    return;
+  }
+  if (route.kind === 'service' && route.name === TAU_SERVICE) {
+    agents(req, res, route.path, {by: principal});
     return;
   }
   if (route.kind === 'service') {
@@ -407,6 +439,7 @@ function fromBox(
   box: string,
   req: Request,
   res: Response,
+  agents: Agents,
 ): void {
   const route = routeOf(req.url ?? '');
   if (route?.kind !== 'service') {
@@ -418,6 +451,10 @@ function fromBox(
         Code.NotFound,
       ),
     );
+    return;
+  }
+  if (route.name === TAU_SERVICE) {
+    agents(req, res, route.path, {box});
     return;
   }
   try {

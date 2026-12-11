@@ -49,6 +49,22 @@ message StageServiceRequest {
   // boxes that user made, and told the box alone. A public service is an
   // admin's to serve.
   bool public = 9;
+  // What the gateway does with it, beyond carrying its calls.
+  ServiceKind kind = 10;
+}
+
+// What the gateway does with a service, beyond carrying its calls at
+// /services/<name>/.
+enum ServiceKind {
+  // A plain service: the gateway carries its calls, and does nothing more.
+  SERVICE_KIND_PLAIN = 0;
+  // An arun backend: it serves arun's API, `arun.v1.Agents` and
+  // `arun.v1.Runs`, and the gateway's service `tau` lists its agents and
+  // carries their runs to it.
+  SERVICE_KIND_ARUN_BACKEND = 1;
+  // A TAU runner: an arun backend that serves `tau.v1.Taus` too, which runs
+  // the TAUs the gateway keeps and those a call brings.
+  SERVICE_KIND_TAU_RUNNER = 2;
 }
 
 message StageServiceResponse {
@@ -89,6 +105,8 @@ message Service {
   string spec = 6;
   // Whether it is public; else it is the caller's own, private.
   bool public = 7;
+  // What the gateway does with it, beyond carrying its calls.
+  ServiceKind kind = 8;
 }
 
 // A command of a service's package, on the PATH in a box that has it.

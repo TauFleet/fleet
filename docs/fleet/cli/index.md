@@ -23,7 +23,7 @@ fleet box sh <box> [-- <program> [<arg>...]]
                               a terminal in a box, started first if it is
                               not, its shell by default
 fleet service list [--json]   list the services, one's own and the public:
-                              name, mode, commands, what each is
+                              name, mode, kind, commands, what each is
 fleet image check <image>     check an image Docker has against what a box
                               needs, and exit 1 unless it has it all
 fleet image admit <name> <image> [--description <text>]
