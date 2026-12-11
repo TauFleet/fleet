@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {homedir} from 'node:os';
+import {homedir, tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {serviceAddress} from './index.ts';
@@ -22,7 +22,9 @@ test("a program reaches the services on its box's socket, as the helper names it
     }),
     {address: 'https://fleet.example:7443', token: 'fleet_secret'},
   );
-  assert.deepEqual(serviceAddress({}), {
-    address: join(homedir(), '.fleet', 'fleet.sock'),
-  });
+  // No config file, whatever this machine's client has.
+  assert.deepEqual(
+    serviceAddress({FLEET_CONFIG: join(tmpdir(), 'fleet-no-config.yaml')}),
+    {address: join(homedir(), '.fleet', 'fleet.sock')},
+  );
 });
