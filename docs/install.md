@@ -96,15 +96,19 @@ On linux, with Docker on the PATH:
    tls: {cert: /etc/fleet/cert.pem, key: /etc/fleet/key.pem}
    ```
 
-   and, where alice is, `@sleepymug/fleet` alone, the gateway's address
-   and her token in her client's config file, `~/.config/fleet/config.yaml`,
-   hers alone, or in `$FLEET_ADDRESS` and `$FLEET_TOKEN`:
+   and, where alice is, `@sleepymug/fleet` alone, logged in to the
+   gateway's address with her token, which `fleet login` asks for, and
+   writes, once the gateway answers to it, with the address, in her
+   client's config file, `~/.config/fleet/config.yaml`, hers alone; or the
+   two in `$FLEET_ADDRESS` and `$FLEET_TOKEN`:
 
    ```
-   printf 'address: https://fleet.example:7443\ntoken: fleet_…\n' > ~/.config/fleet/config.yaml
-   chmod 600 ~/.config/fleet/config.yaml
+   fleet login https://fleet.example:7443
    fleet box list
    ```
+
+   A gateway's certificate signed by a CA of its own is trusted with
+   `$NODE_EXTRA_CA_CERTS`, the CA's certificate's file.
 
 6. If wanted, its models (docs/fleet-gateway/models.md): signed in to a
    provider, once, by an admin for every user, or by each user for itself,

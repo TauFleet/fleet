@@ -5,10 +5,10 @@
  * @module @sleepymug/fleet-gateway/init
  */
 
-import {chmod, mkdir, rename, writeFile} from 'node:fs/promises';
-import {dirname} from 'node:path';
-import {loadClientConfig} from '@sleepymug/fleet-service-client/address';
-import {stringify} from 'yaml';
+import {
+  loadClientConfig,
+  writeClientConfig,
+} from '@sleepymug/fleet-service-client/address';
 import type {FileUsers} from './auth/file.ts';
 
 /** What `init` is given. */
@@ -66,10 +66,6 @@ export async function init({
     tokenName = `init-${n}`;
   }
   const token = await users.createToken(user, tokenName);
-  await mkdir(dirname(configFile), {recursive: true, mode: 0o700});
-  const next = `${configFile}.new`;
-  await writeFile(next, stringify({address: socket, token}), {mode: 0o600});
-  await chmod(next, 0o600);
-  await rename(next, configFile);
+  await writeClientConfig(configFile, {address: socket, token});
   return {added, tokenName};
 }

@@ -1,7 +1,7 @@
 # fleet/cli
 
 `fleet`, the gateway's clients' command (docs/fleet-gateway/index.md): it
-shows the gateway's boxes, images and services, makes, starts, stops and
+logs in to the gateway at an address, shows the gateway's boxes, images and services, makes, starts, stops and
 removes boxes, runs programs and shells in them, checks, admits and
 forgets the images boxes run, and shows the models one can use and their
 providers, logging in to and out of them (docs/fleet-gateway/models.md).
@@ -9,6 +9,11 @@ providers, logging in to and out of them (docs/fleet-gateway/models.md).
 ## Provides
 
 ```
+fleet login <address>         reach the gateway at an address, a URL,
+                              https://host:port or http://host:port, or a
+                              socket's path, saying a user's token, read
+                              from stdin, unshown on a terminal; once it
+                              answers, write both to the config
 fleet box list [--json]       list the boxes: id, state, image, owner,
                               services, labels
 fleet box create [--image <name>] [--label <key>=<value>]... [--service <name>]...
@@ -49,14 +54,25 @@ fleet models logout <provider> [--public]
                               the public one
 ```
 
-- The commands reach the gateway, which `fleet-gateway` runs
+- The other commands reach the gateway, which `fleet-gateway` runs
   (docs/fleet-gateway/index.md#the-command), at its address,
   `$FLEET_ADDRESS`, a socket's path or a URL, `http://host:port` or
   `https://host:port`, saying `$FLEET_TOKEN`, a user's; or its config
-  file's, `~/.config/fleet/config.yaml`, which `fleet-gateway init` writes,
+  file's, `~/.config/fleet/config.yaml`, which `fleet login`, or
+  `fleet-gateway init`, writes,
   or `~/.fleet/fleet.sock`, saying `$FLEET_TOKEN` or the file's token
   (docs/fleet/index.md#design); the gateway refuses a call without one. A user sees and drives
   the boxes it made alone, and admits no image (docs/fleet-gateway/index.md#users).
+- `login` is how a client reaches a gateway elsewhere, or another one: it
+  calls the gateway at the address, a socket's path from the working
+  directory, saying the token, which it reads as a secret, and, once the
+  gateway answers to it, writes the two to the config file, in place of
+  what it said, its owner's alone, mode 0600 (fleet-service-client's
+  `writeClientConfig`); a token the gateway refuses, or an address where
+  none answers, writes nothing. `$FLEET_ADDRESS` or `$FLEET_TOKEN`, set,
+  is said in place of the file's, which it tells. A token comes from
+  `fleet-gateway token create` on the gateway's machine, where
+  `fleet-gateway init` writes the config itself.
 - `box list` says each box's owner, the user that made it.
 - `image admit`'s description is for the agents in the boxes made from
   the image, whose README says it, as it was when each was made: what the

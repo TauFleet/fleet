@@ -10,10 +10,11 @@
  */
 
 import {readFileSync, statSync} from 'node:fs';
+import {chmod, mkdir, rename, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {endpointOf} from '@sleepymug/fleet-protocol/net';
-import {parse} from 'yaml';
+import {parse, stringify} from 'yaml';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -131,6 +132,26 @@ export function loadClientConfig(file: string): ClientConfig {
   } catch (error) {
     throw new Error(`fleet: the config ${file}: ${messageOf(error)}`);
   }
+}
+
+/**
+ * Write the client's config file at `file`, saying `address` and `token`, in
+ * place of what it said: its owner's alone, mode 0600, its folders made 0700,
+ * the file whole or not at all.
+ */
+export async function writeClientConfig(
+  file: string,
+  config: {readonly address: string; readonly token: string},
+): Promise<void> {
+  await mkdir(dirname(file), {recursive: true, mode: 0o700});
+  const next = `${file}.new`;
+  await writeFile(
+    next,
+    stringify({address: config.address, token: config.token}),
+    {mode: 0o600},
+  );
+  await chmod(next, 0o600);
+  await rename(next, file);
 }
 
 /** `address` as a client dials it: a URL as it is, a path from `dir`. */

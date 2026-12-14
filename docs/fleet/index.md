@@ -117,7 +117,8 @@ plugins:
   (fleet-service-client's `gatewayAddress`): `$FLEET_ADDRESS`, a socket's
   path, or a URL, `http://host:port` or `https://host:port`, the TCP port a
   gateway serves with `--listen`, with `$FLEET_TOKEN`, or none, the config
-  file unread; else the client's config file's `address`, YAML,
+  file unread; else the client's config file's `address`, YAML, which
+  `fleet login` writes (docs/fleet/cli/index.md),
   `$FLEET_CONFIG`, or `fleet/config.yaml` in `$XDG_CONFIG_HOME`, or
   `~/.config`, a socket's path there relative to the file, or
   `~/.fleet/fleet.sock`, where a gateway in its default home serves, with

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * `fleet` (docs/fleet/cli/index.md), the gateway's clients: they list, make,
+ * `fleet` (docs/fleet/cli/index.md), the gateway's clients: they log in to
+ * the gateway at an address, and list, make,
  * start, stop and remove boxes, run programs and shells in them, check,
  * admit, list and forget the images boxes run, list the services, and list
  * the models and providers, logging in to and out of them.
@@ -13,14 +14,25 @@ import {
   type CheckImageResponse,
 } from '@sleepymug/fleet-protocol/gateway';
 import {reportOf} from '../errors.ts';
+import {
+  ADDRESS_VARIABLE,
+  clientConfigFile,
+  GATEWAY_TOKEN_VARIABLE,
+} from '@sleepymug/fleet-service-client/address';
 import {Fleet} from '../fleet.ts';
 import type {AuthType} from '../models.ts';
+import {loginTo} from './gateway-login.ts';
 import {terminalInteraction} from './login.ts';
 import {shell} from './shell.ts';
 
 const USAGE = `Usage: fleet <command>
 
 Commands:
+  login <address>               reach the gateway at an address, a URL,
+                                https://host:port or http://host:port, or a
+                                socket's path, saying a user's token, read
+                                from stdin, unshown on a terminal; once it
+                                answers, write both to the config
   box list [--json]             list the boxes: id, state, image, owner,
                                 services, labels
   box create [--image <name>] [--label <key>=<value>]... [--service <name>]...
@@ -59,7 +71,7 @@ Commands:
                                 drop one's own credential for a provider, or
                                 the public one
 
-The commands reach the gateway, which fleet-gateway runs, at $FLEET_ADDRESS,
+The other commands reach the gateway, which fleet-gateway runs, at $FLEET_ADDRESS,
 a socket's path or a URL, http://host:port or https://host:port, saying a
 user's token, $FLEET_TOKEN, if set; else at the address in
 ~/.config/fleet/config.yaml ($FLEET_CONFIG), else ~/.fleet/fleet.sock, saying
@@ -108,6 +120,29 @@ function pairs(
 }
 
 const commands: Record<string, (args: string[]) => Promise<void>> = {
+  async login(args) {
+    const {positionals} = parseArgs({args, allowPositionals: true});
+    const [address, ...more] = positionals;
+    if (address === undefined || more.length > 0) {
+      throw new UsageError("login takes the gateway's address");
+    }
+    const interaction = terminalInteraction();
+    const token = await interaction.prompt({
+      type: 'secret',
+      message: 'Token:',
+      signal: interaction.signal,
+    });
+    const configFile = clientConfigFile();
+    const at = await loginTo({address, token, configFile, cwd: process.cwd()});
+    process.stderr.write(`The gateway at ${at} answers; wrote ${configFile}\n`);
+    for (const variable of [ADDRESS_VARIABLE, GATEWAY_TOKEN_VARIABLE]) {
+      if ((process.env[variable] ?? '').trim() !== '') {
+        process.stderr.write(
+          `$${variable} is set, which the commands say in place of the config's\n`,
+        );
+      }
+    }
+  },
   models,
   async box(args) {
     const [verb, ...rest] = args;

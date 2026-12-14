@@ -35,7 +35,9 @@ every client of the gateway does, the fleet SDK too.
   `$FLEET_ADDRESS` (`ADDRESS_VARIABLE`) and `$FLEET_TOKEN`
   (`GATEWAY_TOKEN_VARIABLE`), or the client's config file,
   `clientConfigFile(env)` (`$FLEET_CONFIG`, `CONFIG_VARIABLE`), as
-  `loadClientConfig(file)` reads it.
+  `loadClientConfig(file)` reads it, and `writeClientConfig(file, {address,
+  token})` writes it, its owner's alone, as `fleet login` and
+  `fleet-gateway init` do.
 - `CallError`: a call the service, or fleet, failed, its `code` as Connect
   names it, `'not_found'`, `'invalid_argument'`, `'unavailable'`, and its
   message the service's own.
