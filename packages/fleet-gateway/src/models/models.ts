@@ -37,16 +37,22 @@ import type {Platform} from '../platform.ts';
 import {messageOf} from '../util/error.ts';
 import {FileCredentials} from './credentials.ts';
 import {Lanes} from './lanes.ts';
-import {customProvider, type CustomProvider} from './providers.ts';
+import {
+  customProvider,
+  isCustom,
+  overridden,
+  type ProviderConfig,
+} from './providers.ts';
 import {UsageLog} from './usage.ts';
 
 /** What the gateway's models are, beyond pi-ai's own providers. */
 export interface ModelsOptions {
   /**
-   * The custom providers, by name, as the gateway's config says them, beside
-   * pi-ai's own; one of a name of pi-ai's takes its place.
+   * The providers, by name, as the gateway's config says them: custom ones,
+   * beside pi-ai's own, one of a name of pi-ai's taking its place; and
+   * overrides of the models of pi-ai's own provider of a name.
    */
-  readonly providers?: Readonly<Record<string, CustomProvider>>;
+  readonly providers?: Readonly<Record<string, ProviderConfig>>;
   /**
    * How many calls run at once, at most, of every user, a whole number of at
    * least 1; any number without it.
@@ -142,6 +148,14 @@ export class GatewayModels {
     private readonly options: ModelsOptions,
     private readonly serves: (service: string, user: string) => boolean,
   ) {
+    const own = new Set(builtinProviders().map(({id}) => id));
+    for (const [name, config] of Object.entries(options.providers ?? {})) {
+      if (!isCustom(config) && !own.has(name)) {
+        throw new Error(
+          `fleet: providers.${name} overrides models of pi-ai's provider ${name}, which pi-ai has none of`,
+        );
+      }
+    }
     this.lanes = new Lanes(options.lanes);
     this.usage = new UsageLog(join(dir, 'usage.jsonl'));
     this.ambient = options.ambient ?? defaultProviderAuthContext();
@@ -414,15 +428,24 @@ export class GatewayModels {
     return scope;
   }
 
-  /** pi-ai's providers and the custom ones, on a file's credentials. */
+  /**
+   * pi-ai's providers, their models as the config overrides them, and the
+   * custom ones, on a file's credentials.
+   */
   private scopeOf(file: string, authContext: AuthContext): Scope {
     const credentials = new FileCredentials(file);
     const models = createModels({credentials, authContext});
+    const configs = this.options.providers ?? {};
     for (const provider of builtinProviders()) {
-      models.setProvider(provider);
+      const config = configs[provider.id];
+      models.setProvider(
+        config === undefined || isCustom(config)
+          ? provider
+          : overridden(provider, config),
+      );
     }
-    for (const [name, config] of Object.entries(this.options.providers ?? {})) {
-      models.setProvider(customProvider(name, config));
+    for (const [name, config] of Object.entries(configs)) {
+      if (isCustom(config)) models.setProvider(customProvider(name, config));
     }
     return {credentials, models};
   }

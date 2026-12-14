@@ -2,7 +2,8 @@
 
 The models the gateway calls for its users (docs/fleet-gateway/index.md):
 it runs pi-ai (https://github.com/earendil-works/pi, `@earendil-works/pi-ai`)
-itself, with pi-ai's own providers and the custom ones its config names, and
+itself, with pi-ai's own providers, their models as its config overrides
+them, and the custom ones its config names, and
 keeps the credentials it calls them with, each user's own and the public
 ones, so that a harness calls a model through the gateway, with pi-ai's own
 wire, pi-messages, and holds no credential itself. Of models, the gateway
@@ -99,6 +100,24 @@ knows pi-ai's API and wire, through its package, and nothing more.
   and compatibility settings over its provider's. A provider without an
   `apiKey` has no public credential until an admin logs in to it, `fleet
   models login <provider> --public`.
+- **Overrides of pi-ai's own models** come from the same `providers`, as
+  pi's `models.json` has them: an entry without `models`, named as one of
+  pi-ai's providers, says `modelOverrides` alone, each by a model's id, its
+  fields over the model's own, as pi merges them: `cost`,
+  `thinkingLevelMap`, `promptCache`, `samplingParams` and `headers` key by
+  key, `inputLimits` and its images a level deeper, `compat` with its
+  routing and chat template settings a level deeper, `name`, `reasoning`,
+  `input`, `contextWindow` and `maxTokens` whole. The provider's other
+  models, and the rest of it, are as pi-ai has them; an entry naming no
+  provider of pi-ai's fails the gateway as it opens. `Models.List` gives a
+  model so overridden, and a call of it is made with it.
+
+  ```yaml
+  providers:
+    openai-codex:
+      modelOverrides:
+        gpt-6.2-astra: {contextWindow: 1000000}
+  ```
 - **Lanes** (`models/lanes.ts`): `lanes` in the config file, a whole number
   of at least 1, caps the calls that run at once, one pool for every call of
   every user, first come first served; none said, there is no cap. A call

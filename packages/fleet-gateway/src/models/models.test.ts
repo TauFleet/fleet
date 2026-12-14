@@ -15,6 +15,7 @@ import {
   type Model,
 } from '@earendil-works/pi-ai';
 import {stream} from '@earendil-works/pi-ai/api/pi-messages';
+import {builtinProviders} from '@earendil-works/pi-ai/providers/all';
 import type {Fleet} from '@sleepymug/fleet';
 import {HEADERS} from '@sleepymug/fleet-protocol/wire';
 import {echoRoutes, echoSchema, until} from '../test.util.ts';
@@ -327,4 +328,49 @@ test('calls hold a lane each while their responses stream, one pool of every use
   assert.equal(textOf(await second), 'Hello');
   assert.equal(fake.most, 1);
   assert.equal(fake.asked.length, 2);
+});
+
+test("the config's modelOverrides change pi-ai's own models, each field over the model's own, as pi merges them, the others of the provider as pi-ai has them", async t => {
+  const [first, second] =
+    builtinProviders()
+      .find(({id}) => id === 'openai')
+      ?.getModels() ?? [];
+  assert.ok(first !== undefined && second !== undefined);
+  const {gateway} = await gatewayWith(t, {
+    providers: {
+      openai: {
+        modelOverrides: {
+          [first.id]: {
+            name: 'Long',
+            contextWindow: 1000000,
+            cost: {input: 99},
+            compat: {supportsDeveloperRole: false},
+          },
+        },
+      },
+    },
+    env: {OPENAI_API_KEY: 'sk-public'},
+  });
+  const listed = new Map(
+    (await gateway.fleet.models.list()).map(({id, description}) => [
+      id,
+      description,
+    ]),
+  );
+  const long = listed.get(`openai/${first.id}`);
+  assert.deepEqual(
+    [long?.name, long?.contextWindow, long?.maxTokens],
+    ['Long', 1000000, first.maxTokens],
+  );
+  assert.deepEqual(long?.cost, {...first.cost, input: 99});
+  assert.equal(
+    (long?.compat as Record<string, unknown> | undefined)
+      ?.supportsDeveloperRole,
+    false,
+  );
+  const other = listed.get(`openai/${second.id}`);
+  assert.deepEqual(
+    [other?.name, other?.contextWindow],
+    [second.name, second.contextWindow],
+  );
 });

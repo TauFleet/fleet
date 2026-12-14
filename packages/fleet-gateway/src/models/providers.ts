@@ -1,10 +1,11 @@
 /**
- * The custom providers the gateway's config file names, beside pi-ai's own:
- * each in pi's own shape for one, a provider of its `models.json`, as a local
- * OpenAI-compatible server, made a provider with pi-ai's `createProvider` and
- * the implementation of its API pi-ai has. Its credential is a user's own, or
- * the public one, as any provider's, logged in to with an API key; the key the
- * config says is the gateway's own, public.
+ * The providers the gateway's config file says, in pi's own shape, its
+ * `models.json`'s: custom ones, beside pi-ai's own, as a local
+ * OpenAI-compatible server, each made a provider with pi-ai's `createProvider`
+ * and the implementation of its API pi-ai has, its credential a user's own, or
+ * the public one, as any provider's, logged in to with an API key, the key the
+ * config says the gateway's own, public; and overrides of the models of
+ * pi-ai's own, each model's fields over its own, as pi's `modelOverrides`.
  * @module @sleepymug/fleet-gateway/models/providers
  */
 
@@ -51,6 +52,34 @@ export interface CustomProvider {
    * the rest, as pi's `models.json` has it.
    */
   readonly models: readonly CustomModel[];
+}
+
+/**
+ * What the config says of a provider by its name: a custom provider, which has
+ * its models; or overrides of the models of pi-ai's own provider of the name.
+ */
+export type ProviderConfig = CustomProvider | ProviderOverrides;
+
+/**
+ * Overrides of the models of pi-ai's own provider, as pi's `models.json` has
+ * them.
+ */
+export interface ProviderOverrides {
+  /** Each model's override, by its id, the provider's own. */
+  readonly modelOverrides: Readonly<Record<string, ModelOverride>>;
+}
+
+/**
+ * What an override says of a model, each field over the model's own, as pi's
+ * `modelOverrides` merges it.
+ */
+export interface ModelOverride {
+  readonly [field: string]: unknown;
+}
+
+/** Whether `config` is a custom provider's, which has its models. */
+export function isCustom(config: ProviderConfig): config is CustomProvider {
+  return 'models' in config;
 }
 
 /** A custom provider's model, as pi's `models.json` has one. */
@@ -103,6 +132,25 @@ const MODEL_FIELDS = [
   'compat',
 ];
 
+/**
+ * What an override of a model of pi-ai's own says, as pi's `modelOverrides`
+ * has it.
+ */
+const OVERRIDE_FIELDS = [
+  'name',
+  'reasoning',
+  'thinkingLevelMap',
+  'input',
+  'inputLimits',
+  'cost',
+  'promptCache',
+  'contextWindow',
+  'maxTokens',
+  'samplingParams',
+  'headers',
+  'compat',
+];
+
 /** What a model says nothing of is, as pi has it. */
 function modelDefaults(): Omit<
   Model<Api>,
@@ -118,21 +166,26 @@ function modelDefaults(): Omit<
 }
 
 /**
- * The custom providers `value` says, by name, as the config file has them at
- * `what`.
+ * The providers `value` says, by name, as the config file has them at `what`:
+ * one with `models` a custom provider; one without, `modelOverrides` alone,
+ * of pi-ai's own provider of the name.
  * @throws when it says none rightly, saying where and why.
  */
 export function readProviders(
   value: unknown,
   what: string,
-): Record<string, CustomProvider> {
-  const providers: Record<string, CustomProvider> = {};
+): Record<string, ProviderConfig> {
+  const providers: Record<string, ProviderConfig> = {};
   for (const [name, unread] of Object.entries(mapping(value, what))) {
     const at = `${what}.${name}`;
     if (!/^[a-z0-9][a-z0-9._-]*$/u.test(name)) {
       throw new Error(
         `${at}: a provider's name is lowercase letters, digits, ., _ and -`,
       );
+    }
+    if (mapping(unread, at).models === undefined) {
+      providers[name] = readOverrides(unread, at);
+      continue;
     }
     const provider = fields(unread, at, PROVIDER_FIELDS);
     const api = apiOf(provider.api, `${at}.api`);
@@ -163,6 +216,160 @@ export function readProviders(
     };
   }
   return providers;
+}
+
+/** Overrides of the models of pi-ai's own provider, as `value` says them. */
+function readOverrides(value: unknown, what: string): ProviderOverrides {
+  const {modelOverrides} = fields(value, what, ['modelOverrides']);
+  if (modelOverrides === undefined) {
+    throw new Error(
+      `${what} says its models, a custom provider's, or modelOverrides, of pi-ai's own provider of the name`,
+    );
+  }
+  const overrides: Record<string, ModelOverride> = {};
+  for (const [id, override] of Object.entries(
+    mapping(modelOverrides, `${what}.modelOverrides`),
+  )) {
+    const where = `${what}.modelOverrides.${id}`;
+    const read = fields(override, where, OVERRIDE_FIELDS);
+    for (const field of ['contextWindow', 'maxTokens']) {
+      const size = read[field];
+      if (
+        size !== undefined &&
+        (!Number.isSafeInteger(size) || (size as number) < 1)
+      ) {
+        throw new Error(`${where}.${field} is a whole number, at least 1`);
+      }
+    }
+    if (read.headers !== undefined) headersOf(read.headers, `${where}.headers`);
+    overrides[id] = read;
+  }
+  return {modelOverrides: overrides};
+}
+
+/**
+ * pi-ai's own provider `base`, its models those `overrides` override, each by
+ * its id, as pi's `modelOverrides` has it; the rest of it as it is.
+ */
+export function overridden(
+  base: Provider,
+  {modelOverrides}: ProviderOverrides,
+): Provider {
+  const override = <M extends {readonly id: string}>(model: M): M => {
+    const given = modelOverrides[model.id];
+    return given === undefined
+      ? model
+      : (applyOverride(model as unknown as Model<Api>, given) as unknown as M);
+  };
+  return new Proxy(base, {
+    get(target, key) {
+      if (key === 'getModels') {
+        return () => target.getModels().map(override);
+      }
+      if (key === 'getAllModels' && target.getAllModels !== undefined) {
+        return () =>
+          target
+            .getAllModels?.()
+            .map(model =>
+              model.type === undefined || model.type === 'chat'
+                ? override(model)
+                : model,
+            );
+      }
+      const value: unknown = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
+/**
+ * `model`, `given`'s fields over its own, as pi merges them: `cost`,
+ * `thinkingLevelMap`, `promptCache`, `samplingParams` and `headers` key by key,
+ * `inputLimits` and its images a level deeper, `compat` as {@link
+ * mergedCompat} does, the rest whole.
+ */
+function applyOverride(model: Model<Api>, given: ModelOverride): Model<Api> {
+  const own = model as unknown as Record<string, unknown>;
+  const result: Record<string, unknown> = {...own};
+  for (const [key, value] of Object.entries(given)) {
+    if (value === undefined) continue;
+    if (
+      [
+        'cost',
+        'thinkingLevelMap',
+        'promptCache',
+        'samplingParams',
+        'headers',
+      ].includes(key)
+    ) {
+      result[key] = {...(own[key] as object | undefined), ...(value as object)};
+    } else if (key === 'inputLimits') {
+      result[key] = mergedLimits(own[key], value);
+    } else if (key === 'compat') {
+      result[key] = mergedCompat(model.compat, value);
+    } else {
+      result[key] = value;
+    }
+  }
+  return result as unknown as Model<Api>;
+}
+
+/** A model's input limits, `over`'s over its own, its images a level deeper. */
+function mergedLimits(own: unknown, over: unknown): unknown {
+  const base = own as Record<string, unknown> | undefined;
+  const given = over as Record<string, unknown>;
+  const images = given.images as Record<string, unknown> | undefined;
+  if (images === undefined) return {...base, ...given};
+  const ownImages = base?.images as Record<string, unknown> | undefined;
+  return {
+    ...base,
+    ...given,
+    images: {
+      ...ownImages,
+      ...images,
+      ...(images.resize === undefined
+        ? {}
+        : {
+            resize: {
+              ...(ownImages?.resize as object | undefined),
+              ...(images.resize as object),
+            },
+          }),
+    },
+  };
+}
+
+/**
+ * A model's compatibility settings, `over`'s over its own, the routing and
+ * chat template settings merged a level deeper, as pi merges them.
+ */
+function mergedCompat(
+  own: Model<Api>['compat'],
+  over: unknown,
+): Model<Api>['compat'] {
+  if (over === undefined) return own;
+  const base = own as Record<string, unknown> | undefined;
+  const given = over as Record<string, unknown>;
+  const merged: Record<string, unknown> = {...base, ...given};
+  for (const key of [
+    'openRouterRouting',
+    'vercelGatewayRouting',
+    'chatTemplateKwargs',
+    'chatTemplateArgs',
+  ]) {
+    const a = base?.[key];
+    const b = given[key];
+    if (
+      (typeof a === 'object' && a !== null) ||
+      (typeof b === 'object' && b !== null)
+    ) {
+      merged[key] = {
+        ...(a as object | undefined),
+        ...(b as object | undefined),
+      };
+    }
+  }
+  return merged as Model<Api>['compat'];
 }
 
 /** The provider `config` says, named `name`. */

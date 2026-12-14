@@ -24,7 +24,7 @@ import {MemoryUsers} from './auth/memory.ts';
 import type {Role, User} from './auth/principal.ts';
 import {LocalDriver} from './boxes/local.ts';
 import {FleetGateway} from './gateway.ts';
-import type {CustomProvider} from './models/providers.ts';
+import type {ProviderConfig} from './models/providers.ts';
 import {fleetPaths, type FleetPaths} from './home.ts';
 import {serve, type Serving} from './http/server.ts';
 import {systemPlatform} from './platform.ts';
@@ -50,7 +50,7 @@ export interface TestGatewayOptions {
    * public, which is empty without it, and has no files.
    */
   models?: {
-    providers?: Readonly<Record<string, CustomProvider>>;
+    providers?: Readonly<Record<string, ProviderConfig>>;
     lanes?: number;
     env?: Readonly<Record<string, string>>;
   };

@@ -152,7 +152,8 @@ fleet-gateway token rm <user> <name>
   The `init`, `user` and `token` commands read it too, for the home and
   the authenticator. It alone says what of the models is not pi-ai's own:
   `lanes`, how many calls of them run at once, and `providers`, custom
-  ones, as pi's `models.json` has them (docs/fleet-gateway/models.md):
+  ones, and overrides of pi-ai's own models, as pi's `models.json` has
+  them (docs/fleet-gateway/models.md):
 
   ```yaml
   home: ~/.fleet                      # where it keeps its state
@@ -169,6 +170,9 @@ fleet-gateway token rm <user> <name>
       api: openai-completions
       baseUrl: http://localhost:11434/v1
       models: [{id: llama3.1:8b}]
+    openai-codex:                     # overrides of pi-ai's own models
+      modelOverrides:
+        gpt-6.2-astra: {contextWindow: 1000000}
   ```
 - Exit codes: `0` once interrupted, or an `init`, `user` or `token`
   command done;

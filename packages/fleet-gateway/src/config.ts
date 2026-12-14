@@ -17,7 +17,7 @@ import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
 import {endpointOf} from '@sleepymug/fleet-protocol/net';
 import {parse} from 'yaml';
 import {fleetHome} from './home.ts';
-import {readProviders, type CustomProvider} from './models/providers.ts';
+import {readProviders, type ProviderConfig} from './models/providers.ts';
 import {messageOf} from './util/error.ts';
 import {fields, text} from './util/shape.ts';
 
@@ -63,10 +63,10 @@ export interface ConfigLayer {
    */
   readonly lanes?: number;
   /**
-   * Its models' custom providers, by name, beside pi-ai's own, as pi's
-   * `models.json` has them.
+   * Its models' providers, by name, as pi's `models.json` has them: custom
+   * ones, beside pi-ai's own, and overrides of the models of pi-ai's own.
    */
-  readonly providers?: Readonly<Record<string, CustomProvider>>;
+  readonly providers?: Readonly<Record<string, ProviderConfig>>;
 }
 
 /** The config, its layers merged, the defaults saying what none does. */
@@ -77,7 +77,7 @@ export interface GatewayConfig {
   readonly driver: DriverName;
   readonly auth: Required<AuthSpec>;
   readonly lanes?: number;
-  readonly providers: Readonly<Record<string, CustomProvider>>;
+  readonly providers: Readonly<Record<string, ProviderConfig>>;
 }
 
 /** The command line's options a layer is read from, as parsed. */

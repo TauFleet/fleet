@@ -122,7 +122,7 @@ test('the command line comes first, then $FLEET_HOME, then the file, then the de
   });
 });
 
-test("the config file says the models' lanes, and their custom providers, as pi's models.json has them", async t => {
+test("the config file says the models' lanes, their custom providers, and overrides of pi-ai's own models, as pi's models.json has them", async t => {
   const dir = await mkdtemp(join(tmpdir(), 'fleet-config-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
   const file = join(dir, 'config.yaml');
@@ -140,6 +140,9 @@ test("the config file says the models' lanes, and their custom providers, as pi'
       '      - id: llama3.1:8b',
       '        name: Llama 3.1 8B',
       '        contextWindow: 128000',
+      '  openai-codex:',
+      '    modelOverrides:',
+      '      gpt-6.2-astra: {contextWindow: 1000000}',
     ].join('\n'),
   );
   const {lanes, providers} = mergeConfig([await loadGatewayConfig(file)]);
@@ -153,6 +156,9 @@ test("the config file says the models' lanes, and their custom providers, as pi'
       models: [
         {id: 'llama3.1:8b', name: 'Llama 3.1 8B', contextWindow: 128000},
       ],
+    },
+    'openai-codex': {
+      modelOverrides: {'gpt-6.2-astra': {contextWindow: 1000000}},
     },
   });
 });
