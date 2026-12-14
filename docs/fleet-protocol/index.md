@@ -12,16 +12,23 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
 
 - `@sleepymug/fleet-protocol/gateway`: fleet.gateway.v1
   (`proto/fleet/gateway/v1`), the gateway's API: `Boxes`, `Images`,
-  `Services`, and their messages; `Caller`, who calls a service, as the gateway tells its
-  server; and `Failure`, with its `Reason`, why the gateway refused a call.
+  `Services`, `Models`, the models the gateway calls and the credentials it
+  calls them with (docs/fleet-gateway/models.md), and their messages; `Caller`, who calls a service, as the gateway tells its
+  server; `Failure`, with its `Reason`, why the gateway refused a call;
+  and `ARUN_SERVICE`, `arun`, the gateway's own service, with
+  `isArunBackend(services)`, whether a service serving the protobuf
+  services of those full names is an arun backend, serving `ARUN_API`,
+  `arun.v1.Agents` and `arun.v1.Runs` (docs/fleet-gateway/arun.md).
 - `@sleepymug/fleet-protocol/box`: fleet.box.v1 (`proto/fleet/box/v1`), a
   box's API, which its helper serves, but `Box.Terminal`, which the gateway
   does: `Box`, its processes, terminals, files and trees; and `Provision`,
   which the gateway alone asks.
 - `@sleepymug/fleet-protocol/wire`: the HTTP/2 surface: `routeOf(path)`,
   where a call goes, `{ kind: 'gateway' }`, `{ kind: 'service', name,
-  path }` or `{ kind: 'box', box, path }`; `servicePath(name)` and
-  `boxPath(id)`; `TUNNEL_PATH`, `/fleet/tunnel`, and `TUNNEL_PROTOCOL`,
+  path }`, `{ kind: 'box', box, path }` or `{ kind: 'models', path }`;
+  `servicePath(name)` and `boxPath(id)`; `MODELS_PATH`, `/models`, the
+  base of the models' wire, pi-messages, as a pi-messages client is given
+  it, and `MESSAGES_PATH`, `/models/messages`, where a model is called; `TUNNEL_PATH`, `/fleet/tunnel`, and `TUNNEL_PROTOCOL`,
   `fleet-tunnel`, a tunnel's WebSocket subprotocol; `HEADERS`, fleet's own, below; `HELPER_PROTOCOL`, the
   helper's tunnel's version; `SERVICE_NAME` and `BOX_ID`; `bearer(token)`
   and `tokenOf(authorization)`, a bearer token said, and read, its scheme
@@ -56,6 +63,7 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
 | `fleet-service`, `fleet-spec` | a service's tunnel | The service's name, and the digest of the spec it serves. |
 | `fleet-helper-protocol` | a box's tunnel | `HELPER_PROTOCOL`. |
 | `fleet-caller-bin` | a call the gateway carries to a service | A `Caller`, binary, base64. |
+| `fleet-run` | a call of a model, at `/models/messages` | The arun run it is for, `<service>/<id>`, as the gateway's service `arun` names it. |
 | `fleet-reason` | a tunnel refused | A `Reason`'s name. |
 
 ## Built on

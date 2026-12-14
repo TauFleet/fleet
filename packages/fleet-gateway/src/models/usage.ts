@@ -1,0 +1,46 @@
+/**
+ * The usage of the gateway's models (./models.ts): each call's, as pi-ai
+ * reports it, its tokens and its cost, with the user that called, the run it
+ * was for, if it named one, the provider, the model, and how it ended, a JSON
+ * line each, appended to a log in the gateway's home, its user's alone. Nothing
+ * reads it but a person.
+ * @module @sleepymug/fleet-gateway/models/usage
+ */
+
+import {appendFile, mkdir} from 'node:fs/promises';
+import {dirname} from 'node:path';
+import type {StopReason, Usage} from '@earendil-works/pi-ai';
+import {Queue} from '../util/queue.ts';
+
+/** A call's usage, a line of the log. */
+export interface UsageRecord {
+  /** When it ended, as an ISO date. */
+  readonly at: string;
+  /** The user that called, by its id. */
+  readonly user: string;
+  /** The arun run it was for, `<service>/<id>`, if it named one. */
+  readonly run?: string;
+  readonly provider: string;
+  /** The model, by its id at its provider. */
+  readonly model: string;
+  /** How it ended, as pi-ai has a response's stop reason. */
+  readonly ended: StopReason;
+  /** Its tokens and their cost, as pi-ai reports them. */
+  readonly usage: Usage;
+}
+
+/** The log, appended to a line a call. */
+export class UsageLog {
+  private readonly appends = new Queue();
+
+  /** @param path - the log, made with its folder when it is first written. */
+  constructor(readonly path: string) {}
+
+  /** Append a call's usage. */
+  append(record: UsageRecord): Promise<void> {
+    return this.appends.run(async () => {
+      await mkdir(dirname(this.path), {recursive: true, mode: 0o700});
+      await appendFile(this.path, `${JSON.stringify(record)}\n`, {mode: 0o600});
+    });
+  }
+}

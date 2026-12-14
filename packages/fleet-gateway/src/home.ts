@@ -37,10 +37,10 @@ export interface FleetPaths {
   /** The images admitted (./images/registry.ts). */
   images: string;
   /**
-   * The TAUs registered with it, each its directory, by its name
-   * (./agents/taus.ts).
+   * What its models keep: the credentials, each user's and the public, and
+   * the log of their usage (./models/models.ts).
    */
-  taus: string;
+  models: string;
 }
 
 /**
@@ -74,6 +74,6 @@ export function fleetPaths(home: string): FleetPaths {
     store: join(home, 'store'),
     specs: join(home, 'specs'),
     images: join(home, 'images'),
-    taus: join(home, 'taus'),
+    models: join(home, 'models'),
   };
 }

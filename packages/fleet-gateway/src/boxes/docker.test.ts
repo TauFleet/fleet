@@ -110,7 +110,7 @@ test("a terminal is an exec of Docker's on a pseudo-terminal, in the box's envir
   const driver = new DockerDriver({gatewayDir: dir});
   const terminal = await driver.terminal('box-1', {
     argv: ['bash', '-i'],
-    cwd: '/tau/workspace',
+    cwd: '/workspace',
     env: {TERM: 'xterm', MODE: 'x'},
     cols: 100,
     rows: 30,
@@ -123,7 +123,7 @@ test("a terminal is an exec of Docker's on a pseudo-terminal, in the box's envir
   assert.match(cmd[2] ?? '', /PATH=\/fleet\/bin/u);
   assert.deepEqual(cmd.slice(-2), ['bash', '-i']);
   assert.deepEqual(made?.body.Env, ['TERM=xterm', 'MODE=x']);
-  assert.equal(made?.body.WorkingDir, '/tau/workspace');
+  assert.equal(made?.body.WorkingDir, '/workspace');
   assert.equal(made?.body.User, '0');
   assert.equal(made?.body.Tty, true);
   assert.deepEqual(docker.seen.starts[0]?.ConsoleSize, [30, 100]);

@@ -6,6 +6,7 @@
  * read into what a layer says, a {@link ConfigLayer}, each value by the one
  * reader of its kind, and checked there; the first layer that says a thing
  * has it. A TCP port and its certificate are one thing, said in one layer.
+ * Its models' custom providers and lanes are said in its config file alone.
  * @module @sleepymug/fleet-gateway/config
  */
 
@@ -16,6 +17,7 @@ import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
 import {endpointOf} from '@sleepymug/fleet-protocol/net';
 import {parse} from 'yaml';
 import {fleetHome} from './home.ts';
+import {readProviders, type CustomProvider} from './models/providers.ts';
 import {messageOf} from './util/error.ts';
 import {fields, text} from './util/shape.ts';
 
@@ -55,6 +57,16 @@ export interface ConfigLayer {
   readonly image?: string;
   readonly driver?: DriverName;
   readonly auth?: AuthSpec;
+  /**
+   * How many calls of its models run at once, at most, of every user; any
+   * number without it.
+   */
+  readonly lanes?: number;
+  /**
+   * Its models' custom providers, by name, beside pi-ai's own, as pi's
+   * `models.json` has them.
+   */
+  readonly providers?: Readonly<Record<string, CustomProvider>>;
 }
 
 /** The config, its layers merged, the defaults saying what none does. */
@@ -64,6 +76,8 @@ export interface GatewayConfig {
   readonly image: string;
   readonly driver: DriverName;
   readonly auth: Required<AuthSpec>;
+  readonly lanes?: number;
+  readonly providers: Readonly<Record<string, CustomProvider>>;
 }
 
 /** The command line's options a layer is read from, as parsed. */
@@ -120,12 +134,15 @@ export function mergeConfig(layers: readonly ConfigLayer[]): GatewayConfig {
     layers.find(layer => layer[key] !== undefined)?.[key];
   const home = first('home') ?? fleetHome({});
   const listen = first('listen');
+  const lanes = first('lanes');
   return {
     home,
     ...(listen === undefined ? {} : {listen}),
     image: first('image') ?? DEFAULT_IMAGE,
     driver: first('driver') ?? 'docker',
     auth: {kind: 'file', path: first('auth')?.path ?? join(home, 'users.json')},
+    ...(lanes === undefined ? {} : {lanes}),
+    providers: first('providers') ?? {},
   };
 }
 
@@ -185,33 +202,56 @@ export async function loadGatewayConfig(file: string): Promise<ConfigLayer> {
   }
   try {
     const top = fields(parse(source) ?? {}, 'it', FIELDS);
-    return layerOf(
-      {
-        ...top,
-        tls:
-          top.tls === undefined
-            ? undefined
-            : fields(top.tls, 'tls', ['cert', 'key']),
-      },
-      {
-        listen: 'listen',
-        tls: 'tls',
-        cert: 'tls.cert',
-        key: 'tls.key',
-        image: 'image',
-        driver: 'driver',
-        auth: 'auth',
-      },
-      dirname(file),
-    );
+    return {
+      ...layerOf(
+        {
+          ...top,
+          tls:
+            top.tls === undefined
+              ? undefined
+              : fields(top.tls, 'tls', ['cert', 'key']),
+        },
+        {
+          listen: 'listen',
+          tls: 'tls',
+          cert: 'tls.cert',
+          key: 'tls.key',
+          image: 'image',
+          driver: 'driver',
+          auth: 'auth',
+        },
+        dirname(file),
+      ),
+      ...(top.lanes === undefined ? {} : {lanes: lanesOf(top.lanes)}),
+      ...(top.providers === undefined
+        ? {}
+        : {providers: readProviders(top.providers, 'providers')}),
+    };
   } catch (error) {
     throw new Error(`fleet: the config ${file}: ${messageOf(error)}`);
   }
 }
 
-const FIELDS = ['home', 'listen', 'tls', 'image', 'driver', 'auth'];
+const FIELDS = [
+  'home',
+  'listen',
+  'tls',
+  'image',
+  'driver',
+  'auth',
+  'lanes',
+  'providers',
+];
 
-/** What a layer says, unread: each thing as its source has it. */
+/** The lanes `value` says: a whole number, at least 1. */
+function lanesOf(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    throw new Error('lanes is a whole number, at least 1');
+  }
+  return value;
+}
+
+/** What a layer says of its options, unread: each as its source has it. */
 interface Unread {
   home?: unknown;
   listen?: unknown;

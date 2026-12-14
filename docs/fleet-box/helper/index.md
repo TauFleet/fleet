@@ -75,8 +75,8 @@ What it serves over its tunnel, fleet.box.v1 (fleet-protocol's box), all of
 The gateway copies these into a box as installed on the host; none of them
 is native, so any Node 22.18 or later runs them, which the packages that
 run in a box, fleet-box, fleet-protocol and fleet-service-client, are built against, with Node 22.18's types, so that
-they use nothing a later Node has alone. `pnpm test:node-floor` runs their tests, and
-tau's, on that Node, in Docker's `node:22.18.0-slim`
+they use nothing a later Node has alone. `pnpm test:node-floor` runs their tests
+on that Node, in Docker's `node:22.18.0-slim`
 (scripts/test-node-floor.mjs).
 
 ## How it runs

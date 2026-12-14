@@ -2,7 +2,8 @@
  * The gateway's client: one HTTP/2 connection to the gateway's address,
  * dialed again as a call needs it once it is lost, as after the gateway
  * restarts, which carries every call the client makes: of the gateway's
- * own API, of its boxes' (./box.ts), and of its services. A service's
+ * own API, of its boxes' (./box.ts), of its services, and of its models
+ * (./models.ts). A service's
  * server serves it through the client too (./serve.ts), over a tunnel of
  * its own. What the client holds, its watches and services, it lets
  * go as it closes.
@@ -22,10 +23,11 @@ import {
   type CreateBoxRequestSchema,
   type Image,
   Images,
+  Models,
   type Service,
   Services,
 } from '@sleepymug/fleet-protocol/gateway';
-import {servicePath} from '@sleepymug/fleet-protocol/wire';
+import {MODELS_PATH, servicePath} from '@sleepymug/fleet-protocol/wire';
 import {
   connectTransport,
   dial,
@@ -37,6 +39,8 @@ import {
 } from '@sleepymug/fleet-service-client/address';
 import {FleetBox} from './box.ts';
 import {FleetUnreachable} from './errors.ts';
+import {gatewayFetch} from './fetch.ts';
+import {FleetModels} from './models.ts';
 import {
   serveService,
   type Registration,
@@ -84,6 +88,11 @@ export class Fleet {
   readonly services: Client<typeof Services>;
   /** The images the gateway admitted, as its API has them. */
   readonly images: Client<typeof Images>;
+  /**
+   * The gateway's models: those the caller can use, the providers, logging in
+   * and out of them, and where a pi-ai pi-messages client calls them.
+   */
+  readonly models: FleetModels;
   private readonly closing = new AbortController();
   private readonly registrations = new Set<Registration>();
 
@@ -97,6 +106,11 @@ export class Fleet {
     this.boxes = createClient(Boxes, transport);
     this.services = createClient(Services, transport);
     this.images = createClient(Images, transport);
+    this.models = new FleetModels(createClient(Models, transport), {
+      baseUrl: `${upstream.authority}${MODELS_PATH}`,
+      apiKey: token ?? '',
+      fetch: gatewayFetch(upstream),
+    });
   }
 
   /**

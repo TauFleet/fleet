@@ -4,6 +4,8 @@
  * sockets there, its boxes local ones (./boxes/local.ts), its users in
  * memory (./auth/memory.ts), and a client of it, `fleet`, an admin's, which
  * serves the service under test as its server does.
+ * Its models see none of this machine's credentials, but those `models.env`
+ * gives.
  * A local box is no container: its layout, `/fleet` and `/run/fleet`, is
  * rooted in its folder, which `TestBox.path` says, but its programs run on
  * this machine, as the test's user, with this machine's Node, and every
@@ -22,6 +24,7 @@ import {MemoryUsers} from './auth/memory.ts';
 import type {Role, User} from './auth/principal.ts';
 import {LocalDriver} from './boxes/local.ts';
 import {FleetGateway} from './gateway.ts';
+import type {CustomProvider} from './models/providers.ts';
 import {fleetPaths, type FleetPaths} from './home.ts';
 import {serve, type Serving} from './http/server.ts';
 import {systemPlatform} from './platform.ts';
@@ -41,6 +44,16 @@ export interface TestGatewayOptions {
   users?: {authenticator: Authenticator; token: string};
   /** Whether the gateway is served on a TCP port of the loopback too, `tcp`. */
   tcp?: boolean;
+  /**
+   * Its models: custom providers, beside pi-ai's own, and lanes, as its config
+   * file says them, and `env`, its own environment, whose credentials are
+   * public, which is empty without it, and has no files.
+   */
+  models?: {
+    providers?: Readonly<Record<string, CustomProvider>>;
+    lanes?: number;
+    env?: Readonly<Record<string, string>>;
+  };
 }
 
 /** The admin of a test's gateway whose users are in memory, by its id. */
@@ -88,12 +101,25 @@ export class TestGateway {
       gatewaySocket: paths.gatewaySocket,
       log,
     });
+    const env = options.models?.env ?? {};
     const reopen = async () => {
       const gateway = await FleetGateway.open({
         paths,
         driver,
         platform: systemPlatform(log),
         image: 'local',
+        models: {
+          ...(options.models?.providers === undefined
+            ? {}
+            : {providers: options.models.providers}),
+          ...(options.models?.lanes === undefined
+            ? {}
+            : {lanes: options.models.lanes}),
+          ambient: {
+            env: async name => env[name],
+            fileExists: async () => false,
+          },
+        },
       });
       const serving = await serve(
         gateway,
@@ -201,6 +227,9 @@ export class TestGateway {
     for (const box of this.current.gateway.listBoxes({}, admin)) {
       await this.driver.remove(box.id).catch(() => {});
     }
+    // The gateway admits its own image as it opens, staging the helper in its
+    // store: its folder is removed once that is done.
+    await this.current.gateway.images.defaultImage().catch(() => {});
     await rm(this.dir, {recursive: true, force: true});
   }
 }

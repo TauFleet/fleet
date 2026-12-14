@@ -24,8 +24,8 @@ every client of the gateway does, the fleet SDK too.
   the helper gives every program it runs, or `/run/fleet/box/services.sock`;
   elsewhere, the gateway's address and its token, as `gatewayAddress(env)`
   finds them, where the service is told the call is a client's, and which
-  user's. A package that is its service's client,
-  as tau is, calls its service through it, so that it names no socket nor
+  user's. A package that is its service's client
+  calls its service through it, so that it names no socket nor
   path of fleet's. Every transport to an address in a program shares one
   HTTP/2 connection to it, made as a call needs it, and again once it is
   lost, which keeps no program alive once its calls are done.

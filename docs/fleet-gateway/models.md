@@ -1,0 +1,141 @@
+# fleet/models
+
+The models the gateway calls for its users (docs/fleet-gateway/index.md):
+it runs pi-ai (https://github.com/earendil-works/pi, `@earendil-works/pi-ai`)
+itself, with pi-ai's own providers and the custom ones its config names, and
+keeps the credentials it calls them with, each user's own and the public
+ones, so that a harness calls a model through the gateway, with pi-ai's own
+wire, pi-messages, and holds no credential itself. Of models, the gateway
+knows pi-ai's API and wire, through its package, and nothing more.
+
+## Provides
+
+- **`POST /models/messages`**, on the clients' socket and the TCP port, not
+  on a box's socket: a call of a model, in pi-messages, exactly as pi-ai's
+  pi-messages client speaks it, so that one calls the gateway's models as
+  any pi-messages backend's, its models' `baseUrl` the gateway's origin and
+  `/models`, its key the caller's token. The call:
+
+  | Part | What it is |
+  |---|---|
+  | `authorization: Bearer <token>` | The caller's token, as every call of a client's says one ([Users](index.md#users)). |
+  | `fleet-run` | The arun run the call is for, if it is for one, as the gateway's service `arun` names runs, `<service>/<id>` (docs/fleet-gateway/arun.md): accepted only when the service it names is one the caller's user serves now, its own private one or a public one it serves, else refused, `permission_denied`; kept with the call's usage. |
+  | its body | JSON, `{ model, context, options }`: `model`, `<provider>/<id>`, as `List` gives it, such as `anthropic/claude-sonnet-4-5`; `context`, the conversation, as pi-ai normalizes it; `options`, what the client asks of the response, `temperature`, `maxTokens`, `reasoning`, `cacheRetention`, `sessionId` and `toolChoice`, as pi-ai's `streamSimple` takes them. |
+
+  The answer is a stream of server-sent events, each `data:` a pi-messages
+  event as JSON, the last `done`, with the response's usage, or `error`,
+  with its usage and its message, as pi-ai's response ends. A call refused
+  before its stream is answered as pi-ai's client reads one, its HTTP status
+  and `{ "error": { "message", "code" } }`, `code` a Connect code's name:
+  `unauthenticated`, a call without a user's token; `invalid_argument`, a
+  body that is no such call, or a run named otherwise; `permission_denied`,
+  a run of a service the caller's user does not serve; `not_found`, a model
+  no provider has; `failed_precondition`, a provider the caller has no
+  credential for, of its own or public.
+
+- **`fleet.gateway.v1.Models`** (packages/fleet-protocol/proto/fleet/gateway/v1/models.proto),
+  a gateway API beside `Boxes`, `Images` and `Services`:
+
+  | Method | What it does |
+  |---|---|
+  | `List {}` | The models the caller can use now, those of each provider it has a credential for, its own or the public one, as pi-ai has them available with it: each its id, `<provider>/<model>`, and pi-ai's description of it, its `Model`, as JSON, without the headers its provider is called with. |
+  | `Providers {}` | Every provider the gateway offers, by name: what pi-ai calls it, its ways of having a credential as pi-ai has them, an API key, OAuth, each with pi-ai's name and label for it and whether one logs in by it, and whose credential the caller's calls of it use, `OWN`, `PUBLIC` or `NONE`; no secrets. |
+  | `Login`, a stream each way | pi-ai's login of a provider, relayed: the first request names the provider, the way, `API_KEY` or `OAUTH`, and whether the credential is the public one, which only an admin sets, `permission_denied` to a user; the gateway runs pi-ai's login with an interaction of its own, sending the client each event the login tells, a note with its links, a page to open, a device code, or progress, and each prompt it asks, text, a secret, a choice or a pasted code, with an id the client's answer names; a prompt the login no longer waits on is withdrawn, by its id; and the call ends with the credential stored, its provider, way and scope, or fails as the login does. Cancelling the call cancels the login. |
+  | `Logout { provider, public }` | Drop the caller's own credential for the provider, or the public one, an admin's to drop; a credential the gateway's environment gives stays. |
+
+  A login that needs a browser runs where the gateway is: pi-ai's OAuth
+  flows that wait on a callback at a port of the gateway's machine also ask,
+  beside it, for the code or the address the browser was sent back to,
+  `manual_code`, which the relay asks the client like any prompt, so that a
+  browser on another machine than the gateway's signs in too; the prompt is
+  withdrawn once the callback is reached first.
+
+## Design
+
+- **pi-ai is the gateway's.** It is a dependency of fleet-gateway alone;
+  neither the fleet SDK nor a box has any of it. Each **scope**, the public
+  one and each user's, is a pi-ai `Models` collection of its own
+  (`models/models.ts`), with every one of pi-ai's providers and the custom
+  ones, on the scope's credentials: the public one sees the gateway's
+  environment, as pi-ai's ambient auth, its variables and files; a user's
+  sees none of it.
+- **Credentials.** A user's calls of a provider use its own credential for
+  it, if it has one, else the public one, if there is one: an admin's,
+  logged in with `public`, or what the gateway's environment gives, as
+  `ANTHROPIC_API_KEY`, or a custom provider's key in the config. A call goes
+  to the scope of the credential it uses, where pi-ai resolves it, refreshing
+  an OAuth token as needed and keeping the one it refreshed. Each scope's
+  credentials are pi-ai's `CredentialStore`, a file of the gateway's home
+  (`models/credentials.ts`), `models/credentials/public.json` and
+  `models/credentials/users/<user>.json`, by provider, as pi's `auth.json`
+  has them: its user's alone, mode 0600, in folders mode 0700, and written
+  whole to a file of its own and renamed into place, the gateway its one
+  writer, each provider's changes one after another.
+- **Custom providers** come from the gateway's config file
+  (`models/providers.ts`), each as pi's `models.json` has a provider, made
+  with pi-ai's `createProvider` and the implementation of its API pi-ai
+  has: one of a name of pi-ai's own takes its place.
+
+  ```yaml
+  providers:
+    local:                                # its name, which its models' ids begin with
+      api: openai-completions             # an API of pi-ai's: openai-completions, openai-responses,
+                                          # anthropic-messages, google-generative-ai, pi-messages, ...
+      baseUrl: http://localhost:11434/v1
+      apiKey: OLLAMA_API_KEY              # an environment variable's name, whose value it is,
+                                          # or the key itself: the public credential
+      headers: {x-team: research}         # what its calls say besides
+      compat: {supportsDeveloperRole: false}
+      models:
+        - id: llama3.1:8b                 # each of pi-ai's Model in part, as models.json has it:
+          name: Llama 3.1 8B              # name, api, baseUrl, reasoning, input, cost,
+          contextWindow: 128000           # contextWindow, maxTokens, headers, compat, ...
+          maxTokens: 32000
+  ```
+
+  A model says what pi-ai's `Model` has, its id first; what it leaves out
+  is as pi has it: its name its id, no reasoning, text in, no cost, a
+  context window of 128000 and 16384 tokens out; its API, place, headers
+  and compatibility settings over its provider's. A provider without an
+  `apiKey` has no public credential until an admin logs in to it, `fleet
+  models login <provider> --public`.
+- **Lanes** (`models/lanes.ts`): `lanes` in the config file, a whole number
+  of at least 1, caps the calls that run at once, one pool for every call of
+  every user, first come first served; none said, there is no cap. A call
+  holds a lane from before it reaches its provider until its response ends,
+  however it ends, the caller gone among the ways; a call given up while it
+  waits takes none. A call that waits for a lane is answered once it has
+  one.
+- **One attempt a call.** The gateway asks the provider once for each call,
+  pi-ai's own retries off: a caller that would try again calls again, so
+  each attempt takes its lane and has its usage.
+- **Usage** (`models/usage.ts`): each call's usage as pi-ai reports it, its
+  tokens and their cost, with the user, the run if the call named one, the
+  provider, the model and how it ended, pi-ai's stop reason, `stop`,
+  `length`, `toolUse`, `error` or `aborted`, a JSON line each, appended to
+  `models/usage.jsonl` in the gateway's home, its user's alone. Nothing reads
+  it yet but a person.
+- **A login's installation id**, which some of pi-ai's logins say, such as
+  Sign in with ChatGPT's, is the gateway's own, made once and kept in
+  `models/device-id`.
+- **The fleet SDK's endpoint** (docs/fleet/index.md) is where a pi-ai
+  pi-messages client calls the models from a client: `baseUrl`, `apiKey`,
+  and a WHATWG `fetch` that reaches the gateway at its address, a socket or
+  a TCP port, over the client's own connection.
+
+## Not yet
+
+- Budgets: the usage log is kept, and nothing limits a user's calls by it.
+- A model's description is pi-ai's catalog as the gateway has it; the
+  catalogs of pi-ai's dynamic providers are not refreshed.
+- A custom provider's `apiKey` is an environment variable's name or the key
+  itself; pi's `!command` form, a command's output, is not taken.
+
+## Built on
+
+- pi-ai, `@earendil-works/pi-ai`: its `Models` collections, providers,
+  `createProvider`, API implementations, `CredentialStore`, logins and
+  refreshes, and its pi-messages wire, whose events the gateway sends as its
+  own client reads them.
+- The services' registrations, for whether a call's run is of a service the
+  caller's user serves (docs/fleet-gateway/services/index.md).

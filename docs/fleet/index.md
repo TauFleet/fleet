@@ -1,10 +1,12 @@
 # fleet
 
 The fleet SDK, `@sleepymug/fleet`, the gateway's client: what a harness
-uses of the gateway's boxes, their lives and their API; what a fleet server
+uses of the gateway's boxes, their lives and their API, and of its models,
+the credentials it calls them with and where a pi-ai client calls them
+(docs/fleet-gateway/models.md); what a fleet server
 serves its service to the gateway with; who calls a service, as the gateway
 says (docs/fleet-gateway/index.md); and the command `fleet`, built on it,
-which shows and drives the gateway's boxes, images and services
+which shows and drives the gateway's boxes, images, services and models
 (docs/fleet/cli/index.md). It holds one HTTP/2 connection to the gateway's
 clients' socket, dialed again as a call needs it once it is lost, which
 carries every call the client makes; a service it serves goes over a tunnel
@@ -31,11 +33,12 @@ await fleet.close()                                      // what the client held
 |---|---|
 | `Fleet.connect({ address?, token?, log? })` | Connect to the gateway at its address, or at `address`, a socket's path or a URL, `http://host:port` or `https://host:port`, which must answer now, else `FleetUnreachable`; saying `token`, a user's, on every call and tunnel, or the token said with its address, none with `address` given ([Design](#design)); a refusal is the gateway's `ConnectError`, as `unauthenticated` for a token the gateway knows no user by; `log` is told what goes wrong outside a call, as a tunnel lost. |
 | `boxes`, `images`, `services` | The gateway's own API, `fleet.gateway.v1.Boxes`, `Images` and `Services`, as Connect clients. |
+| `models` | The gateway's models, a `FleetModels` ([Models](#models)). |
 | `create(spec)` | `Boxes.Create`: a box, stopped, as a `FleetBox`. |
 | `list(labels?)`, `imageList()`, `serviceList()` | `Boxes.List`, `Images.List` and `Services.List`. |
 | `box(id)` | A `FleetBox`, to ask of. |
 | `client(name, Service)` | A service's client, which calls it through the gateway as a client. |
-| `serve(definition)` | Serve a service to the gateway (docs/fleet-gateway/services/index.md), of its `kind`, `plain`, `arun-backend` or `tau-runner` (docs/fleet-gateway/agents.md), and settle once it is registered, its `Registration`, `{ spec, close() }`. |
+| `serve(definition)` | Serve a service to the gateway (docs/fleet-gateway/services/index.md), an arun backend if it serves arun's API (docs/fleet-gateway/arun.md), and settle once it is registered, its `Registration`, `{ spec, close() }`. |
 | `close()` | Close the client: its services' tunnels, its watches, and its connection. |
 
 `FleetBox`:
@@ -50,11 +53,36 @@ await fleet.close()                                      // what the client held
 | `put(archive, to)`, `putPath(from, to)` | A tar archive, or a folder's contents or a file on this machine, into a folder of the box. |
 | `get(from)`, `getPath(from, to)`, `getFile(from, to)` | A folder of the box, or a file, as a tar archive, or into a folder or a file here. |
 
+### Models
+
+`fleet.models`, a `FleetModels`, the gateway's models
+(docs/fleet-gateway/models.md), with no part of pi-ai in it:
+
+| Member | What it does |
+|---|---|
+| `list()` | `Models.List`: the models the caller can use now, each `{ id, description }`, its id, `<provider>/<model>`, and pi-ai's description of it, its `Model`, as an object. |
+| `providers()` | `Models.Providers`: every provider, `{ name, title, auth, credential }`, its ways of having a credential, each `{ method, name, loginLabel?, login }`, `method` `'api_key'` or `'oauth'`, and whose credential the caller's calls of it use, `'own'`, `'public'` or `'none'`. |
+| `login(provider, method, interaction, { public? })` | `Models.Login`: pi-ai's login of `provider`, by `method`, `'api_key'` or `'oauth'`, run by the gateway, `interaction` shaped as pi-ai's `AuthInteraction`, `{ prompt, notify, signal? }`, so that a pi-ai caller passes its own: told each event, asked each prompt, a prompt withdrawn aborting its `signal`, and `signal` cancelling the login; it settles with the credential stored, `{ provider, method, public }`, the caller's own, or, `public`, an admin's, the public one; a prompt the interaction fails fails the login with its error. |
+| `logout(provider, { public? })` | `Models.Logout`: drop the caller's own credential, or the public one. |
+| `endpoint` | Where a pi-ai pi-messages client calls a model, `{ baseUrl, apiKey, fetch }`: `baseUrl`, the gateway's origin and `/models`, its models' `baseUrl`; `apiKey`, the client's token; and `fetch`, a WHATWG fetch that reaches the gateway at its address, a socket or a TCP port, plain or TLS, over the client's own connection, its response's body streaming as it comes, and aborting its signal cancelling it. A model's id is the gateway's, `<provider>/<model>`; the header `fleet-run` names the run a call is for. |
+| `api` | `fleet.gateway.v1.Models`, as a Connect client. |
+
+```ts
+import { stream } from '@earendil-works/pi-ai/api/pi-messages'
+
+const { baseUrl, apiKey, fetch } = fleet.models.endpoint
+const model = { id: 'anthropic/claude-sonnet-4-5', api: 'pi-messages', provider: 'fleet', baseUrl, /* … */ }
+const response = await stream(model, context, { apiKey, fetch, headers: { 'fleet-run': 'tau/run-1' } }).result()
+```
+
 A server reads who calls with `callerOf(ctx)`, a `fleet.gateway.v1.Caller`, a
 box, or a client; `boxOf(ctx)`, the box's `{ id, labels, owner }`, a call
 from elsewhere refused; and `userOf(ctx)`, the id of the user every call
 is of, the box's owner, or the client's user
 (docs/fleet-gateway/services/index.md).
+`ARUN_SERVICE`, `ARUN_API` and `isArunBackend(services)` are
+fleet-protocol's (docs/fleet-protocol/index.md): the gateway's own service,
+and whether a service is an arun backend.
 The gateway's failures are `ConnectError`s, whose reason `reasonOf(error)`
 gives, a `Reason`: `NO_BOX`, `BOX_GONE`, `NOT_STARTED`, `NO_SERVICE`,
 `UNKNOWN_SPEC`, `NO_PACKAGE`, `NAME_TAKEN`, `NO_IMAGE` or `NOT_COMPATIBLE`,

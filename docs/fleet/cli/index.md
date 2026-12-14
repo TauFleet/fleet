@@ -2,8 +2,9 @@
 
 `fleet`, the gateway's clients' command (docs/fleet-gateway/index.md): it
 shows the gateway's boxes, images and services, makes, starts, stops and
-removes boxes, runs programs and shells in them, and checks, admits and
-forgets the images boxes run.
+removes boxes, runs programs and shells in them, checks, admits and
+forgets the images boxes run, and shows the models one can use and their
+providers, logging in to and out of them (docs/fleet-gateway/models.md).
 
 ## Provides
 
@@ -23,7 +24,7 @@ fleet box sh <box> [-- <program> [<arg>...]]
                               a terminal in a box, started first if it is
                               not, its shell by default
 fleet service list [--json]   list the services, one's own and the public:
-                              name, mode, kind, commands, what each is
+                              name, mode, commands, what each is
 fleet image check <image>     check an image Docker has against what a box
                               needs, and exit 1 unless it has it all
 fleet image admit <name> <image> [--description <text>]
@@ -33,6 +34,19 @@ fleet image admit <name> <image> [--description <text>]
                               README's
 fleet image list [--json]     list the images admitted: name, image, Node
 fleet image rm <name>...      forget images' names
+fleet models [--json]         list the models one can use now: id, context
+                              window, name
+fleet models providers [--json]
+                              list the providers: name, whose credential
+                              one's calls use, own, public or none, how one
+                              logs in, what each is
+fleet models login <provider> [--api-key|--oauth] [--public]
+                              log in to a provider, here, its credential
+                              one's own, or, --public, every user's that has
+                              none of its own, an admin's to set
+fleet models logout <provider> [--public]
+                              drop one's own credential for a provider, or
+                              the public one
 ```
 
 - The commands reach the gateway, which `fleet-gateway` runs
@@ -70,6 +84,20 @@ fleet image rm <name>...      forget images' names
   `fleet-gateway`'s to name.
 - `box exec` and `box sh` start the box if it is not started, and leave it
   running; `box sh` puts this terminal in raw mode, and follows its size.
+- `models login` runs the provider's login, pi-ai's, in the gateway, and
+  talks with it here: it prints what the login tells on stderr, a note and
+  its links, a page to open in a browser, a device code and where to enter
+  it, its progress, and reads each answer it asks from stdin, a secret not
+  shown as it is typed, a choice by its number or its id; a login whose
+  browser is sent back to the gateway's machine, which a browser here may not
+  reach, also asks for the code or the address it was sent back to, which is
+  pasted here. It logs in by the provider's one way, or by `--api-key` or
+  `--oauth`, said for a provider that has both. An interrupt gives it up.
+  `--public` sets, or `logout --public` drops, the credential of every user
+  that has none of its own, an admin's.
+- `models providers` says, of each provider, whose credential one's calls
+  use: `own`, `public`, an admin's or the gateway environment's, or `none`,
+  its models then not among those `models` lists.
 - `--json` prints what the gateway answers, as JSON, in place of the table.
 - Exit codes: `0` on success, or `box exec`'s and `box sh`'s program's own;
   `1` when an operation fails, an image checked is not compatible, no

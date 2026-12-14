@@ -2,8 +2,8 @@
 
 The gateway, `fleet-gateway`, which keeps the boxes, Docker containers each
 with fleet's helper, which it copies in from what is installed, the images
-they run, and the services that plug into them (docs/fleet-gateway/index.md);
-and its clients' command, `fleet`.
+they run, and the services that plug into them, and calls models for its
+users (docs/fleet-gateway/index.md); and its clients' command, `fleet`.
 
 On linux, with Docker on the PATH:
 
@@ -93,6 +93,33 @@ On linux, with Docker on the PATH:
    printf 'address: https://fleet.example:7443\ntoken: fleet_…\n' > ~/.config/fleet/config.yaml
    chmod 600 ~/.config/fleet/config.yaml
    fleet box list
+   ```
+
+6. If wanted, its models (docs/fleet-gateway/models.md): signed in to a
+   provider, once, by an admin for every user, or by each user for itself,
+   with the provider's own login, run by the gateway, from wherever the
+   client is, the gateway keeping the credential:
+
+   ```
+   fleet models providers                       # each provider, and whose credential one's calls use
+   fleet models login anthropic --oauth --public   # every user's, an admin's to set
+   fleet models login openai --api-key             # one's own
+   fleet models
+   ```
+
+   A key in the gateway's environment, as `ANTHROPIC_API_KEY`, is a public
+   credential too; and a local server, or another OpenAI-compatible one, is
+   a custom provider in the gateway's config file, with `lanes`, how many
+   calls of models run at once:
+
+   ```yaml
+   lanes: 4
+   providers:
+     local:
+       api: openai-completions
+       baseUrl: http://localhost:11434/v1
+       apiKey: OLLAMA_API_KEY
+       models: [{id: llama3.1:8b, contextWindow: 128000}]
    ```
 
 - The helper the gateway copies into each box is fleet-box as installed

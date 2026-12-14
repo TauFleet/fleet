@@ -2,7 +2,8 @@
 /**
  * `fleet` (docs/fleet/cli/index.md), the gateway's clients: they list, make,
  * start, stop and remove boxes, run programs and shells in them, check,
- * admit, list and forget the images boxes run, and list the services.
+ * admit, list and forget the images boxes run, list the services, and list
+ * the models and providers, logging in to and out of them.
  * @module @sleepymug/fleet/cli/main
  */
 
@@ -10,10 +11,11 @@ import {parseArgs} from 'node:util';
 import {
   BoxState,
   type CheckImageResponse,
-  ServiceKind,
 } from '@sleepymug/fleet-protocol/gateway';
 import {reportOf} from '../errors.ts';
 import {Fleet} from '../fleet.ts';
+import type {AuthType} from '../models.ts';
+import {terminalInteraction} from './login.ts';
 import {shell} from './shell.ts';
 
 const USAGE = `Usage: fleet <command>
@@ -34,7 +36,7 @@ Commands:
                                 a terminal in a box, started first if it is
                                 not, its shell by default
   service list [--json]         list the services, one's own and the public:
-                                name, mode, kind, commands, what each is
+                                name, mode, commands, what each is
   image check <image>           check an image Docker has against what a box
                                 needs, and exit 1 unless it has it all
   image admit <name> <image> [--description <text>]
@@ -44,6 +46,18 @@ Commands:
                                 README's
   image list [--json]           list the images admitted: name, image, Node
   image rm <name>...            forget images' names
+  models [--json]               list the models one can use now: id, name,
+                                context window
+  models providers [--json]     list the providers: name, whose credential
+                                one's calls use, own, public or none, how
+                                one logs in, what each is
+  models login <provider> [--api-key|--oauth] [--public]
+                                log in to a provider, here, its credential
+                                one's own, or, --public, every user's that
+                                has none of its own, an admin's to set
+  models logout <provider> [--public]
+                                drop one's own credential for a provider, or
+                                the public one
 
 The commands reach the gateway, which fleet-gateway runs, at $FLEET_ADDRESS,
 a socket's path or a URL, http://host:port or https://host:port, saying a
@@ -94,6 +108,7 @@ function pairs(
 }
 
 const commands: Record<string, (args: string[]) => Promise<void>> = {
+  models,
   async box(args) {
     const [verb, ...rest] = args;
     switch (verb) {
@@ -265,7 +280,6 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
           `${JSON.stringify(
             services.map(service => ({
               ...service,
-              kind: kindName(service.kind),
               $typeName: undefined,
             })),
             null,
@@ -275,11 +289,10 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
         return;
       }
       table([
-        ['SERVICE', 'MODE', 'KIND', 'COMMANDS', 'WHAT IT IS'],
+        ['SERVICE', 'MODE', 'COMMANDS', 'WHAT IT IS'],
         ...services.map(service => [
           service.name,
           service.public ? 'public' : 'private',
-          kindName(service.kind),
           service.commands.map(command => command.name).join(' ') || '-',
           service.description,
         ]),
@@ -400,6 +413,156 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
   },
 };
 
+/** `fleet models`: the models one can use, and their providers. */
+async function models(args: string[]): Promise<void> {
+  const [verb, ...rest] = args;
+  if (verb === undefined || verb.startsWith('-')) {
+    const {values, positionals} = parseArgs({
+      args,
+      allowPositionals: true,
+      options: {json: {type: 'boolean'}},
+    });
+    if (positionals.length > 0) {
+      throw new UsageError('models takes no arguments');
+    }
+    await withClient(async fleet => {
+      const list = await fleet.models.list();
+      if (values.json === true) {
+        process.stdout.write(`${JSON.stringify(list, null, 2)}\n`);
+        return;
+      }
+      table([
+        ['MODEL', 'CONTEXT', 'NAME'],
+        ...list.map(({id, description}) => [
+          id,
+          String(description.contextWindow ?? '-'),
+          String(description.name ?? ''),
+        ]),
+      ]);
+    });
+    return;
+  }
+  switch (verb) {
+    case 'providers': {
+      const {values, positionals} = parseArgs({
+        args: rest,
+        allowPositionals: true,
+        options: {json: {type: 'boolean'}},
+      });
+      if (positionals.length > 0) {
+        throw new UsageError('models providers takes no arguments');
+      }
+      await withClient(async fleet => {
+        const providers = await fleet.models.providers();
+        if (values.json === true) {
+          process.stdout.write(`${JSON.stringify(providers, null, 2)}\n`);
+          return;
+        }
+        table([
+          ['PROVIDER', 'CREDENTIAL', 'LOGIN', 'WHAT IT IS'],
+          ...providers.map(provider => [
+            provider.name,
+            provider.credential,
+            provider.auth
+              .filter(option => option.login)
+              .map(option => FLAGS[option.method])
+              .join(' ') || '-',
+            provider.title,
+          ]),
+        ]);
+      });
+      return;
+    }
+    case 'login': {
+      const {values, positionals} = parseArgs({
+        args: rest,
+        allowPositionals: true,
+        options: {
+          'api-key': {type: 'boolean'},
+          oauth: {type: 'boolean'},
+          public: {type: 'boolean'},
+        },
+      });
+      const [provider] = positionals;
+      if (provider === undefined || positionals.length > 1) {
+        throw new UsageError('models login takes one provider');
+      }
+      if (values['api-key'] === true && values.oauth === true) {
+        throw new UsageError(
+          'models login takes --api-key or --oauth, not both',
+        );
+      }
+      await withClient(async fleet => {
+        const method =
+          values.oauth === true
+            ? 'oauth'
+            : values['api-key'] === true
+              ? 'api_key'
+              : await methodOf(fleet, provider);
+        const stored = await fleet.models.login(
+          provider,
+          method,
+          terminalInteraction(),
+          {public: values.public === true},
+        );
+        process.stdout.write(
+          stored.public
+            ? `set the public credential of ${stored.provider}\n`
+            : `logged in to ${stored.provider}\n`,
+        );
+      });
+      return;
+    }
+    case 'logout': {
+      const {values, positionals} = parseArgs({
+        args: rest,
+        allowPositionals: true,
+        options: {public: {type: 'boolean'}},
+      });
+      const [provider] = positionals;
+      if (provider === undefined || positionals.length > 1) {
+        throw new UsageError('models logout takes one provider');
+      }
+      await withClient(async fleet => {
+        await fleet.models.logout(provider, {public: values.public === true});
+      });
+      return;
+    }
+    default:
+      throw new UsageError(`no command models ${verb}`);
+  }
+}
+
+/** The flag of each way of logging in. */
+const FLAGS: Readonly<Record<AuthType, string>> = {
+  api_key: '--api-key',
+  oauth: '--oauth',
+};
+
+/**
+ * How `provider` is logged in to when the command line says not: the one
+ * way it has.
+ */
+async function methodOf(fleet: Fleet, provider: string): Promise<AuthType> {
+  const found = (await fleet.models.providers()).find(
+    ({name}) => name === provider,
+  );
+  if (found === undefined) throw new Error(`no provider ${provider}`);
+  const ways = found.auth.filter(option => option.login);
+  const [only] = ways;
+  if (only === undefined) {
+    throw new Error(
+      `one logs in to ${provider} in no way; its credential is the gateway environment's`,
+    );
+  }
+  if (ways.length > 1) {
+    throw new UsageError(
+      `${provider} takes ${ways.map(way => `${FLAGS[way.method]} (${way.loginLabel ?? way.name})`).join(' or ')}: say which`,
+    );
+  }
+  return only.method;
+}
+
 /** The compatibility check's report of `image`, a requirement a line. */
 function printReport(image: string, report: CheckImageResponse): void {
   process.stdout.write(`${image}  ${report.id}\n`);
@@ -450,16 +613,4 @@ try {
     `fleet: ${messageOf(error)}${usage ? '\nRun `fleet --help` for the commands.' : ''}\n`,
   );
   process.exitCode = usage ? 2 : 1;
-}
-
-/** A service's kind, as a definition names it. */
-function kindName(kind: ServiceKind): string {
-  switch (kind) {
-    case ServiceKind.ARUN_BACKEND:
-      return 'arun-backend';
-    case ServiceKind.TAU_RUNNER:
-      return 'tau-runner';
-    default:
-      return 'plain';
-  }
 }

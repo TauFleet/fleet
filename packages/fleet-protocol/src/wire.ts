@@ -9,6 +9,9 @@
  *   carries to the box's helper.
  * - `/services/<name>/<package>.<Service>/<Method>`: a service, which the
  *   gateway carries to its server, saying who calls in {@link HEADERS}.caller.
+ * - {@link MESSAGES_PATH}: a call of a model, in pi-ai's own wire,
+ *   pi-messages, which the gateway serves itself, the run it is for in
+ *   {@link HEADERS}.run.
  * - {@link TUNNEL_PATH}: a tunnel, a WebSocket speaking {@link
  *   TUNNEL_PROTOCOL}.
  * @module @sleepymug/fleet-protocol/wire
@@ -54,6 +57,11 @@ export const HEADERS = {
   caller: 'fleet-caller-bin',
   /** A refused tunnel: why, a `Reason`'s name. */
   reason: 'fleet-reason',
+  /**
+   * A call of a model, at {@link MESSAGES_PATH}: the arun run it is for, as
+   * the gateway's service `arun` names it, `<service>/<id>`.
+   */
+  run: 'fleet-run',
 } as const;
 
 /**
@@ -90,12 +98,26 @@ export function boxPath(id: string): string {
 }
 
 /**
- * Where a call goes, by its path: a service's, a box's, or the gateway's own.
+ * The base of the gateway's models' wire, pi-messages, as a pi-messages
+ * client is given it, which calls {@link MESSAGES_PATH}.
+ */
+export const MODELS_PATH = '/models';
+
+/**
+ * Where a model is called, in pi-ai's own wire, pi-messages: `POST`, its
+ * answer a stream of server-sent events.
+ */
+export const MESSAGES_PATH = '/models/messages';
+
+/**
+ * Where a call goes, by its path: a service's, a box's, the gateway's own
+ * API, or its models' wire.
  */
 export type Route =
   | {kind: 'service'; name: string; path: string}
   | {kind: 'box'; box: string; path: string}
-  | {kind: 'gateway'; path: string};
+  | {kind: 'gateway'; path: string}
+  | {kind: 'models'; path: string};
 
 /**
  * Where a call to `path` goes, the rest of the path what its server is asked; a
@@ -104,9 +126,11 @@ export type Route =
 export function routeOf(path: string): Route | undefined {
   const match = /^\/(services|boxes)\/([^/]*)(\/.*)$/u.exec(path);
   if (match === null) {
-    return path.startsWith('/fleet.gateway.v1.')
-      ? {kind: 'gateway', path}
-      : undefined;
+    if (path.startsWith('/fleet.gateway.v1.')) return {kind: 'gateway', path};
+    if (path.startsWith(`${MODELS_PATH}/`)) {
+      return {kind: 'models', path: path.slice(MODELS_PATH.length)};
+    }
+    return undefined;
   }
   const [, kind, name = '', rest = ''] = match;
   if (kind === 'services') {

@@ -1,0 +1,243 @@
+syntax = "proto3";
+
+package fleet.gateway.v1;
+
+// The models the gateway calls for its users, through pi-ai, which runs in
+// the gateway, and the credentials it calls them with: each user's own, and
+// the public ones, which an admin sets, or the gateway's own environment
+// gives. A call made by a user uses its own credential for the model's
+// provider, else the public one. A model is called with pi-ai's own wire,
+// pi-messages, at /models/messages, not here (docs/fleet-gateway/models.md).
+service Models {
+  // The models the caller can use now: those of each provider it has a
+  // credential for, its own or the public one, by provider, then by id.
+  rpc List(ListModelsRequest) returns (ListModelsResponse);
+  // Every provider the gateway offers, by name: how one logs in to it, and
+  // whose credential the caller's calls of it use.
+  rpc Providers(ListProvidersRequest) returns (ListProvidersResponse);
+  // Log in to a provider, with pi-ai's login of it, and keep the credential
+  // it gives: the caller's own, or the public one, an admin's to set. The
+  // first request says what to log in to; the gateway then relays what the
+  // login tells the user and each prompt it asks, which the client answers
+  // by the prompt's id, and ends with the credential stored, or fails as
+  // the login does. Cancelling the call cancels the login.
+  rpc Login(stream LoginRequest) returns (stream LoginResponse);
+  // Drop the caller's own credential for a provider, or the public one, an
+  // admin's to drop; a credential the gateway's environment gives stays.
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+}
+
+// A model, as the gateway calls it.
+message Model {
+  // Its id as a call names it: its provider's name, `/`, and its id there,
+  // such as `anthropic/claude-sonnet-4-5`.
+  string id = 1;
+  // pi-ai's description of it, its `Model`, as JSON: its name, its API,
+  // its context window, what it takes in, whether it reasons, its cost;
+  // without the headers its provider is called with.
+  string description = 2;
+}
+
+message ListModelsRequest {}
+
+message ListModelsResponse {
+  repeated Model models = 1;
+}
+
+// How one logs in to a provider.
+enum AuthMethod {
+  AUTH_METHOD_UNSPECIFIED = 0;
+  // An API key, or what the provider takes in its place, as pi-ai asks it.
+  AUTH_METHOD_API_KEY = 1;
+  // pi-ai's OAuth login of the provider, in a browser, or with a device
+  // code.
+  AUTH_METHOD_OAUTH = 2;
+}
+
+// Whose credential a caller's calls of a provider use.
+enum CredentialSource {
+  CREDENTIAL_SOURCE_UNSPECIFIED = 0;
+  // None: the caller cannot call its models.
+  CREDENTIAL_SOURCE_NONE = 1;
+  // The caller's own.
+  CREDENTIAL_SOURCE_OWN = 2;
+  // The public one, an admin's, or the gateway's own environment's.
+  CREDENTIAL_SOURCE_PUBLIC = 3;
+}
+
+// A provider, as the gateway offers it.
+message Provider {
+  // Its id, which its models' ids begin with, such as `anthropic`: pi-ai's,
+  // or a custom provider's, as the gateway's config names it.
+  string name = 1;
+  // What pi-ai calls it, for a person, such as `Anthropic`.
+  string title = 2;
+  // The ways its credentials are had, as pi-ai has them: an API key, OAuth,
+  // or both.
+  repeated AuthOption auth = 3;
+  // Whose credential the caller's calls of it use.
+  CredentialSource credential = 4;
+}
+
+// A way a provider's credential is had.
+message AuthOption {
+  AuthMethod method = 1;
+  // pi-ai's name for it, such as `Anthropic API key`, or `Anthropic (Claude
+  // Pro/Max)`.
+  string name = 2;
+  // What a choice of it is labelled, as pi-ai has an OAuth login labelled,
+  // such as `Sign in with ChatGPT`; empty for none.
+  string login_label = 3;
+  // Whether one logs in by it; one that is not is had from the gateway's
+  // environment alone, as a cloud's ambient credentials.
+  bool login = 4;
+}
+
+message ListProvidersRequest {}
+
+message ListProvidersResponse {
+  repeated Provider providers = 1;
+}
+
+message LoginRequest {
+  oneof step {
+    // What to log in to, first, and once.
+    LoginStart start = 1;
+    // The answer to a prompt the gateway relayed.
+    PromptAnswer answer = 2;
+  }
+}
+
+// What to log in to.
+message LoginStart {
+  // The provider, by its name.
+  string provider = 1;
+  AuthMethod method = 2;
+  // Whether the credential is the public one, which every user's calls use
+  // that has none of its own, an admin's to set; else the caller's own.
+  bool public = 3;
+}
+
+// The answer to a prompt.
+message PromptAnswer {
+  // The prompt's id.
+  uint32 prompt = 1;
+  // What was entered, or, for a choice, the id of the option chosen.
+  string value = 2;
+}
+
+message LoginResponse {
+  oneof step {
+    // Something the login tells the user.
+    AuthEvent event = 1;
+    // A question the login asks, which the client answers by its id.
+    AuthPrompt prompt = 2;
+    // The id of a prompt the login no longer waits on, as one for a code
+    // pasted once the browser reached the login's own callback: its answer
+    // is not read.
+    uint32 withdrawn = 3;
+    // The credential stored, last.
+    StoredCredential done = 4;
+  }
+}
+
+// Something a login tells the user, as pi-ai's `AuthEvent` has it.
+message AuthEvent {
+  oneof event {
+    AuthInfo info = 1;
+    AuthUrl auth_url = 2;
+    DeviceCode device_code = 3;
+    // How the login goes, such as `Exchanging authorization code for
+    // tokens...`.
+    string progress = 4;
+  }
+}
+
+// A note, with links to what it speaks of.
+message AuthInfo {
+  string message = 1;
+  repeated AuthLink links = 2;
+}
+
+message AuthLink {
+  string url = 1;
+  // What it is; empty for none.
+  string label = 2;
+}
+
+// A page to open in a browser, to sign in.
+message AuthUrl {
+  string url = 1;
+  // What to do there; empty for nothing more.
+  string instructions = 2;
+}
+
+// A code to enter on a page, to sign in from another device.
+message DeviceCode {
+  string user_code = 1;
+  string verification_uri = 2;
+  // Whether to offer to open the page; pi-ai's default, unset, is yes.
+  optional bool open_browser_on_confirm = 3;
+  // Whether to offer to copy the code; pi-ai's default, unset, is yes.
+  optional bool copy_code_on_confirm = 4;
+  // How often the login checks whether the code was entered, in seconds;
+  // 0 for unsaid.
+  uint32 interval_seconds = 5;
+  // How long the code lasts, in seconds; 0 for unsaid.
+  uint32 expires_in_seconds = 6;
+}
+
+// What a prompt asks for.
+enum PromptKind {
+  PROMPT_KIND_UNSPECIFIED = 0;
+  // Text, shown as it is typed.
+  PROMPT_KIND_TEXT = 1;
+  // A secret, as an API key, hidden as it is typed.
+  PROMPT_KIND_SECRET = 2;
+  // One of the options, answered by its id.
+  PROMPT_KIND_SELECT = 3;
+  // A code, or the address the browser was sent back to, pasted from the
+  // browser, for when it cannot reach the login's own callback, as when the
+  // gateway is on another machine.
+  PROMPT_KIND_MANUAL_CODE = 4;
+}
+
+// A question a login asks, as pi-ai's `AuthPrompt` has it.
+message AuthPrompt {
+  // Its id, which its answer names, one a prompt in the login.
+  uint32 id = 1;
+  PromptKind kind = 2;
+  string message = 3;
+  // What an answer looks like; empty for nothing said.
+  string placeholder = 4;
+  // A choice's options.
+  repeated PromptOption options = 5;
+}
+
+// An option of a choice.
+message PromptOption {
+  // What answers it.
+  string id = 1;
+  string label = 2;
+  // More of what it is; empty for nothing more.
+  string description = 3;
+}
+
+// A credential stored, without its secrets.
+message StoredCredential {
+  // The provider, by its name.
+  string provider = 1;
+  AuthMethod method = 2;
+  // Whether it is the public one; else the caller's own.
+  bool public = 3;
+}
+
+message LogoutRequest {
+  // The provider, by its name.
+  string provider = 1;
+  // Whether to drop the public credential, an admin's to drop; else the
+  // caller's own.
+  bool public = 2;
+}
+
+message LogoutResponse {}

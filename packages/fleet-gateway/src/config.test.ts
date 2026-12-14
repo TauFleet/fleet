@@ -81,6 +81,7 @@ test('the command line comes first, then $FLEET_HOME, then the file, then the de
       image: 'node:26.9.0-trixie',
       driver: 'local',
       auth: {kind: 'file', path: join(dir, 'team.json')},
+      providers: {},
     },
   );
   assert.deepEqual(
@@ -117,5 +118,41 @@ test('the command line comes first, then $FLEET_HOME, then the file, then the de
     image: DEFAULT_IMAGE,
     driver: 'docker',
     auth: {kind: 'file', path: join(dir, 'users.json')},
+    providers: {},
+  });
+});
+
+test("the config file says the models' lanes, and their custom providers, as pi's models.json has them", async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'fleet-config-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const file = join(dir, 'config.yaml');
+  await writeFile(
+    file,
+    [
+      'lanes: 4',
+      'providers:',
+      '  local:',
+      '    api: openai-completions',
+      '    baseUrl: http://localhost:11434/v1',
+      '    apiKey: OLLAMA_API_KEY',
+      '    compat: {supportsDeveloperRole: false}',
+      '    models:',
+      '      - id: llama3.1:8b',
+      '        name: Llama 3.1 8B',
+      '        contextWindow: 128000',
+    ].join('\n'),
+  );
+  const {lanes, providers} = mergeConfig([await loadGatewayConfig(file)]);
+  assert.equal(lanes, 4);
+  assert.deepEqual(providers, {
+    local: {
+      api: 'openai-completions',
+      baseUrl: 'http://localhost:11434/v1',
+      apiKey: 'OLLAMA_API_KEY',
+      compat: {supportsDeveloperRole: false},
+      models: [
+        {id: 'llama3.1:8b', name: 'Llama 3.1 8B', contextWindow: 128000},
+      ],
+    },
   });
 });

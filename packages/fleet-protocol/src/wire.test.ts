@@ -5,6 +5,7 @@ import {
   boxPath,
   decodeCaller,
   encodeCaller,
+  MESSAGES_PATH,
   routeOf,
   servicePath,
   tokenOf,
@@ -24,6 +25,7 @@ test("a call's path says where it goes, a service or box not named rightly nowhe
     kind: 'gateway',
     path: '/fleet.gateway.v1.Boxes/List',
   });
+  assert.deepEqual(routeOf(MESSAGES_PATH), {kind: 'models', path: '/messages'});
   assert.equal(routeOf('/services/Notes/x.Y/Z'), undefined);
   assert.equal(routeOf('/boxes/box-1/fleet.box.v1.Box/Exec'), undefined);
   assert.equal(routeOf('/elsewhere'), undefined);
