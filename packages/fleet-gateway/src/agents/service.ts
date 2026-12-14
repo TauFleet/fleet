@@ -13,16 +13,11 @@
 import {createRequire} from 'node:module';
 import {dirname} from 'node:path';
 import {create} from '@bufbuild/protobuf';
-import {FileDescriptorSetSchema} from '@bufbuild/protobuf/wkt';
+import {Agents, Runs} from '@sleepymug/arun/rpc';
 import {
-  Agents,
-  descriptors as arunDescriptors,
-  Runs,
-} from '@sleepymug/arun/rpc';
-import {
-  descriptors as tauDescriptors,
   FLEET_SERVICE,
   Registry,
+  routesDescriptors,
   Taus,
 } from '@sleepymug/tau/rpc';
 import {
@@ -70,16 +65,10 @@ const ENV: Record<string, string> = {TAU_ADAPTOR: 'fleet'};
 
 /** The service's spec, its package the one of digest `pkg`. */
 export function tauServiceRequest(pkg: string): StageServiceRequest {
-  const files = new Map(
-    [...arunDescriptors().file, ...tauDescriptors().file].map(file => [
-      file.name,
-      file,
-    ]),
-  );
   return create(StageServiceRequestSchema, {
     name: TAU_SERVICE,
     description: DESCRIPTION,
-    schema: create(FileDescriptorSetSchema, {file: [...files.values()]}),
+    schema: routesDescriptors(),
     services: [Agents, Runs, Taus, Registry].map(({typeName}) => typeName),
     package: pkg,
     env: ENV,

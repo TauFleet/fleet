@@ -3,12 +3,10 @@ import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
-import {create} from '@bufbuild/protobuf';
-import {FileDescriptorSetSchema} from '@bufbuild/protobuf/wkt';
 import type {HandlerContext} from '@connectrpc/connect';
 import {
   Agents,
-  descriptors as arunDescriptors,
+  descriptors,
   routes as arunRoutes,
   Runs,
 } from '@sleepymug/arun/rpc';
@@ -19,8 +17,8 @@ import {createClient, type TauClient} from '@sleepymug/tau';
 import {loadTau, packTau} from '@sleepymug/tau/format';
 import {
   createRpcAdaptor,
-  descriptors as tauDescriptors,
   routes as tauRoutes,
+  routesDescriptors,
   Taus,
 } from '@sleepymug/tau/rpc';
 import {MemoryUsers} from '../auth/memory.ts';
@@ -88,11 +86,7 @@ async function backend(
   await fleet.serve({
     name,
     description: `The agents of ${name}.`,
-    schema: runner
-      ? create(FileDescriptorSetSchema, {
-          file: [...arunDescriptors().file, ...tauDescriptors().file],
-        })
-      : arunDescriptors(),
+    schema: runner ? routesDescriptors() : descriptors(),
     services: runner ? [Agents, Runs, Taus] : [Agents, Runs],
     kind,
     public: isPublic,
