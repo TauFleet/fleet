@@ -7,18 +7,29 @@ users (docs/fleet-gateway/index.md); and its clients' command, `fleet`.
 
 On linux, with Docker on the PATH:
 
-1. The gateway, and its clients' command, `fleet`; and, if wanted, the
-   example service, fleet-notes, whose client, `@fleet/notes`, every box
-   made with it then has (https://github.com/TauFleet/notes):
+1. The gateway, `fleet-gateway`:
 
    ```
-   npm install --global @sleepymug/fleet-gateway @sleepymug/fleet @sleepymug/fleet-notes
+   npm install --global @sleepymug/fleet-gateway
    ```
 
-   A client elsewhere on the host needs `@sleepymug/fleet` alone.
+   Its clients' command, `fleet`, and the SDK, on this machine as on any
+   other a client is on:
 
-   With pnpm, `pnpm approve-builds --global` for node-pty, which the gateway
-   runs a local box's terminals with.
+   ```
+   npm install --global @sleepymug/fleet
+   ```
+
+   And, if wanted, the example service, fleet-notes, whose client,
+   `@fleet/notes`, every box made with it then has
+   (https://github.com/TauFleet/notes):
+
+   ```
+   npm install --global @sleepymug/fleet-notes
+   ```
+
+   pnpm's `pnpm add --global` installs each the same; none needs its build
+   scripts approved.
 
 2. The gateway's own image, which boxes run unless made with another,
    `node:26.9.0-trixie` unless `fleet-gateway --image` names another, which

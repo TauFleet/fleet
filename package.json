@@ -2,7 +2,7 @@
   "name": "fleet-repository",
   "version": "0.0.0",
   "private": true,
-  "license": "ISC",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "gen": "pnpm -r gen",
