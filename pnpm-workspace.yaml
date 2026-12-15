@@ -7,4 +7,6 @@ allowBuilds:
   node-pty: true
 # Run its scripts on what is installed, by the workspace this repository may be
 # a part of, too, and install only when asked.
+minimumReleaseAgeExclude:
+  - '@sleepymug/arun@0.1.0'
 verifyDepsBeforeRun: false
