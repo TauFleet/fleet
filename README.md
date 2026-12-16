@@ -19,10 +19,25 @@ user's own and the public ones, over pi-ai's own wire, pi-messages
 | `@sleepymug/fleet-box` | The helper, which runs in every box | [docs/fleet-box](docs/fleet-box/helper/index.md) |
 | `@sleepymug/fleet-service-client` | What a box's programs call its services with, and where a client reaches the gateway, its address and token | [docs/fleet-service-client](docs/fleet-service-client/index.md) |
 
-- Installing the gateway: [docs/install.md](docs/install.md).
 - Writing a service: [docs/fleet-gateway/services/writing.md](docs/fleet-gateway/services/writing.md), which walks through
   the example service, fleet-notes, in a repository of its own: [TauFleet/notes](https://github.com/TauFleet/notes).
 - What fleet calls things: [docs/VOCAB.md](docs/VOCAB.md).
+
+## Deploying
+
+On linux, with Docker:
+
+```
+npm install --global @sleepymug/fleet-gateway @sleepymug/fleet
+docker pull node:26.9.0-trixie
+fleet-gateway init        # its first admin, and this machine's client config
+fleet-gateway             # until interrupted
+```
+
+Images, the config file, models, clients on other machines and running it as
+a service: [docs/deploy.md](docs/deploy.md).
+
+## Developing
 
 ```
 pnpm install

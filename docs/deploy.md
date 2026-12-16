@@ -1,0 +1,214 @@
+# Deploying fleet
+
+The gateway, `fleet-gateway`, which keeps the boxes, Docker containers each
+with fleet's helper, which it copies in from what is installed, the images
+they run, and the services that plug into them, and calls models for its
+users (docs/fleet-gateway/index.md); and its clients' command, `fleet`.
+
+## What it needs
+
+- linux, on the architecture of Docker's server, with Docker on the PATH:
+  the helper the gateway copies into each box is fleet-box as installed on
+  the host, and so is each service's package; and each box mounts two
+  folders of the host's, `gateway/` in the fleet home, the gateway's boxes'
+  socket, which its helper dials, and `box-sockets/<id>/`, the box's own
+  socket, which its programs dial (docs/fleet-gateway/index.md), so Docker's
+  server must be the host's own, not a remote one or Docker Desktop's VM.
+- Node 22.18 or later, and npm or pnpm.
+
+## Installing it
+
+1. The gateway, `fleet-gateway`:
+
+   ```
+   npm install --global @sleepymug/fleet-gateway
+   ```
+
+   Its clients' command, `fleet`, and the SDK, on this machine as on any
+   other a client is on:
+
+   ```
+   npm install --global @sleepymug/fleet
+   ```
+
+   And, if wanted, the example service, fleet-notes, whose client,
+   `@fleet/notes`, every box made with it then has
+   (https://github.com/TauFleet/notes):
+
+   ```
+   npm install --global @sleepymug/fleet-notes
+   ```
+
+   pnpm's `pnpm add --global` installs each the same; none needs its build
+   scripts approved.
+
+2. The gateway's own image, which boxes run unless made with another,
+   `node:26.9.0-trixie` unless `fleet-gateway --image` names another, which
+   Docker must have, since the gateway pulls none:
+
+   ```
+   docker pull node:26.9.0-trixie
+   ```
+
+3. Its first admin, once, as the user that runs it: `fleet-gateway init`
+   makes this machine's user's name an admin, or the user it names, and
+   writes the client config, `~/.config/fleet/config.yaml`, with the
+   gateway's socket and a token of the admin's, since every call says a
+   user's token (docs/fleet-gateway/index.md#users):
+
+   ```
+   fleet-gateway init
+   ```
+
+4. The gateway, in a terminal, or as a service (below), its home
+   `~/.fleet` unless `$FLEET_HOME` names another
+   (docs/fleet-gateway/index.md#the-command); and, beside it, each service,
+   such as fleet-notes:
+
+   ```
+   fleet-gateway
+   fleet-notes
+   ```
+
+   Its clients on this machine reach it as the client config says
+   (docs/fleet/index.md).
+
+## Images
+
+Any image with `/bin/sh`, and `kill`, `bash` and Node 22.18 or later on its
+PATH, for Docker's platform, may be admitted beside the gateway's own, by a
+name a box is made with (docs/fleet/cli/index.md), once the gateway runs, by
+an admin:
+
+```
+fleet image check <image>
+fleet image admit <name> <image> --description '<what it has>'
+```
+
+The description is what the README of each box made from the image tells
+the box's agent it has, such as `git, curl and python3`. The gateway runs
+each box's helper through the image's entrypoint, if it has one, as root,
+so an entrypoint that starts what the image's tools need, such as a license
+server, and then runs what it is given, as `exec "$@"`, runs in every box;
+the image's environment, its `ENV`, is every process's in the box, however
+it is started, as none is a login shell, and no profile is read. The gateway
+admits an image by its id: one built again is used once admitted again.
+
+## Its config file
+
+What the command line does not say, `~/.config/fleet-gateway/config.yaml`
+says, unless `$FLEET_GATEWAY_CONFIG` or `--config` names another
+(docs/fleet-gateway/index.md#the-command); the gateway reads it as it
+starts, so a change takes a restart:
+
+```yaml
+lanes: 12                             # calls of models at once, at most, for every user
+providers:
+  openai-codex:                       # overrides of pi-ai's own models
+    modelOverrides:
+      gpt-6.3-astra: {contextWindow: 1000000}
+  local:                              # a custom provider, OpenAI-compatible
+    api: openai-completions
+    baseUrl: http://localhost:11434/v1
+    apiKey: OLLAMA_API_KEY
+    models: [{id: llama3.1:8b, contextWindow: 128000}]
+```
+
+An override of a model the installed pi-ai does not list changes nothing,
+so a model a later pi-ai brings may be overridden before it comes.
+
+## Models
+
+Signed in to a provider, once, by an admin for every user, or by each user
+for itself, with the provider's own login, run by the gateway, from
+wherever the client is, the gateway keeping the credential
+(docs/fleet-gateway/models.md):
+
+```
+fleet models providers                          # each provider, and whose credential one's calls use
+fleet models login anthropic --oauth --public   # every user's, an admin's to set
+fleet models login openai --api-key             # one's own
+fleet models
+```
+
+A key in the gateway's environment, as `ANTHROPIC_API_KEY`, is a public
+credential too.
+
+## Clients elsewhere
+
+The gateway always serves its clients on `fleet.sock` in its home, its
+owner's alone, and its boxes on their own sockets; `--listen` serves its
+clients on a TCP port too, beside the socket, never in its place. A TCP
+port needs the docker driver, whose boxes are isolated from the host, and
+plain `http://` off the loopback is said in its log, its calls' tokens
+crossing the network in the clear; so a port other machines reach is
+`https://`, with a certificate and its key:
+
+```
+fleet-gateway user add alice --role user
+fleet-gateway token create alice laptop          # printed once
+fleet-gateway --listen https://0.0.0.0:7443 --tls-cert cert.pem --tls-key key.pem
+```
+
+or, the same, in its config file, so that `fleet-gateway` alone serves it
+so:
+
+```yaml
+listen: https://0.0.0.0:7443
+tls: {cert: /etc/fleet/cert.pem, key: /etc/fleet/key.pem}
+```
+
+Where alice is, `@sleepymug/fleet` alone, logged in to the gateway's
+address with her token, which `fleet login` asks for, and writes, once the
+gateway answers to it, with the address, in her client's config file,
+`~/.config/fleet/config.yaml`, hers alone:
+
+```
+fleet login https://fleet.example:7443
+fleet box list
+```
+
+Every client of the gateway's, the `fleet` command, tau's fleet adaptor,
+a harness, finds it the same way (docs/fleet/index.md): `$FLEET_ADDRESS`
+and `$FLEET_TOKEN`, the two together; else the client config file,
+`$FLEET_CONFIG`, or `~/.config/fleet/config.yaml`, which it takes only if
+it is its owner's alone, mode 0600 or 0400:
+
+```yaml
+address: https://fleet.example:7443   # or a socket's path
+token: <a user's token>
+```
+
+A file mounted into a container as a secret keeps its mode (Compose's
+secrets are 0444 unless given `mode: 0400`). A gateway's certificate signed
+by a CA of its own is trusted with `$NODE_EXTRA_CA_CERTS`, the CA's
+certificate's file.
+
+## Running it as a service
+
+The gateway runs until interrupted, as its user, a systemd user unit, for
+one, with its PATH reaching what pnpm or npm installed, and Docker:
+
+```ini
+# ~/.config/systemd/user/fleet-gateway.service
+[Unit]
+Description=fleet's gateway
+
+[Service]
+ExecStart=%h/.local/share/pnpm/bin/fleet-gateway
+Environment=PATH=%h/.local/share/pnpm/bin:/usr/local/bin:/usr/bin:/bin
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+```
+systemctl --user enable --now fleet-gateway
+loginctl enable-linger "$USER"       # running without a login
+```
+
+Restarting it, as after an upgrade or a change of its config, keeps every
+box: the boxes run on, their helpers, and each service's server, dialing
+the next gateway on their own, which knows the boxes its registry has
+(docs/fleet-gateway/index.md); a call made while it is down fails.
