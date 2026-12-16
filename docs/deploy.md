@@ -134,6 +134,17 @@ fleet models
 A key in the gateway's environment, as `ANTHROPIC_API_KEY`, is a public
 credential too.
 
+The models of pi-ai's providers are pi-ai's catalog, and fleet-gateway takes
+pi-ai within its major version, so a model pi-ai adds comes with an update
+of the install, then a restart, with no release of the gateway's:
+
+```
+npm update --global @sleepymug/fleet-gateway
+```
+
+A model's context window, or what else pi-ai says of it, is overridden in
+the config file (above).
+
 ## Clients elsewhere
 
 The gateway always serves its clients on `fleet.sock` in its home, its

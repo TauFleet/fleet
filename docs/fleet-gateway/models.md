@@ -155,6 +155,10 @@ knows pi-ai's API and wire, through its package, and nothing more.
 - pi-ai, `@earendil-works/pi-ai`: its `Models` collections, providers,
   `createProvider`, API implementations, `CredentialStore`, logins and
   refreshes, and its pi-messages wire, whose events the gateway sends as its
-  own client reads them.
+  own client reads them. fleet-gateway depends on it within its major
+  version, `^1.10.0`, not on one version, as on every other package, since
+  its providers' models are its catalog: a model pi-ai adds reaches a
+  gateway installed or updated after, with no release of fleet-gateway's
+  (docs/deploy.md#models).
 - The services' registrations, for whether a call's run is of a service the
   caller's user serves (docs/fleet-gateway/services/index.md).
