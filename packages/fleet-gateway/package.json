@@ -1,6 +1,6 @@
 {
   "name": "@sleepymug/fleet-gateway",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "license": "MIT",
   "description": "fleet's gateway, the hub everything dials: it keeps boxes, containers each with fleet's helper in it, and their lifetime; takes in services, whose servers serve them over tunnels they open; carries each call to where it goes, a box's to its helper, a service's to its server; serves its own service, arun, which calls the agents of the services that serve arun's API, through arun's router; and calls models for its users, with pi-ai, over pi-ai's own wire, keeping their credentials",
   "type": "module",
