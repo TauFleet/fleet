@@ -115,9 +115,9 @@ and `client`, if the package is the service's client, in place of the one
 the gateway would make, how programs use it. `env` adds to the environment
 of a box's every process.
 
-A service whose agents the gateway's own service `arun` is to call is an
-arun backend (docs/fleet-gateway/arun.md): its `services` include
-`Agents` and `Runs` of `@sleepymug/arun/rpc`, its schema and routes arun's,
+A service whose agents the gateway's own service `tau` is to call is a
+tau backend (docs/fleet-gateway/tau.md): its `services` include
+`Agents` and `Runs` of `@sleepymug/tau/rpc`, its schema and routes tau's,
 `descriptors()` and `routes(backendOf)`, or a schema and routes of its own
 that hold them. Its `backendOf` reads who calls with `callerOf(ctx)`, as any
 service's routes do.

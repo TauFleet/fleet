@@ -15,10 +15,10 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
   `Services`, `Models`, the models the gateway calls and the credentials it
   calls them with (docs/fleet-gateway/models.md), and their messages; `Caller`, who calls a service, as the gateway tells its
   server; `Failure`, with its `Reason`, why the gateway refused a call;
-  and `ARUN_SERVICE`, `arun`, the gateway's own service, with
-  `isArunBackend(services)`, whether a service serving the protobuf
-  services of those full names is an arun backend, serving `ARUN_API`,
-  `arun.v1.Agents` and `arun.v1.Runs` (docs/fleet-gateway/arun.md).
+  and `TAU_SERVICE`, `tau`, the gateway's own service, with
+  `isTauBackend(services)`, whether a service serving the protobuf
+  services of those full names is a tau backend, serving `TAU_API`,
+  `tau.v1.Agents` and `tau.v1.Runs` (docs/fleet-gateway/tau.md).
 - `@sleepymug/fleet-protocol/box`: fleet.box.v1 (`proto/fleet/box/v1`), a
   box's API, which its helper serves, but `Box.Terminal`, which the gateway
   does: `Box`, its processes, terminals, files and trees; and `Provision`,
@@ -63,7 +63,7 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
 | `fleet-service`, `fleet-spec` | a service's tunnel | The service's name, and the digest of the spec it serves. |
 | `fleet-helper-protocol` | a box's tunnel | `HELPER_PROTOCOL`. |
 | `fleet-caller-bin` | a call the gateway carries to a service | A `Caller`, binary, base64. |
-| `fleet-run` | a call of a model, at `/models/messages` | The arun run it is for, `<service>/<id>`, as the gateway's service `arun` names it. |
+| `fleet-run` | a call of a model, at `/models/messages` | The tau run it is for, `<service>/<id>`, as the gateway's service `tau` names it. |
 | `fleet-reason` | a tunnel refused | A `Reason`'s name. |
 
 ## Built on

@@ -18,7 +18,7 @@ export interface UsageRecord {
   readonly at: string;
   /** The user that called, by its id. */
   readonly user: string;
-  /** The arun run it was for, `<service>/<id>`, if it named one. */
+  /** The tau run it was for, `<service>/<id>`, if it named one. */
   readonly run?: string;
   readonly provider: string;
   /** The model, by its id at its provider. */

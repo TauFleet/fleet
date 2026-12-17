@@ -1,22 +1,22 @@
 /**
- * The gateway's own service, `arun` (docs/fleet-gateway/arun.md): arun's API,
- * `arun.v1.Agents` and `arun.v1.Runs`, served by arun's router in front of the
- * arun backends the caller reaches, each by its name, each call carried on as
+ * The gateway's own service, `tau` (docs/fleet-gateway/tau.md): tau's API,
+ * `tau.v1.Agents` and `tau.v1.Runs`, served by tau's router in front of the
+ * tau backends the caller reaches, each by its name, each call carried on as
  * from the caller, whom the gateway says in `fleet-caller-bin`, as it does for
- * any service's call. An arun backend is a service whose spec says it serves
- * both. No server may serve `arun`; its spec is staged as any service's, with
+ * any service's call. A tau backend is a service whose spec says it serves
+ * both. No server may serve `tau`; its spec is staged as any service's, with
  * no package, so a box made with it has the client the gateway makes from its
- * schema, `@fleet/arun`.
- * @module @sleepymug/fleet-gateway/arun/service
+ * schema, `@fleet/tau`.
+ * @module @sleepymug/fleet-gateway/tau/service
  */
 
 import {create} from '@bufbuild/protobuf';
 import type {Interceptor} from '@connectrpc/connect';
-import {router} from '@sleepymug/arun/router';
-import {Agents, type Backend, descriptors, Runs} from '@sleepymug/arun/rpc';
+import {router} from '@sleepymug/tau/router';
+import {Agents, type Backend, descriptors, Runs} from '@sleepymug/tau/rpc';
 import {
-  ARUN_SERVICE,
-  isArunBackend,
+  TAU_SERVICE,
+  isTauBackend,
   type StageServiceRequest,
   StageServiceRequestSchema,
 } from '@sleepymug/fleet-protocol/gateway';
@@ -26,12 +26,12 @@ import type {Registration} from '../services/registrations.ts';
 
 /** What the service is, for whoever lists the services, and a box's README. */
 const DESCRIPTION =
-  'Calls agents: those of the arun backends the caller reaches, each by its name, each run on the backend of its agent, its id `<backend>/<id>`.';
+  'Calls agents: those of the tau backends the caller reaches, each by its name, each run on the backend of its agent, its id `<backend>/<id>`.';
 
 /** The service's spec. */
-export function arunServiceRequest(): StageServiceRequest {
+export function tauServiceRequest(): StageServiceRequest {
   return create(StageServiceRequestSchema, {
-    name: ARUN_SERVICE,
+    name: TAU_SERVICE,
     description: DESCRIPTION,
     schema: descriptors(),
     services: [Agents.typeName, Runs.typeName],
@@ -40,11 +40,11 @@ export function arunServiceRequest(): StageServiceRequest {
 }
 
 /**
- * The service for one caller: arun's router in front of the arun backends of
+ * The service for one caller: tau's router in front of the tau backends of
  * those `reached` gives, asked for each call, each upstream by its service's
  * name, each call to it saying `caller` in `fleet-caller-bin`.
  */
-export function arunFor(
+export function tauFor(
   reached: () => readonly Registration[],
   caller: string,
 ): Backend {
@@ -54,7 +54,7 @@ export function arunFor(
   };
   return router(async () =>
     reached()
-      .filter(({spec}) => isArunBackend(spec.services))
+      .filter(({spec}) => isTauBackend(spec.services))
       .map(({spec, upstream}) => ({
         name: spec.name,
         transport: connectTransport(upstream, '', [told]),

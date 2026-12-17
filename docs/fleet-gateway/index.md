@@ -8,13 +8,13 @@ its compatibility check; it takes in services,
 each served by its fleet server over a tunnel the server opens to it
 (docs/fleet-gateway/services/index.md); and it carries each call to where it goes:
 a box's to its helper, a service's to its server. It serves one service
-itself, `arun`, which calls the agents of the services that serve arun's API
-(docs/fleet-gateway/arun.md); and it calls models for its users, with
+itself, `tau`, which calls the agents of the services that serve tau's API
+(docs/fleet-gateway/tau.md); and it calls models for its users, with
 pi-ai, which it runs, and the credentials it keeps, each user's own and
 the public ones (docs/fleet-gateway/models.md). It dials
 nothing itself but the models' providers, so a box, the gateway and a
 service's server may each be on a machine of its own. It knows nothing of
-dsh; of agents, arun's API alone; and of models, pi-ai's API and wire: a box
+dsh; of agents, tau's API alone; and of models, pi-ai's API and wire: a box
 is its id, its labels and its services; a
 service is its name, its schema and its server. The names fleet
 gives things are docs/VOCAB.md's.
@@ -239,14 +239,14 @@ user's ([Users](#users)). What is where is fleet-protocol's wire
 | clients' | `/fleet.gateway.v1.Boxes/*`, `Images/*`, `Services/*`, `Models/*` | The gateway's own API (below). |
 | clients' | `/models/messages` | A call of a model, in pi-ai's own wire, pi-messages, which the gateway serves itself, refusing a call as that wire has it (docs/fleet-gateway/models.md). |
 | clients' | `/boxes/<id>/fleet.box.v1.Box/*` | A box's API, carried to the helper of the box, started; a box that is not fails, `NOT_STARTED`, and the call starts none. `Box.Terminal` the gateway serves itself, through the box's driver (`api/terminal.ts`). |
-| clients' | `/services/<name>/<package>.<Service>/*` | A service, the caller's own by the name, else the public one, carried to its server, told the call is a client's, and whose; but `arun`, the gateway's own, which it serves (docs/fleet-gateway/arun.md). |
+| clients' | `/services/<name>/<package>.<Service>/*` | A service, the caller's own by the name, else the public one, carried to its server, told the call is a client's, and whose; but `tau`, the gateway's own, which it serves (docs/fleet-gateway/tau.md). |
 | clients' | `/fleet/tunnel`, a WebSocket | A service's server's tunnel, naming the service and its spec, served as its principal's; a public service's, an admin's. |
 | boxes' | `/fleet/tunnel`, a WebSocket | A box's helper's tunnel, saying its box's token. |
-| a box's own | `/services/<name>/<package>.<Service>/*` | A service, called by a box's program, the box the one whose socket the call came on, if the box was made with the service: the one of that name it was made with, the public one or its owner's own, and no other, `NO_SERVICE` while it is not served; carried to the service's server, told the box, its labels and its owner; or `arun`, the gateway's own. |
+| a box's own | `/services/<name>/<package>.<Service>/*` | A service, called by a box's program, the box the one whose socket the call came on, if the box was made with the service: the one of that name it was made with, the public one or its owner's own, and no other, `NO_SERVICE` while it is not served; carried to the service's server, told the box, its labels and its owner; or `tau`, the gateway's own. |
 
 A call is carried as it came, its headers, body and trailers, both ways as
 they come, never decoded, but those the gateway serves itself, of its own
-`arun` and of its models; a caller's `fleet-` headers are dropped, so what
+`tau` and of its models; a caller's `fleet-` headers are dropped, so what
 fleet's headers say, the gateway alone says; a token, a box's or a user's,
 its `authorization`, goes no further than the gateway. A call refused is refused as
 its protocol has it, with a `fleet.gateway.v1.Failure` detail giving the reason:
@@ -265,9 +265,9 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
 | `Images.Check { image }` | The compatibility check of an image Docker has, as it names it: each requirement, met or not, with what it needs and what the image has. |
 | `Images.Admit { name, image, description }` | Check an image Docker has, and admit it by `name`, in place of what had it; refused, `NOT_COMPATIBLE`, unless it meets every requirement. |
 | `Images.List {}`, `Images.Remove { name }` | The images admitted, `default` first; a name forgotten, the boxes made from it running on. `default` stays. |
-| `Services.Stage { name, description, schema, services, package, env, public }` | Stage a service's spec, private or public, an arun backend if it serves arun's API (docs/fleet-gateway/arun.md): check it, make its client, keep both; answer its digest, and whether the package is to be uploaded. `arun` is the gateway's own, which none stages. |
+| `Services.Stage { name, description, schema, services, package, env, public }` | Stage a service's spec, private or public, a tau backend if it serves tau's API (docs/fleet-gateway/tau.md): check it, make its client, keep both; answer its digest, and whether the package is to be uploaded. `tau` is the gateway's own, which none stages. |
 | `Services.Upload`, a stream | Take in a package: its digest, then its tar archive. |
-| `Services.List {}` | The services registered now, the gateway's own `arun` among them. |
+| `Services.List {}` | The services registered now, the gateway's own `tau` among them. |
 | `Models.List {}`, `Models.Providers {}` | The models the caller can use now; every provider, and whose credential the caller's calls of it use (docs/fleet-gateway/models.md). |
 | `Models.Login`, a stream each way, `Models.Logout { provider, public }` | pi-ai's login of a provider, relayed, keeping the caller's own credential, or the public one, an admin's; a credential dropped. |
 
@@ -394,12 +394,12 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   it, so a tree cut short is installed again, as is one a later gateway
   makes otherwise. Its environment is its
   services', then its creator's, given the container as it is made.
-- **The gateway's own service, `arun`** (`arun/`, `api/arun.ts`), is
-  served in its process, arun's router in front of the caller's arun
+- **The gateway's own service, `tau`** (`tau/`, `api/tau.ts`), is
+  served in its process, tau's router in front of the caller's tau
   backends, its spec staged as any service's, with no package, so that a
   box is made with it by its name, and gets the client made from its
-  schema; it calls each arun backend over the backend's tunnel, as from the
-  call's caller (docs/fleet-gateway/arun.md).
+  schema; it calls each tau backend over the backend's tunnel, as from the
+  call's caller (docs/fleet-gateway/tau.md).
 - **The models are pi-ai's** (`models/`, `api/models.ts`,
   `http/messages.ts`), run in the gateway's process: a pi-ai collection for
   the public scope and one for each user's, each on its own credentials, a
@@ -409,7 +409,7 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   until it is stopped, or removed; the gateway starts and stops none of its
   own accord, and a call of a box's API needs the box started, which the
   call does not do. Whatever its creator knows of what uses the box, such as
-  dsh-arun's idle stop (https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/runs.md), is its creator's.
+  dsh-tau's idle stop (https://github.com/TauFleet/dsh-tau/blob/dev/docs/dsh-tau/runs.md), is its creator's.
 - **One operation at a time.** A box's operations, a start, a stop, a
   removal, run one after another; calls of its API run as they come.
 - **A box's record comes first.** The gateway writes a box's record before
@@ -451,8 +451,8 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   (docs/fleet-protocol/pack.md); its own codegen, for the services'
   clients (docs/fleet-gateway/codegen.md), with fleet-service-client, which the
   clients import.
-- arun's `@sleepymug/arun/router` and `@sleepymug/arun/rpc`, for its
-  service `arun` (docs/fleet-gateway/arun.md).
+- tau's `@sleepymug/tau/router` and `@sleepymug/tau/rpc`, for its
+  service `tau` (docs/fleet-gateway/tau.md).
 - pi-ai, `@earendil-works/pi-ai`, for its models, their providers,
   credentials and logins, and their wire, pi-messages
   (docs/fleet-gateway/models.md).

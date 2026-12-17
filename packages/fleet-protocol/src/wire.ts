@@ -58,8 +58,8 @@ export const HEADERS = {
   /** A refused tunnel: why, a `Reason`'s name. */
   reason: 'fleet-reason',
   /**
-   * A call of a model, at {@link MESSAGES_PATH}: the arun run it is for, as
-   * the gateway's service `arun` names it, `<service>/<id>`.
+   * A call of a model, at {@link MESSAGES_PATH}: the tau run it is for, as
+   * the gateway's service `tau` names it, `<service>/<id>`.
    */
   run: 'fleet-run',
 } as const;

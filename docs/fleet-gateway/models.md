@@ -20,7 +20,7 @@ knows pi-ai's API and wire, through its package, and nothing more.
   | Part | What it is |
   |---|---|
   | `authorization: Bearer <token>` | The caller's token, as every call of a client's says one ([Users](index.md#users)). |
-  | `fleet-run` | The arun run the call is for, if it is for one, as the gateway's service `arun` names runs, `<service>/<id>` (docs/fleet-gateway/arun.md): accepted only when the service it names is one the caller's user serves now, its own private one or a public one it serves, else refused, `permission_denied`; kept with the call's usage. |
+  | `fleet-run` | The tau run the call is for, if it is for one, as the gateway's service `tau` names runs, `<service>/<id>` (docs/fleet-gateway/tau.md): accepted only when the service it names is one the caller's user serves now, its own private one or a public one it serves, else refused, `permission_denied`; kept with the call's usage. |
   | its body | JSON, `{ model, context, options }`: `model`, `<provider>/<id>`, as `List` gives it, such as `anthropic/claude-sonnet-4-5`; `context`, the conversation, as pi-ai normalizes it; `options`, what the client asks of the response, `temperature`, `maxTokens`, `reasoning`, `cacheRetention`, `sessionId` and `toolChoice`, as pi-ai's `streamSimple` takes them. |
 
   The answer is a stream of server-sent events, each `data:` a pi-messages

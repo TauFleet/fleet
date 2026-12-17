@@ -3,7 +3,7 @@
  * a model (../models/models.ts), in pi-ai's own wire, pi-messages, as pi-ai's
  * pi-messages client speaks it. The call is a JSON body, `{ model, context,
  * options }`, `model` being `<provider>/<id>`, saying the caller's token as
- * its bearer, as every client's call does, and, in `fleet-run`, the arun run
+ * its bearer, as every client's call does, and, in `fleet-run`, the tau run
  * it is for, if it is for one. The answer is a stream of server-sent events,
  * each a pi-messages event as JSON, the last `done` or `error`; a call refused
  * before the stream is answered with its HTTP status and `{ error: { message,

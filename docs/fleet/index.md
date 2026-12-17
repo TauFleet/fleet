@@ -38,7 +38,7 @@ await fleet.close()                                      // what the client held
 | `list(labels?)`, `imageList()`, `serviceList()` | `Boxes.List`, `Images.List` and `Services.List`. |
 | `box(id)` | A `FleetBox`, to ask of. |
 | `client(name, Service)` | A service's client, which calls it through the gateway as a client. |
-| `serve(definition)` | Serve a service to the gateway (docs/fleet-gateway/services/index.md), an arun backend if it serves arun's API (docs/fleet-gateway/arun.md), and settle once it is registered, its `Registration`, `{ spec, close() }`. |
+| `serve(definition)` | Serve a service to the gateway (docs/fleet-gateway/services/index.md), a tau backend if it serves tau's API (docs/fleet-gateway/tau.md), and settle once it is registered, its `Registration`, `{ spec, close() }`. |
 | `close()` | Close the client: its services' tunnels, its watches, and its connection. |
 
 `FleetBox`:
@@ -80,9 +80,9 @@ box, or a client; `boxOf(ctx)`, the box's `{ id, labels, owner }`, a call
 from elsewhere refused; and `userOf(ctx)`, the id of the user every call
 is of, the box's owner, or the client's user
 (docs/fleet-gateway/services/index.md).
-`ARUN_SERVICE`, `ARUN_API` and `isArunBackend(services)` are
+`TAU_SERVICE`, `TAU_API` and `isTauBackend(services)` are
 fleet-protocol's (docs/fleet-protocol/index.md): the gateway's own service,
-and whether a service is an arun backend.
+and whether a service is a tau backend.
 The gateway's failures are `ConnectError`s, whose reason `reasonOf(error)`
 gives, a `Reason`: `NO_BOX`, `BOX_GONE`, `NOT_STARTED`, `NO_SERVICE`,
 `UNKNOWN_SPEC`, `NO_PACKAGE`, `NAME_TAKEN`, `NO_IMAGE` or `NOT_COMPATIBLE`,

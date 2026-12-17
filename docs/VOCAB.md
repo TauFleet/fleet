@@ -33,7 +33,7 @@ uses. fleet's docs and code use these, and no others.
 | **box API** | `fleet.box.v1`, a box's calls, which its helper serves, but its terminals, which the gateway does: `Box`, its processes, terminals and files, and `Provision`, which the gateway alone asks. |
 | **tunnel** | A connection a helper or a fleet server dials to the gateway, a WebSocket at `/fleet/tunnel`, over which the gateway then calls the dialer: what lets the gateway, which dials nothing, reach either on a machine of its own. |
 | **labels** | What a box's creator says of it, keys and values, which the gateway keeps, lists boxes by, and tells a fleet server with each call from the box. |
-| **harness** | A client of the gateway that makes boxes and runs agents in them, such as dsh-tau. |
+| **harness** | A client of the gateway that makes boxes and runs agents in them, such as dsh with dsh-tau and a harness on it, as dsh-taf. |
 | **fleet SDK** | `@sleepymug/fleet`, what harnesses and fleet servers talk to the gateway with: `Fleet`, its boxes, each a `FleetBox`, `fleet.models`, its models, and `fleet.serve`, which registers a service; and `fleet`, the command, built on it. |
 
 ## Services
@@ -41,7 +41,7 @@ uses. fleet's docs and code use these, and no others.
 | Name | What it is |
 |---|---|
 | **service** | Something a box's programs call, plugged into the gateway by its name: its schema, its fleet server, its client, and, if it has one, its package. |
-| **fleet server**, **server** | The process that registers a service with the gateway, and serves its calls over its tunnel: fleet-notes for notes, dsh, through dsh-tau, for an arun backend. **Server** alone where it cannot be taken for another. |
+| **fleet server**, **server** | The process that registers a service with the gateway, and serves its calls over its tunnel: fleet-notes for notes, dsh, through dsh-tau, for a tau backend. **Server** alone where it cannot be taken for another. |
 | **mode** | How a service is served: **private**, by default, its server's user's alone, its name that user's, reached from that user's boxes and told the box; or **public**, an admin's to serve, its name the gateway's, reached from every box and told the user too. |
 | **spec** | What a fleet server stages: the service's name, description, schema, the protobuf services it serves, its package's digest and its environment, kept by the gateway under its digest. |
 | **staging** | A fleet server giving the gateway its spec, `Services.Stage`, and its package, if the gateway lacks it; staging alone registers nothing. |
@@ -58,10 +58,10 @@ uses. fleet's docs and code use these, and no others.
 
 | Name | What it is |
 |---|---|
-| **agent** | What does a task for a caller, with the files and args the caller gives it, as arun has it (https://github.com/TauFleet/arun/blob/dev/docs/spec/index.md), by its name: an arun backend's. |
-| **`arun`**, the gateway's own service | The service the gateway serves itself, at `/services/arun/`, which calls agents: arun's `Agents` and `Runs`, served by arun's router in front of the caller's arun backends; a box made with it has its client, `@fleet/arun`. No server serves it. |
-| **arun backend** | A service whose spec says it serves arun's API, `arun.v1.Agents` and `arun.v1.Runs`: the service `arun` lists its agents, as the caller's names resolve, and carries their runs to it. |
-| **run id** | A run's id as the service `arun` gives it, arun's router's: its backend's name and the backend's own id, `<backend>/<id>`. |
+| **agent** | What does a task for a caller, with the files and args the caller gives it, as tau has it (https://github.com/TauFleet/tau/blob/dev/docs/spec/index.md), by its name: a tau backend's. |
+| **`tau`**, the gateway's own service | The service the gateway serves itself, at `/services/tau/`, which calls agents: tau's `Agents` and `Runs`, served by tau's router in front of the caller's tau backends; a box made with it has its client, `@fleet/tau`. No server serves it. |
+| **tau backend** | A service whose spec says it serves tau's API, `tau.v1.Agents` and `tau.v1.Runs`: the service `tau` lists its agents, as the caller's names resolve, and carries their runs to it. |
+| **run id** | A run's id as the service `tau` gives it, tau's router's: its backend's name and the backend's own id, `<backend>/<id>`. |
 
 ## Models
 
@@ -102,5 +102,5 @@ uses. fleet's docs and code use these, and no others.
 | service socket, one a service in a box | The services socket, one for every service. |
 | service folder, `/opt/fleet/services/<name>` | The client, in `/fleet/node_modules/@fleet/<name>`, and the package, in `/fleet/services/<name>`. |
 | `/opt/fleet/README.md` | The box README, `/fleet/README.md`; `/opt/fleet` holds the helper alone. |
-| `tau`, the gateway's own service | `arun`, the gateway's own service, which calls the agents of arun backends. |
-| kind, of a service: plain, arun backend, TAF runner | Nothing: a service is an arun backend when it serves arun's API, and what more it does is its own. |
+| `arun`, the gateway's own service, arun's API, `arun.v1`, and its package, `@sleepymug/arun` | `tau`, the gateway's own service, which calls the agents of tau backends; tau's API, `tau.v1`; and tau's package, `@sleepymug/tau`, which arun was merged into. |
+| kind, of a service: plain, tau backend, TAF runner | Nothing: a service is a tau backend when it serves tau's API, and what more it does is its own. |

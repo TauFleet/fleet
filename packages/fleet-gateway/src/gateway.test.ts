@@ -576,9 +576,7 @@ test("a service gone fails its calls, and the box's client calls it again once i
   first.close();
   await until(
     () =>
-      client
-        .serviceList()
-        .then(list => list.every(({name}) => name === 'arun')),
+      client.serviceList().then(list => list.every(({name}) => name === 'tau')),
     5000,
     'the service to be gone',
   );
@@ -816,9 +814,9 @@ test("each user serves private services of its own, which its boxes reach by nam
   assert.deepEqual(
     (await alice.serviceList()).map(service => [service.name, service.public]),
     [
-      ['arun', true],
       ['echo', false],
       ['shout', true],
+      ['tau', true],
     ],
   );
 

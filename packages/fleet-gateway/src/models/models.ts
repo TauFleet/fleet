@@ -388,7 +388,7 @@ export class GatewayModels {
   }
 
   /**
-   * Refuse a call for `run` unless it names a run as the service `arun` does,
+   * Refuse a call for `run` unless it names a run as the service `tau` does,
    * `<service>/<id>`, of a service `by` serves.
    */
   private checkRun(run: string, by: User): void {
@@ -396,7 +396,7 @@ export class GatewayModels {
     const service = run.slice(0, slash);
     if (slash < 0 || !SERVICE_NAME.test(service) || slash === run.length - 1) {
       throw new ConnectError(
-        `fleet: a call's run is <service>/<id>, as the service arun names it, not ${run}`,
+        `fleet: a call's run is <service>/<id>, as the service tau names it, not ${run}`,
         Code.InvalidArgument,
       );
     }

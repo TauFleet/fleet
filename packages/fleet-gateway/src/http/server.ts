@@ -12,8 +12,8 @@
  *   gateway serves itself (../api/terminal.ts), each of a box its principal
  *   reaches; a service at `/services/<name>/`, the principal's own, else the
  *   public one, carried to its server, which is told the call is a client's,
- *   and whose, but the gateway's own, `arun`, which it serves itself
- *   (../api/arun.ts); a call of a model, at `/models/messages`, in
+ *   and whose, but the gateway's own, `tau`, which it serves itself
+ *   (../api/tau.ts); a call of a model, at `/models/messages`, in
  *   pi-messages, pi-ai's own wire (./messages.ts), which refuses a call
  *   without a principal as that wire has it; and a service's tunnel, served
  *   as its principal's, a public service an admin's.
@@ -22,7 +22,7 @@
  * - Each box's own, in a folder that box alone mounts, which the box's
  *   programs reach: a service at `/services/<name>/`, the one the box was
  *   made with, carried to the service's server, told the box, its labels and
- *   its owner as the gateway knows them, or `arun`, served by the gateway; the
+ *   its owner as the gateway knows them, or `tau`, served by the gateway; the
  *   box is the one whose socket the call came on.
  *
  * Nothing else is taken on either, and what a caller says of fleet's own,
@@ -53,7 +53,7 @@ import {
   type Route,
   type TunnelKind,
 } from '@sleepymug/fleet-protocol/wire';
-import {ARUN_SERVICE, Reason} from '@sleepymug/fleet-protocol/gateway';
+import {TAU_SERVICE, Reason} from '@sleepymug/fleet-protocol/gateway';
 import {
   forward,
   listen,
@@ -63,7 +63,7 @@ import {
   type Response,
   type TunnelRequest,
 } from '@sleepymug/fleet-protocol/net';
-import {ARUN_CALLER, type ArunCaller, arunRoutes} from '../api/arun.ts';
+import {TAU_CALLER, type TauCaller, tauRoutes} from '../api/tau.ts';
 import type {Authenticator} from '../auth/authenticator.ts';
 import {needAdmin, PRINCIPAL, type User} from '../auth/principal.ts';
 import {boxesRoutes} from '../api/boxes.ts';
@@ -157,18 +157,18 @@ export async function serve(
         .set(TERMINAL_BOX, terminalBoxes.get(req as Request) ?? '')
         .set(PRINCIPAL, principals.get(req as Request)),
   });
-  // The gateway's own service, `arun`, each call's caller from how it came.
-  const arunCallers = new WeakMap<Request, ArunCaller>();
-  const arunAdapter = connectNodeAdapter({
+  // The gateway's own service, `tau`, each call's caller from how it came.
+  const tauCallers = new WeakMap<Request, TauCaller>();
+  const tauAdapter = connectNodeAdapter({
     interceptors,
-    routes: arunRoutes(gateway),
+    routes: tauRoutes(gateway),
     contextValues: req =>
-      createContextValues().set(ARUN_CALLER, arunCallers.get(req as Request)),
+      createContextValues().set(TAU_CALLER, tauCallers.get(req as Request)),
   });
-  const arun: Arun = (req, res, path, caller) => {
-    arunCallers.set(req, caller);
+  const tau: Tau = (req, res, path, caller) => {
+    tauCallers.set(req, caller);
     req.url = path;
-    arunAdapter(req, res);
+    tauAdapter(req, res);
   };
   /**
    * The principal of a call, or a tunnel, as it says: undefined, refused
@@ -209,7 +209,7 @@ export async function serve(
           terminals(req, res);
           return;
         }
-        fromClient(gateway, principal, route, req, res, api, arun);
+        fromClient(gateway, principal, route, req, res, api, tau);
       } catch (error) {
         refuse(req, res, internal(error, log));
       }
@@ -288,7 +288,7 @@ export async function serve(
         await listen(path, {
           mode: 0o666,
           request: (req, res) => {
-            fromBox(gateway, id, req, res, arun);
+            fromBox(gateway, id, req, res, tau);
           },
         }),
       );
@@ -315,14 +315,14 @@ export async function serve(
 }
 
 /**
- * Serve a call of the gateway's own service, `arun`, at `path` in it, as from
+ * Serve a call of the gateway's own service, `tau`, at `path` in it, as from
  * `caller`.
  */
-type Arun = (
+type Tau = (
   req: Request,
   res: Response,
   path: string,
-  caller: ArunCaller,
+  caller: TauCaller,
 ) => void;
 
 /** The path of `Box.Terminal` in a box's API. */
@@ -380,7 +380,7 @@ function fromClient(
   req: Request,
   res: Response,
   api: ReturnType<typeof connectNodeAdapter>,
-  arun: Arun,
+  tau: Tau,
 ): void {
   if (route === undefined) {
     refuse(
@@ -394,8 +394,8 @@ function fromClient(
     api(req, res);
     return;
   }
-  if (route.kind === 'service' && route.name === ARUN_SERVICE) {
-    arun(req, res, route.path, {by: principal});
+  if (route.kind === 'service' && route.name === TAU_SERVICE) {
+    tau(req, res, route.path, {by: principal});
     return;
   }
   if (route.kind === 'service') {
@@ -451,7 +451,7 @@ function fromBox(
   box: string,
   req: Request,
   res: Response,
-  arun: Arun,
+  tau: Tau,
 ): void {
   const route = routeOf(req.url ?? '');
   if (route?.kind !== 'service') {
@@ -465,8 +465,8 @@ function fromBox(
     );
     return;
   }
-  if (route.name === ARUN_SERVICE) {
-    arun(req, res, route.path, {box});
+  if (route.name === TAU_SERVICE) {
+    tau(req, res, route.path, {box});
     return;
   }
   try {

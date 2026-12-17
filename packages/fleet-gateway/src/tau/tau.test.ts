@@ -3,8 +3,8 @@ import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {Code, ConnectError, type HandlerContext} from '@connectrpc/connect';
-import type {Agent, ListedRun, Status} from '@sleepymug/arun';
-import type {Adaptor} from '@sleepymug/arun/adaptor';
+import type {Agent, ListedRun, Status} from '@sleepymug/tau/api';
+import type {Adaptor} from '@sleepymug/tau/adaptor';
 import {
   Agents,
   type Backend,
@@ -12,8 +12,8 @@ import {
   descriptors,
   routes,
   Runs,
-} from '@sleepymug/arun/rpc';
-import {packResult} from '@sleepymug/arun/wire-tar';
+} from '@sleepymug/tau/rpc';
+import {packResult} from '@sleepymug/tau/wire-tar';
 import {callerOf, Fleet} from '@sleepymug/fleet';
 import type {Caller} from '@sleepymug/fleet-protocol/gateway';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
@@ -21,7 +21,7 @@ import {MemoryUsers} from '../auth/memory.ts';
 import {TestGateway} from '../testing.ts';
 
 /**
- * An arun backend for the tests, whose agents take nothing, each run ending at
+ * A tau backend for the tests, whose agents take nothing, each run ending at
  * once, its text the agent's description, and whose runs are its callers'
  * alike: what the gateway does with it, not what it runs, is under test.
  */
@@ -115,7 +115,7 @@ function agents(descriptions: Record<string, string>): Agent[] {
   }));
 }
 
-/** `fleet` serves `backend` as the arun backend `name`. */
+/** `fleet` serves `backend` as the tau backend `name`. */
 async function serveBackend(
   fleet: Fleet,
   name: string,
@@ -135,7 +135,7 @@ async function serveBackend(
 /**
  * A gateway whose users are in memory, the admin's client `admin`, and
  * `userOf`, which adds a user, giving its client and the rpc adaptor to the
- * gateway's service `arun`, as the user.
+ * gateway's service `tau`, as the user.
  */
 async function opened(t: {after: (fn: () => Promise<void>) => void}) {
   const users = new MemoryUsers();
@@ -147,20 +147,20 @@ async function opened(t: {after: (fn: () => Promise<void>) => void}) {
     const token = users.add(id);
     const fleet = await Fleet.connect({address: gateway.paths.socket, token});
     t.after(() => fleet.close());
-    const arun: Adaptor = createRpcAdaptor({
-      transport: serviceTransport('arun', {
+    const tau: Adaptor = createRpcAdaptor({
+      transport: serviceTransport('tau', {
         FLEET_ADDRESS: gateway.paths.socket,
         FLEET_TOKEN: token,
       }),
     });
-    return {fleet, arun};
+    return {fleet, tau};
   };
   return {gateway, userOf};
 }
 
 const NOTHING = {envelope: {files: {}, args: {}}, inputs: {}};
 
-test("the gateway's service arun calls the agents of the arun backends a user reaches, its own by a name, else the public one, each told the user", async t => {
+test("the gateway's service tau calls the agents of the tau backends a user reaches, its own by a name, else the public one, each told the user", async t => {
   const {gateway, userOf} = await opened(t);
   const alice = await userOf('alice');
   const bob = await userOf('bob');
@@ -169,36 +169,36 @@ test("the gateway's service arun calls the agents of the arun backends a user re
   const bobs = new FakeBackend(agents({other: 'Do another thing.'}));
   await serveBackend(alice.fleet, 'alpha', alpha);
   await serveBackend(gateway.fleet, 'shared', shared, {isPublic: true});
-  const names = async (arun: Adaptor) =>
-    (await arun.agents()).map(({name}) => name);
-  assert.deepEqual(await names(alice.arun), ['common', 'hello']);
-  assert.deepEqual(await names(bob.arun), ['common']);
+  const names = async (tau: Adaptor) =>
+    (await tau.agents()).map(({name}) => name);
+  assert.deepEqual(await names(alice.tau), ['common', 'hello']);
+  assert.deepEqual(await names(bob.tau), ['common']);
   // Bob's own shared is his by the name, in place of the public one.
   await serveBackend(bob.fleet, 'shared', bobs);
-  assert.deepEqual(await names(bob.arun), ['other']);
-  assert.deepEqual(await names(alice.arun), ['common', 'hello']);
+  assert.deepEqual(await names(bob.tau), ['other']);
+  assert.deepEqual(await names(alice.tau), ['common', 'hello']);
 
-  const id = await alice.arun.submit({agent: 'hello', ...NOTHING});
+  const id = await alice.tau.submit({agent: 'hello', ...NOTHING});
   assert.equal(id, 'alpha/run-1');
-  assert.deepEqual(await alice.arun.status(id), {
+  assert.deepEqual(await alice.tau.status(id), {
     state: 'ended',
     result: 1,
     ok: true,
   });
-  assert.deepEqual(await alice.arun.result(id, {}), {
+  assert.deepEqual(await alice.tau.result(id, {}), {
     result: 1,
     report: {ok: true, text: 'Say hello.', outputs: {}},
   });
-  assert.deepEqual(await alice.arun.trace(id), {
+  assert.deepEqual(await alice.tau.trace(id), {
     format: 'fake',
     events: [{ran: 'hello'}],
   });
   assert.deepEqual(
-    (await alice.arun.runs()).map(run => run.id),
+    (await alice.tau.runs()).map(run => run.id),
     ['alpha/run-1'],
   );
-  await alice.arun.release(id);
-  assert.deepEqual(await alice.arun.runs(), []);
+  await alice.tau.release(id);
+  assert.deepEqual(await alice.tau.runs(), []);
   const users = (backend: FakeBackend) => [
     ...new Set(
       backend.callers.map(({from}) =>
@@ -210,14 +210,14 @@ test("the gateway's service arun calls the agents of the arun backends a user re
   assert.deepEqual(users(bobs), ['bob']);
 });
 
-test('a box made with arun calls the agents of its owner through the client made from its schema, each backend told the box', async t => {
+test('a box made with tau calls the agents of its owner through the client made from its schema, each backend told the box', async t => {
   const {gateway, userOf} = await opened(t);
   const alice = await userOf('alice');
   const alpha = new FakeBackend(agents({hello: 'Say hello.'}));
   await serveBackend(alice.fleet, 'alpha', alpha);
   const box = await alice.fleet.create({
     labels: {who: 'test'},
-    services: ['arun'],
+    services: ['tau'],
   });
   await box.start();
   const program = join(
@@ -229,7 +229,7 @@ test('a box made with arun calls the agents of its owner through the client made
   await writeFile(
     program,
     [
-      "import { agents } from '@fleet/arun'",
+      "import { agents } from '@fleet/tau'",
       'const listed = await agents.list({})',
       'console.log(JSON.stringify(listed.agents.map(({ name }) => name)))',
     ].join('\n'),
@@ -245,17 +245,17 @@ test('a box made with arun calls the agents of its owner through the client made
   );
 });
 
-test("arun is the gateway's own service, which no server serves", async t => {
+test("tau is the gateway's own service, which no server serves", async t => {
   const {gateway} = await opened(t);
   await assert.rejects(
-    serveBackend(gateway.fleet, 'arun', new FakeBackend([]), {isPublic: true}),
-    /arun is the gateway's own service, which no server serves/u,
+    serveBackend(gateway.fleet, 'tau', new FakeBackend([]), {isPublic: true}),
+    /tau is the gateway's own service, which no server serves/u,
   );
   assert.deepEqual(
     (await gateway.fleet.serviceList()).map(({name, public: isPublic}) => [
       name,
       isPublic,
     ]),
-    [['arun', true]],
+    [['tau', true]],
   );
 });

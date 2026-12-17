@@ -23,9 +23,9 @@ docs/fleet-gateway/services/writing.md.
 
 The gateway knows nothing of what a service does: it checks its spec,
 makes its client, puts it in the boxes, and carries its calls, never
-decoding them. A service that serves arun's API, `arun.v1.Agents` and
-`arun.v1.Runs`, as its spec says, is an **arun backend** too, whose agents
-the gateway's own service, `arun`, calls (docs/fleet-gateway/arun.md).
+decoding them. A service that serves tau's API, `tau.v1.Agents` and
+`tau.v1.Runs`, as its spec says, is a **tau backend** too, whose agents
+the gateway's own service, `tau`, calls (docs/fleet-gateway/tau.md).
 
 A service is served as its server's user (docs/fleet-gateway/index.md#users),
 in one of two **modes**, which its spec says:
@@ -105,7 +105,7 @@ with its request as JSON:
   package's digest, its environment, its commands' sentences, for a
   package that is its client, how programs use it. The
   gateway checks it, a name of lowercase letters, digits and hyphens, but
-  `arun`, the gateway's own, a schema whole, each service named in it, a
+  `tau`, the gateway's own, a schema whole, each service named in it, a
   client sentence only with a package, and
   makes its client, unless its package is its client, keeping both under
   the spec's digest; the same spec staged again is the one kept, so

@@ -23,9 +23,9 @@ export type {Registration, ServiceDefinition} from './serve.ts';
 export {boxOf, callerOf, userOf} from './caller.ts';
 export {FleetUnreachable, Reason, reasonOf, reportOf} from './errors.ts';
 export {
-  ARUN_API,
-  ARUN_SERVICE,
-  isArunBackend,
+  TAU_API,
+  TAU_SERVICE,
+  isTauBackend,
 } from '@sleepymug/fleet-protocol/gateway';
 export type {
   Box,
