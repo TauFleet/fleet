@@ -255,9 +255,6 @@ importers:
       '@earendil-works/pi-ai':
         specifier: ^1.10.0
         version: 1.10.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(ws@8.23.2)
-      '@sleepymug/arun':
-        specifier: 0.1.0
-        version: 0.1.0
       '@sleepymug/fleet':
         specifier: workspace:*
         version: link:../fleet
@@ -270,6 +267,9 @@ importers:
       '@sleepymug/fleet-service-client':
         specifier: workspace:*
         version: link:../fleet-service-client
+      '@sleepymug/tau':
+        specifier: 0.2.0
+        version: 0.2.0
       node-pty:
         specifier: 1.2.0-beta.15
         version: 1.2.0-beta.15
@@ -656,9 +656,22 @@ packages:
     resolution: {integrity: sha512-TeheYy0ILzBEI/CO55CP6zJCSdSWeRtGnHy8U8dWSUH4I68iqTsy7HkMktR4xakThc9jotkPQUXT4ITdbV7cHA==}
     engines: {node: '>=18'}
 
-  '@sleepymug/arun@0.1.0':
-    resolution: {integrity: sha512-TFVj3zA+hCx4YhRVBSBFofS9XLhIPamQyt8ymU2mXwOkDsl6jqLOr7fTK2ph/w5mjqvyo5V+w05SR5lk3IasIg==}
+  '@sleepymug/fleet-protocol@0.0.2':
+    resolution: {integrity: sha512-/BH6/pLLjFOBtA6AaAvRwzP54FusDYnBWbau77D7oOjKML42a9jb/TMVpBb2ZAHudYdSrGvo5xFGYCjGdpPIiQ==}
     engines: {node: '>=22.18'}
+    peerDependencies:
+      '@bufbuild/protobuf': ^2.17.0
+      '@connectrpc/connect': ^2.3.0
+      '@connectrpc/connect-node': ^2.3.0
+
+  '@sleepymug/fleet-service-client@0.0.3':
+    resolution: {integrity: sha512-k6PbCUXMwtt9EZNtoxj4l8TdifjwMgZmyj1B9yAa9wTPxjLuwpIYVA5H5czs77CV07iha0od3cewPRtr96DVaw==}
+    engines: {node: '>=22.18'}
+
+  '@sleepymug/tau@0.2.0':
+    resolution: {integrity: sha512-oXfCh5z7PIrQsr7RLMYWDWNVnK1eGPPbLRU9Kl33GkpJZwpNCbCrxAO5WGhgeLLZk+u+cNlhz3sByMjqWYnXOQ==}
+    engines: {node: '>=22.18'}
+    hasBin: true
 
   '@smithy/core@3.42.1':
     resolution: {integrity: sha512-j+w0qglaXu1XIrNyhKS/rPr4nMghZ0/xmiVMJnNiWMvAV8JYSLaht8xGMUPMM6FMjfb952H8kuGBvfhwm/t4FQ==}
@@ -2299,12 +2312,31 @@ snapshots:
 
   '@sindresorhus/base62@1.0.0': {}
 
-  '@sleepymug/arun@0.1.0':
+  '@sleepymug/fleet-protocol@0.0.2(@bufbuild/protobuf@2.17.0)(@connectrpc/connect-node@2.3.0(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.3.0(@bufbuild/protobuf@2.17.0)))(@connectrpc/connect@2.3.0(@bufbuild/protobuf@2.17.0))':
+    dependencies:
+      '@bufbuild/protobuf': 2.17.0
+      '@connectrpc/connect': 2.3.0(@bufbuild/protobuf@2.17.0)
+      '@connectrpc/connect-node': 2.3.0(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.3.0(@bufbuild/protobuf@2.17.0))
+    optional: true
+
+  '@sleepymug/fleet-service-client@0.0.3':
+    dependencies:
+      '@bufbuild/protobuf': 2.17.0
+      '@connectrpc/connect': 2.3.0(@bufbuild/protobuf@2.17.0)
+      '@connectrpc/connect-node': 2.3.0(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.3.0(@bufbuild/protobuf@2.17.0))
+      '@sleepymug/fleet-protocol': 0.0.2(@bufbuild/protobuf@2.17.0)(@connectrpc/connect-node@2.3.0(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.3.0(@bufbuild/protobuf@2.17.0)))(@connectrpc/connect@2.3.0(@bufbuild/protobuf@2.17.0))
+      yaml: 2.9.1
+    optional: true
+
+  '@sleepymug/tau@0.2.0':
     dependencies:
       '@bufbuild/protobuf': 2.17.0
       '@connectrpc/connect': 2.3.0(@bufbuild/protobuf@2.17.0)
       '@connectrpc/connect-node': 2.3.0(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.3.0(@bufbuild/protobuf@2.17.0))
       ajv: 8.20.0
+      yaml: 2.9.1
+    optionalDependencies:
+      '@sleepymug/fleet-service-client': 0.0.3
 
   '@smithy/core@3.42.1':
     dependencies:
