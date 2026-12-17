@@ -142,9 +142,14 @@ export class FleetModels {
     readonly endpoint: ModelsEndpoint,
   ) {}
 
-  /** The models the caller can use now, by provider, then by id. */
-  async list(): Promise<ModelInfo[]> {
-    return (await this.api.list({})).models.map(({id, description}) => ({
+  /**
+   * The models the caller can use now, by provider, then by id; `signal`
+   * gives the call up.
+   */
+  async list({signal}: {signal?: AbortSignal} = {}): Promise<ModelInfo[]> {
+    return (
+      await this.api.list({}, signal === undefined ? {} : {signal})
+    ).models.map(({id, description}) => ({
       id,
       description: JSON.parse(description) as Record<string, unknown>,
     }));

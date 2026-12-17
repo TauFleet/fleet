@@ -12,7 +12,7 @@ uses. fleet's docs and code use these, and no others.
 | **fleet home** | The gateway's folder on the host, `$FLEET_HOME` or `~/.fleet`: its sockets, its boxes' records, its specs, its store, and its models' credentials and usage; the gateway's alone, which no client reads or names. |
 | **clients' socket** | `fleet.sock` in the fleet home, its owner's alone, on which harnesses and fleet servers reach the gateway. |
 | **address** | Where a client reaches the gateway, all it knows of it but its token, which comes with it: `$FLEET_ADDRESS`, a socket's path or the URL of its TCP port, `http://host:port` or `https://host:port`; or its client config's; or `~/.fleet/fleet.sock`, the clients' socket of a gateway in its default home. |
-| **gateway config** | The gateway's config file, YAML, `~/.config/fleet-gateway/config.yaml` or `$FLEET_GATEWAY_CONFIG`: its home, TCP port, certificate, image, driver and authenticator, and its models' lanes, custom providers and overrides of pi-ai's own models; apart from the fleet home, which keeps its state. |
+| **gateway config** | The gateway's config file, YAML, `~/.config/fleet-gateway/config.yaml` or `$FLEET_GATEWAY_CONFIG`: its home, TCP port, certificate, image, driver and authenticator, and its models' lanes, retries, stall time, custom providers and overrides of pi-ai's own models; apart from the fleet home, which keeps its state. |
 | **client config** | A client's config file, YAML, `~/.config/fleet/config.yaml` or `$FLEET_CONFIG`: the gateway's address, and the user's token, the file then its owner's alone. |
 | **TCP port** | Where the gateway serves its clients beside its socket, if `--listen` asks, plain or TLS. |
 | **principal** | Who a client's call is from, as the gateway finds it before the call goes anywhere: the user of the token it says, every call's, on the socket and over TCP alike. |
@@ -71,9 +71,11 @@ uses. fleet's docs and code use these, and no others.
 | **provider** | Who serves models, as pi-ai has it, by its name, which its models' ids begin with: one of pi-ai's own, or a **custom provider**, which the gateway config names, as pi's `models.json` has one. |
 | **credential** | What a provider's calls are made with, as pi-ai keeps it, an API key or an OAuth token, one a provider in each scope: a user's **own**, which its calls use, else the **public** one, an admin's, or what the gateway's environment gives; kept in the fleet home. |
 | **login** | pi-ai's way of having a credential of a provider, run by the gateway, what it tells and asks relayed to the client: an API key, or OAuth. |
-| **pi-messages** | pi-ai's own wire, which the gateway serves at `/models/messages`: a call of a model as JSON, its response a stream of pi-ai's events. |
-| **lane** | What a call of a model holds while its response streams, one of the gateway config's `lanes`, one pool for every user's calls, first come first served. |
-| **usage** | A call's tokens and their cost, as pi-ai reports them, logged in the fleet home with the user, the run, the provider, the model and how the call ended. |
+| **pi-messages** | pi-ai's own wire, which the gateway serves at `/models/messages`: a call of a model as JSON, its response a stream of pi-ai's events, with a heartbeat while it waits. |
+| **model failure** | Why a call of a model failed, a `ModelFailure` on its `error` event: a Connect code's name, a reason, whether its caller may try again, and how many **attempts** the gateway made; not the **failure** of a refused call. |
+| **lane** | What an attempt at a model's provider holds while its response streams, one of the gateway config's `lanes`, one pool for every user's calls, first come first served. |
+| **attempt** | One request of a call of a model to its provider; the gateway makes another, as its `retry` says, while none of the response has reached the caller, and the failure that ends a call says how many it made. |
+| **usage** | An attempt's tokens and their cost, as pi-ai reports them, logged in the fleet home with the user, the run, the provider, the model, the attempt and how it ended. |
 
 ## Calls
 

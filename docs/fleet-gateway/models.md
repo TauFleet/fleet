@@ -25,14 +25,22 @@ knows pi-ai's API and wire, through its package, and nothing more.
 
   The answer is a stream of server-sent events, each `data:` a pi-messages
   event as JSON, the last `done`, with the response's usage, or `error`,
-  with its usage and its message, as pi-ai's response ends. A call refused
-  before its stream is answered as pi-ai's client reads one, its HTTP status
-  and `{ "error": { "message", "code" } }`, `code` a Connect code's name:
-  `unauthenticated`, a call without a user's token; `invalid_argument`, a
-  body that is no such call, or a run named otherwise; `permission_denied`,
-  a run of a service the caller's user does not serve; `not_found`, a model
-  no provider has; `failed_precondition`, a provider the caller has no
-  credential for, of its own or public.
+  with its usage and its message, and, beside pi-messages' own fields,
+  `failure`, why it failed, and whether the caller may try again (Failures
+  and retries, below). A call is answered as
+  soon as it is taken, before it waits for a lane; from then until its end,
+  the stream says an SSE comment, `:`, every 15 seconds,
+  `MODELS_HEARTBEAT_MS`, which a pi-messages client passes over, so that a
+  caller that hears nothing for longer knows the connection is gone, while
+  one whose call waits, for a lane, for its provider, or to try its provider
+  again, hears it is alive. A call refused before its stream is answered as
+  pi-ai's client reads one, its HTTP status and `{ "error": { "message",
+  "code" } }`, `code` a Connect code's name: `unauthenticated`, a call
+  without a user's token; `invalid_argument`, a body that is no such call,
+  or a run named otherwise; `permission_denied`, a run of a service the
+  caller's user does not serve; `not_found`, a model no provider has;
+  `failed_precondition`, a provider the caller has no credential for, of its
+  own or public.
 
 - **`fleet.gateway.v1.Models`** (packages/fleet-protocol/proto/fleet/gateway/v1/models.proto),
   a gateway API beside `Boxes`, `Images` and `Services`:
@@ -119,21 +127,78 @@ knows pi-ai's API and wire, through its package, and nothing more.
         gpt-6.2-astra: {contextWindow: 1000000}
   ```
 - **Lanes** (`models/lanes.ts`): `lanes` in the config file, a whole number
-  of at least 1, caps the calls that run at once, one pool for every call of
-  every user, first come first served; none said, there is no cap. A call
-  holds a lane from before it reaches its provider until its response ends,
-  however it ends, the caller gone among the ways; a call given up while it
-  waits takes none. A call that waits for a lane is answered once it has
-  one.
-- **One attempt a call.** The gateway asks the provider once for each call,
-  pi-ai's own retries off: a caller that would try again calls again, so
-  each attempt takes its lane and has its usage.
-- **Usage** (`models/usage.ts`): each call's usage as pi-ai reports it, its
-  tokens and their cost, with the user, the run if the call named one, the
-  provider, the model and how it ended, pi-ai's stop reason, `stop`,
-  `length`, `toolUse`, `error` or `aborted`, a JSON line each, appended to
-  `models/usage.jsonl` in the gateway's home, its user's alone. Nothing reads
-  it yet but a person.
+  of at least 1, caps the attempts at providers that run at once, one pool
+  for every call of every user, first come first served; none said, there is
+  no cap. An attempt holds a lane from before it reaches its provider until
+  its response ends, however it ends, the caller gone among the ways; the
+  wait before a call's next attempt holds none, and a call given up while it
+  waits takes none.
+- **Failures and retries** (`models/failure.ts`, `models/retries.ts`). The
+  gateway owns the connection to a model's provider, and is the one that
+  tries a call of it again: the layer just above the one that failed, which
+  alone sees what the provider answered, its status and headers, and alone
+  knows whether any of the response has been sent on. Its caller tries
+  again only what the gateway could not, so that their tries never
+  multiply.
+  - **What failed.** An attempt's failure is read from what the gateway saw
+    of it, the strongest first: one that fell silent for `stallMs`, as the
+    gateway's own watch saw, its attempt given up, `deadline_exceeded`; one
+    pi-ai says overflowed the model's context window, `isContextOverflow`,
+    `invalid_argument` with the reason `context_overflow`; then, if the
+    provider answered with an error, as pi-ai's `onResponse` gives its status
+    and headers, by its status, as the providers' own SDKs read it: 401
+    `unauthenticated`, 403 `permission_denied`, 402 `resource_exhausted`
+    with the reason `quota`, 429 `resource_exhausted`, a passing limit, but
+    one pi-ai says is its account's quota or plan, `quota`, 404 `not_found`,
+    408 `deadline_exceeded`, 409 and 5xx `unavailable`, any other
+    `invalid_argument`, its `x-should-retry`, if it says `true` or `false`,
+    saying over its status whether trying again may mend it, and its
+    `retry-after-ms` or `retry-after` how long it asked to be left; else,
+    for a failure with no status, a connection that failed or dropped, or a
+    provider's error mid-stream, pi-ai's own reading of the message it
+    flattened the failure to, `isRetryableAssistantError`, the one reading
+    of text left, as nothing else of the failure is: `unavailable`, one
+    trying again may mend, else `unknown`. Of models the gateway knows
+    pi-ai's API and HTTP's, and nothing of any provider's own.
+  - **When it is tried again.** An attempt that fails before any of its
+    response reaches the caller, with a failure trying again may mend, is
+    tried again, the caller told nothing of it but heartbeats, at most
+    `retry.retries` times after the first, waiting first as long as the
+    provider asked, if that is no longer than `retry.maxDelayMs`, else, if it
+    asked no wait, a wait of the gateway's own, `retry.delayMs` doubled each
+    time, give or take a tenth, at most `retry.maxDelayMs`; a provider that
+    asks a longer one is not asked again. Of an attempt's events, its
+    `start` is held until the first of its response, so that an attempt
+    that failed sent the caller nothing; once some of a response has been
+    sent on, the gateway tries it no more, as the caller holds what it
+    would have to throw away. Each attempt holds a lane while it runs and
+    has its usage; each retry, and each failure that ends a call, is logged.
+  - **What the caller is told.** A call that fails ends with `error`, its
+    `failure` a `ModelFailure` (fleet-protocol's wire): `code`, as above,
+    or `internal`, the gateway's own failure; `reason`, `quota` or
+    `context_overflow`, if it is one; `retry`, whether the caller may try the
+    call again, only for a failure trying again may mend some of whose
+    response had reached it, never for one the gateway gave up on; and, as
+    it has them, `retryAfterMs`, `status`, the provider's `request-id` or
+    `x-request-id` as `requestId`, and `attempts`, how many times it asked
+    the provider.
+  - **The config** says the policy, `retry`, and the silence, `stallMs`,
+    each as below by default:
+
+    ```yaml
+    retry:
+      retries: 5          # times a call is tried again at most, after its first attempt; 0 tries it once
+      delayMs: 500        # the gateway's own first wait, doubled each time after
+      maxDelayMs: 60000   # the longest wait, the gateway's own and one a provider asks alike
+    stallMs: 300000       # how long a response falls silent before it is given up
+    ```
+- **Usage** (`models/usage.ts`): each attempt's usage as pi-ai reports it,
+  its tokens and their cost, with the user, the run if the call named one,
+  the provider, the model, which of its call's attempts it was, `attempt`,
+  the first 1, and how it ended, pi-ai's stop reason, `stop`, `length`,
+  `toolUse`, `error` or `aborted`, an attempt given up as silent among the
+  last, a JSON line each, appended to `models/usage.jsonl` in the gateway's
+  home, its user's alone. Nothing reads it yet but a person.
 - **A login's installation id**, which some of pi-ai's logins say, such as
   Sign in with ChatGPT's, is the gateway's own, made once and kept in
   `models/device-id`.
@@ -143,6 +208,14 @@ knows pi-ai's API and wire, through its package, and nothing more.
   a TCP port, over the client's own connection.
 
 ## Not yet
+
+- A call's caller hears nothing of the attempts the gateway makes for it but
+  heartbeats: no event says the gateway is trying again, or why.
+- pi-ai flattens a provider's failure to a message, so that what has no
+  status, a connection that failed or a provider's error mid-stream, is
+  read from that message, by pi-ai's `isRetryableAssistantError`, as
+  nothing else of it is left; were pi-ai to keep a failure's status and
+  cause, the gateway would read those.
 
 - Budgets: the usage log is kept, and nothing limits a user's calls by it.
 - A model's description is pi-ai's catalog as the gateway has it; the
@@ -154,8 +227,10 @@ knows pi-ai's API and wire, through its package, and nothing more.
 
 - pi-ai, `@earendil-works/pi-ai`: its `Models` collections, providers,
   `createProvider`, API implementations, `CredentialStore`, logins and
-  refreshes, and its pi-messages wire, whose events the gateway sends as its
-  own client reads them. fleet-gateway depends on it within its major
+  refreshes; its `onResponse`, the provider's answer's status and headers,
+  and its readings of a failure, `isContextOverflow` and
+  `isRetryableAssistantError`; and its pi-messages wire, whose events the
+  gateway sends as its own client reads them. fleet-gateway depends on it within its major
   version, `^1.10.0`, not on one version, as on every other package, since
   its providers' models are its catalog: a model pi-ai adds reaches a
   gateway installed or updated after, with no release of fleet-gateway's

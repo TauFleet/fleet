@@ -17,18 +17,41 @@ import {
 import {stream} from '@earendil-works/pi-ai/api/pi-messages';
 import {builtinProviders} from '@earendil-works/pi-ai/providers/all';
 import type {Fleet} from '@sleepymug/fleet';
-import {HEADERS} from '@sleepymug/fleet-protocol/wire';
+import {HEADERS, type ModelFailure} from '@sleepymug/fleet-protocol/wire';
 import {echoRoutes, echoSchema, until} from '../test.util.ts';
 import {TestGateway, type TestGatewayOptions} from '../testing.ts';
 import type {CustomProvider} from './providers.ts';
 
 /**
+ * How the fake answers a call in place of its `Hello`: with an error, its
+ * status, headers and body; by dropping the connection before it answers; or
+ * with an answer begun, these chunks streamed, then the connection dropped,
+ * held open with nothing more said, or ended.
+ */
+type Scripted =
+  | {status: number; headers?: Record<string, string>; body?: object}
+  | {drop: true}
+  | {chunks: object[]; then: 'drop' | 'hold' | 'end'};
+
+/** A chunk of an OpenAI-compatible streamed answer, saying `text`. */
+function saying(text: string, role = false): object {
+  return {
+    choices: [
+      {index: 0, delta: {...(role ? {role: 'assistant'} : {}), content: text}},
+    ],
+  };
+}
+
+/**
  * A fake OpenAI-compatible server, as a custom provider is: each chat
  * completion answered `Hello`, streamed, with its usage, once `hold`, if set,
- * lets it go; and what it was asked, with each call's key.
+ * lets it go, unless `script` says otherwise for it, the first first; and
+ * what it was asked, with each call's key and when it came.
  */
 class FakeOpenAI {
-  readonly asked: Array<{key: string; body: {model: string}}> = [];
+  readonly asked: Array<{key: string; body: {model: string}; at: number}> = [];
+  /** How the next calls are answered, the first first; then `Hello`. */
+  readonly script: Scripted[] = [];
   /** The calls answering now, and the most there ever were at once. */
   answering = 0;
   most = 0;
@@ -75,17 +98,44 @@ class FakeOpenAI {
       body: JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
         model: string;
       },
+      at: Date.now(),
     });
+    const scripted = this.script.shift();
+    const chunk = (body: object): string =>
+      `data: ${JSON.stringify({id: 'chat-1', object: 'chat.completion.chunk', created: 0, model: 'm1', ...body})}\n\n`;
+    if (scripted !== undefined) {
+      if ('drop' in scripted) {
+        req.socket.destroy();
+      } else if ('status' in scripted) {
+        res.writeHead(scripted.status, {
+          'content-type': 'application/json',
+          ...scripted.headers,
+        });
+        res.end(JSON.stringify(scripted.body ?? {error: {message: 'failed'}}));
+      } else {
+        res.writeHead(200, {'content-type': 'text/event-stream'});
+        for (const body of scripted.chunks) {
+          res.write(chunk(body));
+        }
+        if (scripted.then === 'drop') {
+          // Once what was written has reached the gateway.
+          setTimeout(() => req.socket.destroy(), 50);
+        } else if (scripted.then === 'end') {
+          res.end();
+        }
+      }
+      return;
+    }
     this.answering++;
     this.most = Math.max(this.most, this.answering);
     try {
       await this.hold;
       res.writeHead(200, {'content-type': 'text/event-stream'});
-      const chunk = (choice: object, more: object = {}): string =>
-        `data: ${JSON.stringify({id: 'chat-1', object: 'chat.completion.chunk', created: 0, model: 'm1', choices: [choice], ...more})}\n\n`;
-      res.write(chunk({index: 0, delta: {role: 'assistant', content: 'Hel'}}));
-      res.write(chunk({index: 0, delta: {content: 'lo'}}));
-      res.write(chunk({index: 0, delta: {}, finish_reason: 'stop'}));
+      res.write(chunk(saying('Hel', true)));
+      res.write(chunk(saying('lo')));
+      res.write(
+        chunk({choices: [{index: 0, delta: {}, finish_reason: 'stop'}]}),
+      );
       res.write(
         `data: ${JSON.stringify({id: 'chat-1', choices: [], usage: {prompt_tokens: 10, completion_tokens: 2, total_tokens: 12}})}\n\n`,
       );
@@ -116,6 +166,12 @@ async function gatewayWith(
       providers: {local, ...options.providers},
       env: {LOCAL_KEY: 'sk-public', ...options.env},
       ...(options.lanes === undefined ? {} : {lanes: options.lanes}),
+      // Waits short enough for a test, but as long as a test needs.
+      retry: options.retry ?? {retries: 5, delayMs: 1, maxDelayMs: 1000},
+      stallMs: options.stallMs ?? 2000,
+      ...(options.heartbeatMs === undefined
+        ? {}
+        : {heartbeatMs: options.heartbeatMs}),
     },
   });
   t.after(() => gateway.close());
@@ -124,7 +180,8 @@ async function gatewayWith(
 
 /**
  * Call `model` through the gateway, as pi-ai's own pi-messages client does,
- * through `fleet`'s endpoint, saying `headers`.
+ * through `fleet`'s endpoint, saying `headers`; `heard` is told each event
+ * as the gateway sent it.
  */
 async function call(
   fleet: Fleet,
@@ -132,7 +189,12 @@ async function call(
   {
     headers = {},
     signal,
-  }: {headers?: Record<string, string>; signal?: AbortSignal} = {},
+    heard,
+  }: {
+    headers?: Record<string, string>;
+    signal?: AbortSignal;
+    heard?: (event: {type: string; failure?: ModelFailure}) => void;
+  } = {},
 ): Promise<AssistantMessage> {
   const {baseUrl, apiKey, fetch} = fleet.models.endpoint;
   const described: Model<'pi-messages'> = {
@@ -155,7 +217,31 @@ async function call(
     fetch,
     headers,
     ...(signal === undefined ? {} : {signal}),
+    ...(heard === undefined
+      ? {}
+      : {
+          onProviderStreamEvent: event => {
+            heard(event as {type: string; failure?: ModelFailure});
+          },
+        }),
   }).result();
+}
+
+/**
+ * A call that fails, as {@link call} makes it: how it ended, and why, as the
+ * gateway said.
+ */
+async function failing(
+  fleet: Fleet,
+  model: string,
+): Promise<{message: AssistantMessage; failure: ModelFailure | undefined}> {
+  let failure: ModelFailure | undefined;
+  const message = await call(fleet, model, {
+    heard: event => {
+      if (event.type === 'error') failure = event.failure;
+    },
+  });
+  return {message, failure};
 }
 
 /** The text of a response. */
@@ -217,6 +303,7 @@ test("pi-ai's own pi-messages client calls a custom provider through the gateway
       run: 'echo/run-1',
       provider: 'local',
       model: 'm1',
+      attempt: 1,
       ended: 'stop',
       usage: undefined,
     },
@@ -373,4 +460,251 @@ test("the config's modelOverrides change pi-ai's own models, each field over the
     [other?.name, other?.contextWindow],
     [second.name, second.contextWindow],
   );
+});
+
+test("a provider's failure before any of its response reaches the caller is tried again, the caller told nothing of it: a server's error, a limit, after the wait it asked, an error in its stream, a dropped connection and a silence; each attempt has its usage", async t => {
+  const {gateway, fake} = await gatewayWith(t, {stallMs: 300});
+  const ann = await gateway.client('ann');
+  fake.script.push(
+    {status: 503, body: {error: {message: 'Service Unavailable'}}},
+    {
+      status: 429,
+      headers: {'retry-after-ms': '400'},
+      body: {error: {message: 'Rate limit reached', type: 'rate_limit_error'}},
+    },
+    // What Anthropic says mid-stream, its status long sent, as OpenAI's SDK
+    // throws it, without one.
+    {
+      chunks: [{error: {message: 'Overloaded', type: 'overloaded_error'}}],
+      then: 'end',
+    },
+    {drop: true},
+    {chunks: [], then: 'hold'},
+  );
+  const heard: string[] = [];
+  const said = await call(ann, 'local/m1', {
+    heard: event => {
+      heard.push(event.type);
+    },
+  });
+  assert.equal(said.stopReason, 'stop', said.errorMessage);
+  assert.equal(textOf(said), 'Hello');
+  assert.equal(fake.asked.length, 6);
+  assert.deepEqual(
+    heard.filter(type => type === 'start' || type === 'error'),
+    ['start'],
+  );
+  const [, limited, after] = fake.asked;
+  assert.ok(
+    (after?.at ?? 0) - (limited?.at ?? 0) >= 400,
+    'the limit was waited out as its provider asked',
+  );
+  await until(
+    async () => (await usageOf(gateway).catch(() => [])).length === 6,
+  );
+  assert.deepEqual(
+    (await usageOf(gateway))
+      .map(({attempt, ended}) => [attempt, ended])
+      .sort(([a], [b]) => Number(a) - Number(b)),
+    [
+      [1, 'error'],
+      [2, 'error'],
+      [3, 'error'],
+      [4, 'error'],
+      [5, 'aborted'],
+      [6, 'stop'],
+    ],
+  );
+});
+
+test('a failure trying again cannot mend ends the call at once, saying why, as the provider answered: its status, its reason, its request id', async t => {
+  const {gateway, fake} = await gatewayWith(t);
+  const ann = await gateway.client('ann');
+  const cases: Array<[Scripted, Partial<ModelFailure>]> = [
+    [
+      {status: 401, headers: {'x-request-id': 'req-1'}},
+      {code: 'unauthenticated', status: 401, requestId: 'req-1'},
+    ],
+    [{status: 403}, {code: 'permission_denied', status: 403}],
+    [{status: 404}, {code: 'not_found', status: 404}],
+    [
+      {status: 400, body: {error: {message: 'messages: field required'}}},
+      {code: 'invalid_argument', status: 400},
+    ],
+    [
+      {
+        status: 400,
+        body: {
+          error: {
+            message:
+              "This model's maximum context length is 32000 tokens. However, your messages resulted in 40000 tokens.",
+            code: 'context_length_exceeded',
+          },
+        },
+      },
+      {code: 'invalid_argument', reason: 'context_overflow', status: 400},
+    ],
+    [
+      {
+        status: 429,
+        body: {
+          error: {
+            message: 'You exceeded your current quota.',
+            code: 'insufficient_quota',
+          },
+        },
+      },
+      {code: 'resource_exhausted', reason: 'quota', status: 429},
+    ],
+    [{status: 402}, {code: 'resource_exhausted', reason: 'quota', status: 402}],
+    [
+      {
+        chunks: [{error: {message: 'The answer was withheld.'}}],
+        then: 'end',
+      },
+      {code: 'unknown'},
+    ],
+  ];
+  for (const [scripted, expected] of cases) {
+    fake.script.push(scripted);
+    const {message, failure} = await failing(ann, 'local/m1');
+    assert.equal(message.stopReason, 'error');
+    assert.deepEqual(failure, {...expected, retry: false, attempts: 1});
+  }
+  assert.equal(fake.asked.length, cases.length);
+});
+
+test("a provider's x-should-retry says whether trying again may mend its error, over its status", async t => {
+  const {gateway, fake} = await gatewayWith(t);
+  const ann = await gateway.client('ann');
+  fake.script.push({status: 400, headers: {'x-should-retry': 'true'}});
+  assert.equal(textOf(await call(ann, 'local/m1')), 'Hello');
+  assert.equal(fake.asked.length, 2);
+
+  fake.script.push({status: 503, headers: {'x-should-retry': 'false'}});
+  const {failure} = await failing(ann, 'local/m1');
+  assert.deepEqual(failure, {
+    code: 'unavailable',
+    status: 503,
+    retry: false,
+    attempts: 1,
+  });
+  assert.equal(fake.asked.length, 3);
+});
+
+test('the gateway gives a call up after the retries its policy says, or at once for a wait asked longer than its longest, and tells the caller not to try again', async t => {
+  const {gateway, fake} = await gatewayWith(t, {
+    retry: {retries: 2, delayMs: 1, maxDelayMs: 1000},
+  });
+  const ann = await gateway.client('ann');
+  fake.script.push({status: 502}, {status: 502}, {status: 502});
+  assert.deepEqual((await failing(ann, 'local/m1')).failure, {
+    code: 'unavailable',
+    status: 502,
+    retry: false,
+    attempts: 3,
+  });
+  assert.equal(fake.asked.length, 3);
+
+  fake.script.push({
+    status: 429,
+    headers: {'retry-after': '120'},
+    body: {error: {message: 'Rate limit reached'}},
+  });
+  assert.deepEqual((await failing(ann, 'local/m1')).failure, {
+    code: 'resource_exhausted',
+    status: 429,
+    retryAfterMs: 120000,
+    retry: false,
+    attempts: 1,
+  });
+  assert.equal(fake.asked.length, 4);
+});
+
+test("once some of a response has reached the caller, a failure trying again may mend is the caller's to try again: a dropped connection, a silence", async t => {
+  const {gateway, fake} = await gatewayWith(t, {stallMs: 300});
+  const ann = await gateway.client('ann');
+  fake.script.push(
+    {chunks: [saying('Hel', true)], then: 'drop'},
+    {chunks: [saying('Hel', true)], then: 'hold'},
+  );
+  const dropped = await failing(ann, 'local/m1');
+  assert.equal(textOf(dropped.message), 'Hel');
+  assert.deepEqual(dropped.failure, {
+    code: 'unavailable',
+    retry: true,
+    attempts: 1,
+  });
+  const silent = await failing(ann, 'local/m1');
+  assert.equal(textOf(silent.message), 'Hel');
+  assert.deepEqual(silent.failure, {
+    code: 'deadline_exceeded',
+    retry: true,
+    attempts: 1,
+  });
+  assert.equal(fake.asked.length, 2);
+});
+
+test("a call's stream says it is alive while it waits, for its lane and for its provider, though no event comes", async t => {
+  const {gateway, fake} = await gatewayWith(t, {lanes: 1, heartbeatMs: 50});
+  const ann = await gateway.client('ann');
+  let release = (): void => {};
+  fake.hold = new Promise(resolve => {
+    release = resolve;
+  });
+  const {baseUrl, apiKey, fetch} = ann.models.endpoint;
+  const gone = new AbortController();
+  t.after(() => {
+    gone.abort();
+  });
+  /** The heartbeats a call's stream says, the first three, and no event. */
+  const heartbeats = async (): Promise<string> => {
+    const response = await fetch(`${baseUrl}/messages`, {
+      method: 'POST',
+      headers: {authorization: `Bearer ${apiKey}`},
+      body: JSON.stringify({
+        model: 'local/m1',
+        context: {messages: [{role: 'user', content: 'Hi', timestamp: 0}]},
+      }),
+      signal: gone.signal,
+    });
+    assert.equal(response.status, 200);
+    const reader = response.body?.getReader();
+    assert.ok(reader !== undefined);
+    const decoder = new TextDecoder();
+    let text = '';
+    while ((text.match(/^:$/gmu) ?? []).length < 3) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, {stream: true});
+    }
+    return text;
+  };
+  // The first waits for its provider, which holds it; the second for the lane.
+  const first = heartbeats();
+  await until(() => fake.asked.length === 1);
+  const second = heartbeats();
+  // Heartbeats alone, as many as were read, three at least.
+  assert.match(await first, /^(?::\n\n){3,}$/u);
+  assert.match(await second, /^(?::\n\n){3,}$/u);
+  assert.equal(fake.asked.length, 1);
+  gone.abort();
+  release();
+});
+
+test('a caller gone while the gateway waits to try its call again ends its attempts', async t => {
+  const {gateway, fake} = await gatewayWith(t);
+  const ann = await gateway.client('ann');
+  fake.script.push({
+    status: 429,
+    headers: {'retry-after-ms': '500'},
+    body: {error: {message: 'Rate limit reached'}},
+  });
+  const gone = new AbortController();
+  const called = call(ann, 'local/m1', {signal: gone.signal});
+  await until(() => fake.asked.length === 1);
+  gone.abort();
+  assert.equal((await called).stopReason, 'aborted');
+  await new Promise(resolve => setTimeout(resolve, 800));
+  assert.equal(fake.asked.length, 1);
 });

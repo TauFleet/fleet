@@ -25,6 +25,7 @@ import type {Role, User} from './auth/principal.ts';
 import {LocalDriver} from './boxes/local.ts';
 import {FleetGateway} from './gateway.ts';
 import type {ProviderConfig} from './models/providers.ts';
+import type {RetryPolicy} from './models/retries.ts';
 import {fleetPaths, type FleetPaths} from './home.ts';
 import {serve, type Serving} from './http/server.ts';
 import {systemPlatform} from './platform.ts';
@@ -45,13 +46,18 @@ export interface TestGatewayOptions {
   /** Whether the gateway is served on a TCP port of the loopback too, `tcp`. */
   tcp?: boolean;
   /**
-   * Its models: custom providers, beside pi-ai's own, and lanes, as its config
-   * file says them, and `env`, its own environment, whose credentials are
-   * public, which is empty without it, and has no files.
+   * Its models: custom providers, beside pi-ai's own, lanes, retries and the
+   * silence a response is given up after, as its config file says them;
+   * `heartbeatMs`, how often a call's stream says it is alive, which the
+   * config does not say; and `env`, its own environment, whose credentials
+   * are public, which is empty without it, and has no files.
    */
   models?: {
     providers?: Readonly<Record<string, ProviderConfig>>;
     lanes?: number;
+    retry?: RetryPolicy;
+    stallMs?: number;
+    heartbeatMs?: number;
     env?: Readonly<Record<string, string>>;
   };
 }
@@ -115,6 +121,15 @@ export class TestGateway {
           ...(options.models?.lanes === undefined
             ? {}
             : {lanes: options.models.lanes}),
+          ...(options.models?.retry === undefined
+            ? {}
+            : {retry: options.models.retry}),
+          ...(options.models?.stallMs === undefined
+            ? {}
+            : {stallMs: options.models.stallMs}),
+          ...(options.models?.heartbeatMs === undefined
+            ? {}
+            : {heartbeatMs: options.models.heartbeatMs}),
           ambient: {
             env: async name => env[name],
             fileExists: async () => false,

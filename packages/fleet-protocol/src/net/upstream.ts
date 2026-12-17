@@ -46,7 +46,9 @@ export interface Dialed extends Upstream {
  * An HTTP/2 connection to `address`, a socket's path or a URL
  * (./endpoint.ts), dialed once a call needs it, and again after it is lost,
  * as after its server restarts. An idle one keeps no process alive. Each
- * call says `token`, if given, as its bearer.
+ * call says `token`, if given, as its bearer. A call that cannot connect, as
+ * when the server is gone, or restarting, its socket's path with nothing
+ * there, fails `unavailable`.
  */
 export function dial(address: string, token?: string): Dialed {
   const manager = new Http2SessionManager(
@@ -58,8 +60,18 @@ export function dial(address: string, token?: string): Dialed {
     token === undefined ? {} : {authorization: `Bearer ${token}`};
   return {
     authority: manager.authority,
-    request: (method, at, headers, options) =>
-      manager.request(method, at, {...headers, ...authorization}, options),
+    request: async (method, at, headers, options) => {
+      try {
+        return await manager.request(
+          method,
+          at,
+          {...headers, ...authorization},
+          options,
+        );
+      } catch (error) {
+        throw unreachable(error) ?? error;
+      }
+    },
     notifyResponseByteRead: stream => {
       manager.notifyResponseByteRead(stream);
     },
@@ -67,6 +79,32 @@ export function dial(address: string, token?: string): Dialed {
       manager.abort();
     },
   };
+}
+
+/**
+ * A failure to connect, as a Node system error of the `connect` call says it
+ * among `error`'s causes, `unavailable`, as gRPC has a server that cannot be
+ * reached, whatever its error number: connect-node reads some as
+ * `internal`, as a socket's path with nothing there; none for another
+ * failure, or one that is `unavailable` already.
+ */
+function unreachable(error: unknown): ConnectError | undefined {
+  for (let cause: unknown = error; cause instanceof Error;) {
+    if ((cause as NodeJS.ErrnoException).syscall === 'connect') {
+      const said = ConnectError.from(error);
+      return said.code === Code.Unavailable
+        ? undefined
+        : new ConnectError(
+            said.rawMessage,
+            Code.Unavailable,
+            undefined,
+            undefined,
+            error,
+          );
+    }
+    cause = cause.cause;
+  }
+  return undefined;
 }
 
 /**

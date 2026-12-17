@@ -11,7 +11,9 @@
  *   gateway carries to its server, saying who calls in {@link HEADERS}.caller.
  * - {@link MESSAGES_PATH}: a call of a model, in pi-ai's own wire,
  *   pi-messages, which the gateway serves itself, the run it is for in
- *   {@link HEADERS}.run.
+ *   {@link HEADERS}.run, its stream saying it is alive every {@link
+ *   MODELS_HEARTBEAT_MS}, and why it failed, if it did, a {@link
+ *   ModelFailure}.
  * - {@link TUNNEL_PATH}: a tunnel, a WebSocket speaking {@link
  *   TUNNEL_PROTOCOL}.
  * @module @sleepymug/fleet-protocol/wire
@@ -108,6 +110,70 @@ export const MODELS_PATH = '/models';
  * answer a stream of server-sent events.
  */
 export const MESSAGES_PATH = '/models/messages';
+
+/**
+ * How often, at least, the gateway says something on a call of a model's
+ * stream, at {@link MESSAGES_PATH}, from its answer to its end: when it has
+ * no event to send, as while the call waits for a lane, for its provider, or
+ * to try its provider again, an SSE comment, `:`, which a pi-messages client
+ * passes over. A caller that hears nothing for longer knows the connection is
+ * gone.
+ */
+export const MODELS_HEARTBEAT_MS = 15_000;
+
+/**
+ * What a failure of a model's call is, as a Connect code's name:
+ * `unavailable`, its provider failed, or could not be reached, and may answer
+ * later; `deadline_exceeded`, its provider fell silent mid-response, or let
+ * the request time out; `resource_exhausted`, its provider limited the
+ * caller's calls, for now, or, said as the `quota` reason, until its account
+ * is topped up or its plan resets; `invalid_argument`, its provider refused
+ * the request as it is, or, as the `context_overflow` reason, as longer than
+ * the model's context window; `not_found`, its provider has no such model;
+ * `unauthenticated` and `permission_denied`, its provider refused the
+ * credential; `internal`, the gateway failed; `unknown`, none of these is
+ * known.
+ */
+export type ModelFailureCode =
+  | 'unavailable'
+  | 'deadline_exceeded'
+  | 'resource_exhausted'
+  | 'invalid_argument'
+  | 'not_found'
+  | 'unauthenticated'
+  | 'permission_denied'
+  | 'internal'
+  | 'unknown';
+
+/** What a failure's code alone does not say. */
+export type ModelFailureReason = 'quota' | 'context_overflow';
+
+/**
+ * Why a call of a model failed, which the gateway says beside pi-messages'
+ * own fields on the `error` event that ends a call's stream, as `failure`.
+ * The gateway tries its provider again itself while none of the response
+ * has reached the caller; once some has, a failure that trying again may
+ * mend is the caller's to try again, with what it has thrown away.
+ */
+export interface ModelFailure {
+  readonly code: ModelFailureCode;
+  readonly reason?: ModelFailureReason;
+  /**
+   * Whether the caller may make the call again: only for a failure that
+   * trying again may mend, which the gateway did not try again itself, as
+   * some of the response had reached the caller; never for one it gave up
+   * on.
+   */
+  readonly retry: boolean;
+  /** How long the provider asked the caller to wait before it asks again. */
+  readonly retryAfterMs?: number;
+  /** The provider's HTTP status, if it answered with an error. */
+  readonly status?: number;
+  /** The provider's id of its answer, if it said one. */
+  readonly requestId?: string;
+  /** How many times the gateway asked the provider. */
+  readonly attempts: number;
+}
 
 /**
  * Where a call goes, by its path: a service's, a box's, the gateway's own

@@ -5,9 +5,13 @@
  * options }`, `model` being `<provider>/<id>`, saying the caller's token as
  * its bearer, as every client's call does, and, in `fleet-run`, the tau run
  * it is for, if it is for one. The answer is a stream of server-sent events,
- * each a pi-messages event as JSON, the last `done` or `error`; a call refused
- * before the stream is answered with its HTTP status and `{ error: { message,
- * code } }`, as the client reads it, its code a Connect code's name.
+ * each a pi-messages event as JSON, the last `done` or `error`, which says
+ * why the call failed, `failure`, as fleet-protocol's wire has it; and, while
+ * the stream is open, an SSE comment every heartbeat, which a pi-messages
+ * client passes over, so that its caller tells a call that waits from one
+ * whose connection is gone. A call refused before the stream is answered
+ * with its HTTP status and `{ error: { message, code } }`, as the client reads
+ * it, its code a Connect code's name.
  * @module @sleepymug/fleet-gateway/http/messages
  */
 
@@ -17,16 +21,12 @@ import {
   codeToHttpStatus,
   codeToString,
 } from '@connectrpc/connect/protocol-connect';
-import type {
-  AssistantMessageEvent,
-  PiMessagesEvent,
-  SimpleStreamOptions,
-} from '@earendil-works/pi-ai';
-import {HEADERS} from '@sleepymug/fleet-protocol/wire';
+import type {PiMessagesEvent, SimpleStreamOptions} from '@earendil-works/pi-ai';
+import {HEADERS, type ModelFailure} from '@sleepymug/fleet-protocol/wire';
 import type {Request, Response} from '@sleepymug/fleet-protocol/net';
 import type {User} from '../auth/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
-import type {MessagesRequest} from '../models/models.ts';
+import type {CallEvent, MessagesRequest} from '../models/models.ts';
 import {messageOf} from '../util/error.ts';
 
 /** Where in the models' wire a model is called. */
@@ -77,10 +77,19 @@ export function messages(
         'content-type': 'text/event-stream',
         'cache-control': 'no-cache',
       });
-      for await (const event of events) {
-        if (!res.writableEnded && !res.destroyed) {
-          res.write(`data: ${JSON.stringify(piEventOf(event))}\n\n`);
+      const send = (text: string): void => {
+        if (!res.writableEnded && !res.destroyed) res.write(text);
+      };
+      const heartbeat = setInterval(() => {
+        send(':\n\n');
+      }, gateway.models.heartbeatMs);
+      heartbeat.unref();
+      try {
+        for await (const event of events) {
+          send(`data: ${JSON.stringify(piEventOf(event))}\n\n`);
         }
+      } finally {
+        clearInterval(heartbeat);
       }
       res.end();
     } catch (error) {
@@ -207,11 +216,17 @@ function refuse(
   );
 }
 
+/** A pi-messages event as the gateway sends it, an `error` with its failure. */
+type WireEvent =
+  | Exclude<PiMessagesEvent, {type: 'error'}>
+  | (Extract<PiMessagesEvent, {type: 'error'}> & {failure: ModelFailure});
+
 /**
- * A pi-ai response's event, as pi-messages sends it: what its client builds
- * the response from again, the response so far left out.
+ * A call's event, as pi-messages sends it: what its client builds the
+ * response from again, the response so far left out; an `error`'s failure
+ * beside pi-messages' own fields.
  */
-function piEventOf(event: AssistantMessageEvent): PiMessagesEvent {
+function piEventOf(event: CallEvent): WireEvent {
   switch (event.type) {
     case 'start':
       return {type: 'start'};
@@ -286,6 +301,7 @@ function piEventOf(event: AssistantMessageEvent): PiMessagesEvent {
           ? {}
           : {errorMessage: event.error.errorMessage}),
         ...ending(event.error),
+        failure: event.failure,
       };
     default:
       throw new TypeError(
@@ -296,7 +312,7 @@ function piEventOf(event: AssistantMessageEvent): PiMessagesEvent {
 
 /** What a response's last event says of it besides its usage. */
 function ending(
-  message: Extract<AssistantMessageEvent, {type: 'done'}>['message'],
+  message: Extract<CallEvent, {type: 'done'}>['message'],
 ): Pick<
   Extract<PiMessagesEvent, {type: 'done'}>,
   'responseId' | 'responseModel' | 'providerThinkingLevel'

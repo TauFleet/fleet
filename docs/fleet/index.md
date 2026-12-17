@@ -60,7 +60,7 @@ await fleet.close()                                      // what the client held
 
 | Member | What it does |
 |---|---|
-| `list()` | `Models.List`: the models the caller can use now, each `{ id, description }`, its id, `<provider>/<model>`, and pi-ai's description of it, its `Model`, as an object. |
+| `list({ signal }?)` | `Models.List`: the models the caller can use now, each `{ id, description }`, its id, `<provider>/<model>`, and pi-ai's description of it, its `Model`, as an object; `signal` gives the call up. |
 | `providers()` | `Models.Providers`: every provider, `{ name, title, auth, credential }`, its ways of having a credential, each `{ method, name, loginLabel?, login }`, `method` `'api_key'` or `'oauth'`, and whose credential the caller's calls of it use, `'own'`, `'public'` or `'none'`. |
 | `login(provider, method, interaction, { public? })` | `Models.Login`: pi-ai's login of `provider`, by `method`, `'api_key'` or `'oauth'`, run by the gateway, `interaction` shaped as pi-ai's `AuthInteraction`, `{ prompt, notify, signal? }`, so that a pi-ai caller passes its own: told each event, asked each prompt, a prompt withdrawn aborting its `signal`, and `signal` cancelling the login; it settles with the credential stored, `{ provider, method, public }`, the caller's own, or, `public`, an admin's, the public one; a prompt the interaction fails fails the login with its error. |
 | `logout(provider, { public? })` | `Models.Logout`: drop the caller's own credential, or the public one. |

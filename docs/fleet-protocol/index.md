@@ -29,7 +29,11 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
   path }`, `{ kind: 'box', box, path }` or `{ kind: 'models', path }`;
   `servicePath(name)` and `boxPath(id)`; `MODELS_PATH`, `/models`, the
   base of the models' wire, pi-messages, as a pi-messages client is given
-  it, and `MESSAGES_PATH`, `/models/messages`, where a model is called; `TUNNEL_PATH`, `/fleet/tunnel`, and `TUNNEL_PROTOCOL`,
+  it, and `MESSAGES_PATH`, `/models/messages`, where a model is called;
+  `MODELS_HEARTBEAT_MS`, how often, at least, a call's stream says it is
+  alive, and `ModelFailure`, with `ModelFailureCode` and
+  `ModelFailureReason`, why a call failed and whether its caller may try it
+  again, as its `error` event says (docs/fleet-gateway/models.md); `TUNNEL_PATH`, `/fleet/tunnel`, and `TUNNEL_PROTOCOL`,
   `fleet-tunnel`, a tunnel's WebSocket subprotocol; `HEADERS`, fleet's own, below; `HELPER_PROTOCOL`, the
   helper's tunnel's version; `SERVICE_NAME` and `BOX_ID`; `bearer(token)`
   and `tokenOf(authorization)`, a bearer token said, and read, its scheme

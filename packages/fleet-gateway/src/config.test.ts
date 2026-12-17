@@ -122,7 +122,7 @@ test('the command line comes first, then $FLEET_HOME, then the file, then the de
   });
 });
 
-test("the config file says the models' lanes, their custom providers, and overrides of pi-ai's own models, as pi's models.json has them", async t => {
+test("the config file says the models' lanes, how a call is tried again and how long a response falls silent before it is given up, their custom providers, and overrides of pi-ai's own models, as pi's models.json has them", async t => {
   const dir = await mkdtemp(join(tmpdir(), 'fleet-config-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
   const file = join(dir, 'config.yaml');
@@ -130,6 +130,8 @@ test("the config file says the models' lanes, their custom providers, and overri
     file,
     [
       'lanes: 4',
+      'retry: {retries: 3, delayMs: 200}',
+      'stallMs: 60000',
       'providers:',
       '  local:',
       '    api: openai-completions',
@@ -145,8 +147,12 @@ test("the config file says the models' lanes, their custom providers, and overri
       '      gpt-6.2-astra: {contextWindow: 1000000}',
     ].join('\n'),
   );
-  const {lanes, providers} = mergeConfig([await loadGatewayConfig(file)]);
+  const {lanes, retry, stallMs, providers} = mergeConfig([
+    await loadGatewayConfig(file),
+  ]);
   assert.equal(lanes, 4);
+  assert.deepEqual(retry, {retries: 3, delayMs: 200, maxDelayMs: 60000});
+  assert.equal(stallMs, 60000);
   assert.deepEqual(providers, {
     local: {
       api: 'openai-completions',

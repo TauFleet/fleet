@@ -425,6 +425,22 @@ for (const via of ['http1', 'http2'] as TunnelVia[]) {
   });
 }
 
+test('a dialed upstream that cannot connect fails its calls as unavailable: a socket with nothing there, a port no one listens on', async t => {
+  const dir = await folder(t);
+  for (const address of [join(dir, 'none.sock'), 'http://127.0.0.1:1']) {
+    const upstream = dial(address);
+    t.after(() => {
+      upstream.close();
+    });
+    const box = createClient(Box, connectTransport(upstream, ''));
+    await assert.rejects(
+      box.which({command: 'ls'}),
+      (error: unknown) => ConnectError.from(error).code === Code.Unavailable,
+      address,
+    );
+  }
+});
+
 test('a tunnel whose dialer is gone fails the calls carried to it as unavailable', async t => {
   const dir = await folder(t);
   const {listener, accepted} = await gateway(t, dir);

@@ -69,8 +69,11 @@ or ~/.config/fleet-gateway/config.yaml, unless --config names another: home,
 listen, tls (cert and key), image, driver and auth. The command line
 comes first, then $FLEET_HOME, then the file; a listen and its certificate
 are said together, in one of them. The file alone says what of its models is
-not pi-ai's own: lanes, how many calls of them run at once, and providers,
-custom ones, as pi's models.json has them.
+not pi-ai's own: lanes, how many calls of them run at once; retry, how a
+call is tried again while none of its response has reached its caller,
+retries, delayMs and maxDelayMs; stallMs, how long a response falls silent
+before it is given up; and providers, custom ones, as pi's models.json has
+them.
 `;
 
 /** A mistake in the command line, answered with a pointer to the usage. */
@@ -170,6 +173,8 @@ async function run(args: string[]): Promise<void> {
     models: {
       providers: config.providers,
       ...(config.lanes === undefined ? {} : {lanes: config.lanes}),
+      ...(config.retry === undefined ? {} : {retry: config.retry}),
+      ...(config.stallMs === undefined ? {} : {stallMs: config.stallMs}),
     },
   });
   const served = await serve(

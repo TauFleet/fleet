@@ -43,8 +43,9 @@ gives things are docs/VOCAB.md's.
   of its own, on its own sockets, its boxes local ones, its users a
   `MemoryUsers` with one admin, `admin` (`ADMIN`), unless `users` gives its
   own, `{ authenticator, token }`, the token an admin's; its models with
-  `models`' custom providers and lanes, as the config file says them, and
-  `models.env` its own environment, whose credentials are public, none
+  `models`' custom providers, lanes, `retry` and `stallMs`, as the config
+  file says them, `models.heartbeatMs`, how often a call's stream says it
+  is alive, which a test shortens, and `models.env` its own environment, whose credentials are public, none
   without it, no file of this machine's among them; with a client of
   it, `fleet`, on its socket, saying the admin's token, `token`, whose
   `serve` serves the service under test; `client(id, { role?, address? })`,
@@ -151,9 +152,11 @@ fleet-gateway token rm <user> <name>
   and a field it does not know fails the command, saying where and why.
   The `init`, `user` and `token` commands read it too, for the home and
   the authenticator. It alone says what of the models is not pi-ai's own:
-  `lanes`, how many calls of them run at once, and `providers`, custom
-  ones, and overrides of pi-ai's own models, as pi's `models.json` has
-  them (docs/fleet-gateway/models.md):
+  `lanes`, how many calls of them run at once; `retry`, how a call is
+  tried again while none of its response has reached its caller, and
+  `stallMs`, how long a response falls silent before it is given up; and
+  `providers`, custom ones, and overrides of pi-ai's own models, as pi's
+  `models.json` has them (docs/fleet-gateway/models.md):
 
   ```yaml
   home: ~/.fleet                      # where it keeps its state
@@ -165,6 +168,8 @@ fleet-gateway token rm <user> <name>
   driver: docker                      # or local
   auth: file                          # or file:<path>
   lanes: 4                            # calls of models at once, at most
+  retry: {retries: 5, delayMs: 500, maxDelayMs: 60000}  # a call tried again
+  stallMs: 300000                     # a response silent this long is given up
   providers:                          # custom providers of models
     local:
       api: openai-completions
@@ -403,8 +408,11 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
 - **The models are pi-ai's** (`models/`, `api/models.ts`,
   `http/messages.ts`), run in the gateway's process: a pi-ai collection for
   the public scope and one for each user's, each on its own credentials, a
-  call going to the one whose credential it uses; its calls share the lanes,
-  and their usage is logged (docs/fleet-gateway/models.md).
+  call going to the one whose credential it uses; the gateway tries a
+  call's provider again while none of its response has reached its caller,
+  and tells the caller why one failed and whether it may try again; each
+  attempt holds a lane, and its usage is logged
+  (docs/fleet-gateway/models.md).
 - **When a box runs is its creator's to say.** A box runs from its start
   until it is stopped, or removed; the gateway starts and stops none of its
   own accord, and a call of a box's API needs the box started, which the

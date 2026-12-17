@@ -103,6 +103,7 @@ starts, so a change takes a restart:
 
 ```yaml
 lanes: 12                             # calls of models at once, at most, for every user
+retry: {retries: 5, maxDelayMs: 60000} # a call tried again while none of its response reached its caller
 providers:
   openai-codex:                       # overrides of pi-ai's own models
     modelOverrides:

@@ -6,7 +6,8 @@
  * read into what a layer says, a {@link ConfigLayer}, each value by the one
  * reader of its kind, and checked there; the first layer that says a thing
  * has it. A TCP port and its certificate are one thing, said in one layer.
- * Its models' custom providers and lanes are said in its config file alone.
+ * Its models' custom providers, lanes, retries and the silence a response is
+ * given up after are said in its config file alone.
  * @module @sleepymug/fleet-gateway/config
  */
 
@@ -18,6 +19,7 @@ import {endpointOf} from '@sleepymug/fleet-protocol/net';
 import {parse} from 'yaml';
 import {fleetHome} from './home.ts';
 import {readProviders, type ProviderConfig} from './models/providers.ts';
+import {readMs, readRetry, type RetryPolicy} from './models/retries.ts';
 import {messageOf} from './util/error.ts';
 import {fields, text} from './util/shape.ts';
 
@@ -62,6 +64,13 @@ export interface ConfigLayer {
    * number without it.
    */
   readonly lanes?: number;
+  /** How a call of its models is tried again; the default policy without it. */
+  readonly retry?: RetryPolicy;
+  /**
+   * How long, in ms, a model's response falls silent before it is given up;
+   * the default without it.
+   */
+  readonly stallMs?: number;
   /**
    * Its models' providers, by name, as pi's `models.json` has them: custom
    * ones, beside pi-ai's own, and overrides of the models of pi-ai's own.
@@ -77,6 +86,8 @@ export interface GatewayConfig {
   readonly driver: DriverName;
   readonly auth: Required<AuthSpec>;
   readonly lanes?: number;
+  readonly retry?: RetryPolicy;
+  readonly stallMs?: number;
   readonly providers: Readonly<Record<string, ProviderConfig>>;
 }
 
@@ -135,6 +146,8 @@ export function mergeConfig(layers: readonly ConfigLayer[]): GatewayConfig {
   const home = first('home') ?? fleetHome({});
   const listen = first('listen');
   const lanes = first('lanes');
+  const retry = first('retry');
+  const stallMs = first('stallMs');
   return {
     home,
     ...(listen === undefined ? {} : {listen}),
@@ -142,6 +155,8 @@ export function mergeConfig(layers: readonly ConfigLayer[]): GatewayConfig {
     driver: first('driver') ?? 'docker',
     auth: {kind: 'file', path: first('auth')?.path ?? join(home, 'users.json')},
     ...(lanes === undefined ? {} : {lanes}),
+    ...(retry === undefined ? {} : {retry}),
+    ...(stallMs === undefined ? {} : {stallMs}),
     providers: first('providers') ?? {},
   };
 }
@@ -223,6 +238,12 @@ export async function loadGatewayConfig(file: string): Promise<ConfigLayer> {
         dirname(file),
       ),
       ...(top.lanes === undefined ? {} : {lanes: lanesOf(top.lanes)}),
+      ...(top.retry === undefined
+        ? {}
+        : {retry: readRetry(top.retry, 'retry')}),
+      ...(top.stallMs === undefined
+        ? {}
+        : {stallMs: readMs(top.stallMs, 'stallMs')}),
       ...(top.providers === undefined
         ? {}
         : {providers: readProviders(top.providers, 'providers')}),
@@ -240,6 +261,8 @@ const FIELDS = [
   'driver',
   'auth',
   'lanes',
+  'retry',
+  'stallMs',
   'providers',
 ];
 
