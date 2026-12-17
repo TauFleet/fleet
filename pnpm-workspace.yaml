@@ -5,8 +5,10 @@ allowBuilds:
   '@bufbuild/buf': false
   # The gateway runs a local box's terminals with it.
   node-pty: true
+# The framework's own packages, each released beside the others, newer than
+# the release age pnpm waits for.
+minimumReleaseAgeExclude:
+  - '@sleepymug/*'
 # Run its scripts on what is installed, by the workspace this repository may be
 # a part of, too, and install only when asked.
-minimumReleaseAgeExclude:
-  - '@sleepymug/tau@0.1.0'
 verifyDepsBeforeRun: false
