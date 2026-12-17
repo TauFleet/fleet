@@ -72,7 +72,7 @@ import { stream } from '@earendil-works/pi-ai/api/pi-messages'
 
 const { baseUrl, apiKey, fetch } = fleet.models.endpoint
 const model = { id: 'anthropic/claude-sonnet-4-5', api: 'pi-messages', provider: 'fleet', baseUrl, /* … */ }
-const response = await stream(model, context, { apiKey, fetch, headers: { 'fleet-run': 'tau/run-1' } }).result()
+const response = await stream(model, context, { apiKey, fetch, headers: { 'fleet-run': 'taf/run-1' } }).result()
 ```
 
 A server reads who calls with `callerOf(ctx)`, a `fleet.gateway.v1.Caller`, a

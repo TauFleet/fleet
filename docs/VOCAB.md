@@ -103,4 +103,4 @@ uses. fleet's docs and code use these, and no others.
 | service folder, `/opt/fleet/services/<name>` | The client, in `/fleet/node_modules/@fleet/<name>`, and the package, in `/fleet/services/<name>`. |
 | `/opt/fleet/README.md` | The box README, `/fleet/README.md`; `/opt/fleet` holds the helper alone. |
 | `tau`, the gateway's own service | `arun`, the gateway's own service, which calls the agents of arun backends. |
-| kind, of a service: plain, arun backend, TAU runner | Nothing: a service is an arun backend when it serves arun's API, and what more it does is its own. |
+| kind, of a service: plain, arun backend, TAF runner | Nothing: a service is an arun backend when it serves arun's API, and what more it does is its own. |
