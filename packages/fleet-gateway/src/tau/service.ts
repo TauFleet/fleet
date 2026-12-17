@@ -13,10 +13,14 @@
 import {create} from '@bufbuild/protobuf';
 import type {Interceptor} from '@connectrpc/connect';
 import {router} from '@sleepymug/tau/router';
-import {Agents, type Backend, descriptors, Runs} from '@sleepymug/tau/rpc';
+import {FLEET_TAU_SERVICE as TAU_SERVICE} from '@sleepymug/tau/fleet';
 import {
-  TAU_SERVICE,
+  type Backend,
+  descriptors,
   isTauBackend,
+  TAU_API,
+} from '@sleepymug/tau/rpc';
+import {
   type StageServiceRequest,
   StageServiceRequestSchema,
 } from '@sleepymug/fleet-protocol/gateway';
@@ -34,7 +38,7 @@ export function tauServiceRequest(): StageServiceRequest {
     name: TAU_SERVICE,
     description: DESCRIPTION,
     schema: descriptors(),
-    services: [Agents.typeName, Runs.typeName],
+    services: [...TAU_API],
     public: true,
   });
 }

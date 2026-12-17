@@ -22,11 +22,6 @@ export {BoxState, FleetBox, type BoxListener, type ExecOptions} from './box.ts';
 export type {Registration, ServiceDefinition} from './serve.ts';
 export {boxOf, callerOf, userOf} from './caller.ts';
 export {FleetUnreachable, Reason, reasonOf, reportOf} from './errors.ts';
-export {
-  TAU_API,
-  TAU_SERVICE,
-  isTauBackend,
-} from '@sleepymug/fleet-protocol/gateway';
 export type {
   Box,
   Caller,

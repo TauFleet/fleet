@@ -53,7 +53,8 @@ import {
   type Route,
   type TunnelKind,
 } from '@sleepymug/fleet-protocol/wire';
-import {TAU_SERVICE, Reason} from '@sleepymug/fleet-protocol/gateway';
+import {Reason} from '@sleepymug/fleet-protocol/gateway';
+import {FLEET_TAU_SERVICE as TAU_SERVICE} from '@sleepymug/tau/fleet';
 import {
   forward,
   listen,

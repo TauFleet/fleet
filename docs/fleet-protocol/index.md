@@ -14,11 +14,12 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
   (`proto/fleet/gateway/v1`), the gateway's API: `Boxes`, `Images`,
   `Services`, `Models`, the models the gateway calls and the credentials it
   calls them with (docs/fleet-gateway/models.md), and their messages; `Caller`, who calls a service, as the gateway tells its
-  server; `Failure`, with its `Reason`, why the gateway refused a call;
-  and `TAU_SERVICE`, `tau`, the gateway's own service, with
-  `isTauBackend(services)`, whether a service serving the protobuf
-  services of those full names is a tau backend, serving `TAU_API`,
-  `tau.v1.Agents` and `tau.v1.Runs` (docs/fleet-gateway/tau.md).
+  server; and `Failure`, with its `Reason`, why the gateway refused a
+  call. The gateway's own service's name, `FLEET_TAU_SERVICE`, `tau`, and
+  what makes a service a tau backend, `TAU_API`, `tau.v1.Agents` and
+  `tau.v1.Runs`, with `isTauBackend(services)`, are tau's
+  (https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md), of `@sleepymug/tau/fleet` and `@sleepymug/tau/rpc`
+  (docs/fleet-gateway/tau.md).
 - `@sleepymug/fleet-protocol/box`: fleet.box.v1 (`proto/fleet/box/v1`), a
   box's API, which its helper serves, but `Box.Terminal`, which the gateway
   does: `Box`, its processes, terminals, files and trees; and `Provision`,

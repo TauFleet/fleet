@@ -80,9 +80,10 @@ box, or a client; `boxOf(ctx)`, the box's `{ id, labels, owner }`, a call
 from elsewhere refused; and `userOf(ctx)`, the id of the user every call
 is of, the box's owner, or the client's user
 (docs/fleet-gateway/services/index.md).
-`TAU_SERVICE`, `TAU_API` and `isTauBackend(services)` are
-fleet-protocol's (docs/fleet-protocol/index.md): the gateway's own service,
-and whether a service is a tau backend.
+The gateway's own service's name, `FLEET_TAU_SERVICE`, of
+`@sleepymug/tau/fleet`, and tau's API, `TAU_API`, with
+`isTauBackend(services)`, whether a service is a tau backend, of
+`@sleepymug/tau/rpc`, are tau's (https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md), not the SDK's.
 The gateway's failures are `ConnectError`s, whose reason `reasonOf(error)`
 gives, a `Reason`: `NO_BOX`, `BOX_GONE`, `NOT_STARTED`, `NO_SERVICE`,
 `UNKNOWN_SPEC`, `NO_PACKAGE`, `NAME_TAKEN`, `NO_IMAGE` or `NOT_COMPATIBLE`,

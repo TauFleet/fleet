@@ -29,7 +29,6 @@ import {Code, ConnectError} from '@connectrpc/connect';
 import {runtimeRoots} from './codegen/index.ts';
 import type {BoxState} from '@sleepymug/fleet-protocol/gateway';
 import {
-  TAU_SERVICE,
   type Box,
   BoxSchema,
   type CreateBoxRequest,
@@ -41,6 +40,7 @@ import {SERVICES_SOCKET} from '@sleepymug/fleet-protocol/layout';
 import {encodeCaller} from '@sleepymug/fleet-protocol/wire';
 import {stageModules, stagePackage} from '@sleepymug/fleet-protocol/pack';
 import type {AcceptedTunnel} from '@sleepymug/fleet-protocol/net';
+import {FLEET_TAU_SERVICE as TAU_SERVICE} from '@sleepymug/tau/fleet';
 import type {Backend} from '@sleepymug/tau/rpc';
 import {tauFor, tauServiceRequest} from './tau/service.ts';
 import {mayReach, type User} from './auth/principal.ts';

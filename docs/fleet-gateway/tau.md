@@ -29,7 +29,9 @@ not trust, and served by tau's router.
 A service is a tau backend when its spec says it serves both
 `tau.v1.Agents` and `tau.v1.Runs` (docs/fleet-gateway/services/index.md):
 its schema and routes tau's, `descriptors()` and `routes(backendOf)` of
-`@sleepymug/tau/rpc`. It is a service as any other besides: its calls reach
+`@sleepymug/tau/rpc`, whose `TAU_API` names both and whose
+`isTauBackend(services)` says whether a service serves them
+(https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md). It is a service as any other besides: its calls reach
 it at its own path too, from the boxes made with it.
 
 A box made with `tau` has the client the gateway makes from its schema, as
@@ -55,7 +57,9 @@ and `runs`; the service has no package.
 
 ## Built on
 
-- tau's `@sleepymug/tau/router`, for the router, and
-  `@sleepymug/tau/rpc`, for its routes and its schema.
+- tau's `@sleepymug/tau/router`, for the router;
+  `@sleepymug/tau/rpc`, for its routes and its schema, `TAU_API` and
+  `isTauBackend`; and `@sleepymug/tau/fleet`, for the service's name,
+  `FLEET_TAU_SERVICE`.
 - The services' registrations, for the backends and their tunnels
   (docs/fleet-gateway/services/index.md).
