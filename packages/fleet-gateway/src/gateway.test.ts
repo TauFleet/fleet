@@ -22,7 +22,6 @@ import {
   FileType,
 } from '@sleepymug/fleet-protocol/box';
 import {BoxState} from '@sleepymug/fleet-protocol/gateway';
-import {SERVICES_SOCKET_VARIABLE} from '@sleepymug/fleet-protocol/layout';
 import type {Fleet} from '@sleepymug/fleet';
 import {type FleetBox, Reason, reasonOf} from '@sleepymug/fleet';
 import {writeTar, bytesEntry} from '@sleepymug/fleet-protocol/pack';
@@ -84,13 +83,12 @@ test('a box made with a service has its client, which a program below /fleet imp
 
   // Run outside the box, the same client reaches the service as a client of
   // the gateway, at its address, saying a user's token.
-  const {[SERVICES_SOCKET_VARIABLE]: _, ...outside} = process.env;
   const {stdout} = await promisify(execFile)(
     process.execPath,
     [join(root, 'fleet', 'programs', 'say.mjs')],
     {
       env: {
-        ...outside,
+        ...process.env,
         FLEET_ADDRESS: paths.socket,
         FLEET_TOKEN: token,
       },
@@ -223,7 +221,7 @@ test('a client calls a service through the gateway as a client; a box not made w
   const bare = await client.create({});
   const program = [
     "import { request } from 'node:http'",
-    "const call = request({ socketPath: process.env.FLEET_SERVICES_SOCKET, path: '/services/echo/echo.v1.Echo/Say', method: 'POST', headers: { 'content-type': 'application/json' } }, (res) => {",
+    "const call = request({ socketPath: process.env.FLEET_ADDRESS, path: '/services/echo/echo.v1.Echo/Say', method: 'POST', headers: { 'content-type': 'application/json' } }, (res) => {",
     "  let body = ''; res.on('data', (c) => { body += c }); res.on('end', () => { console.log(JSON.stringify({ status: res.statusCode, body: JSON.parse(body) })) })",
     '})',
     "call.end(JSON.stringify({ text: 'hi' }))",
@@ -576,7 +574,11 @@ test("a service gone fails its calls, and the box's client calls it again once i
   first.close();
   await until(
     () =>
-      client.serviceList().then(list => list.every(({name}) => name === 'tau')),
+      client
+        .serviceList()
+        .then(list =>
+          list.every(({name}) => name === 'fleet' || name === 'tau'),
+        ),
     5000,
     'the service to be gone',
   );
@@ -815,6 +817,7 @@ test("each user serves private services of its own, which its boxes reach by nam
     (await alice.serviceList()).map(service => [service.name, service.public]),
     [
       ['echo', false],
+      ['fleet', true],
       ['shout', true],
       ['tau', true],
     ],

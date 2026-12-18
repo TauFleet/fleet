@@ -19,7 +19,7 @@ import {builtinProviders} from '@earendil-works/pi-ai/providers/all';
 import type {Fleet} from '@sleepymug/fleet';
 import {HEADERS, type ModelFailure} from '@sleepymug/fleet-protocol/wire';
 import {echoRoutes, echoSchema, until} from '../test.util.ts';
-import {TestGateway, type TestGatewayOptions} from '../testing.ts';
+import {ADMIN, TestGateway, type TestGatewayOptions} from '../testing.ts';
 import type {CustomProvider} from './providers.ts';
 
 /**
@@ -707,4 +707,31 @@ test('a caller gone while the gateway waits to try its call again ends its attem
   assert.equal((await called).stopReason, 'aborted');
   await new Promise(resolve => setTimeout(resolve, 800));
   assert.equal(fake.asked.length, 1);
+});
+
+test("a box made with fleet calls a model as its owner, through the fleet SDK's endpoint, with the owner's credentials, which never enter the box, and the call's usage says the box", async t => {
+  const {gateway, fake} = await gatewayWith(t);
+  const box = await gateway.box({services: ['fleet']});
+  const said = JSON.parse(
+    await box.run(
+      [
+        "import { Fleet } from '@sleepymug/fleet'",
+        `import { normalizeContext } from ${JSON.stringify(import.meta.resolve('@earendil-works/pi-ai'))}`,
+        `import { stream } from ${JSON.stringify(import.meta.resolve('@earendil-works/pi-ai/api/pi-messages'))}`,
+        'const fleet = await Fleet.connect()',
+        'const { baseUrl, apiKey, fetch } = fleet.models.endpoint',
+        "const model = { id: 'local/m1', name: 'm1', api: 'pi-messages', provider: 'fleet', baseUrl, reasoning: false, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32000, maxTokens: 1000 }",
+        "const context = normalizeContext({ messages: [{ role: 'user', content: 'Hi', timestamp: Date.now() }] })",
+        'const message = await stream(model, context, { apiKey, fetch }).result()',
+        'console.log(JSON.stringify({ models: (await fleet.models.list()).map(({ id }) => id), content: message.content }))',
+        'await fleet.close()',
+      ].join('\n'),
+    ),
+  ) as {models: string[]; content: AssistantMessage['content']};
+  assert.ok(said.models.includes('local/m1'));
+  assert.equal(textOf({content: said.content} as AssistantMessage), 'Hello');
+  assert.equal(fake.asked.at(-1)?.key, 'Bearer sk-public');
+  const [usage] = (await usageOf(gateway)).slice(-1);
+  assert.equal(usage?.user, ADMIN);
+  assert.equal(usage?.box, box.id);
 });

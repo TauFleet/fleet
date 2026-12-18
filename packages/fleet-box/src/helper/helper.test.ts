@@ -15,14 +15,14 @@ import {InstallRequestSchema} from '@sleepymug/fleet-protocol/box';
 import {
   boxLayout,
   GATEWAY_VARIABLE,
-  SERVICES_SOCKET_VARIABLE,
+  ADDRESS_VARIABLE,
   TOKEN_VARIABLE,
 } from '@sleepymug/fleet-protocol/layout';
 import {bytesEntry, writeTar} from '@sleepymug/fleet-protocol/pack';
 import {boxEnvironment, programEnvironment} from './box/env.ts';
 import {Provision} from './provision.ts';
 
-test("a program's environment is the box's, less the helper's own, the services' commands first on its PATH", () => {
+test("a program's environment is the box's, less the helper's own, the services' commands first on its PATH, the box's own socket its address of the gateway", () => {
   const layout = boxLayout('/');
   const box = boxEnvironment(
     {
@@ -36,7 +36,7 @@ test("a program's environment is the box's, less the helper's own, the services'
   assert.equal(box.PATH, '/fleet/bin:/usr/bin');
   assert.equal(box[GATEWAY_VARIABLE], undefined);
   assert.equal(box[TOKEN_VARIABLE], undefined);
-  assert.equal(box[SERVICES_SOCKET_VARIABLE], '/run/fleet/box/services.sock');
+  assert.equal(box[ADDRESS_VARIABLE], '/run/fleet/box/fleet.sock');
   const program = programEnvironment(
     box,
     {PATH: '/opt/bin', MODE: 'x'},

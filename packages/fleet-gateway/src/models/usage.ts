@@ -1,7 +1,8 @@
 /**
  * The usage of the gateway's models (./models.ts): each attempt's at a
  * provider, as pi-ai reports it, its tokens and its cost, with the user that
- * called, the run it was for, if it named one, the provider, the model, which
+ * called, the box it called from, if a box's program called, the run it was
+ * for, if it named one, the provider, the model, which
  * of its call's attempts it was, and how it ended, a JSON line each, appended
  * to a log in the gateway's home, its user's alone. Nothing reads it but a
  * person.
@@ -17,8 +18,10 @@ import {Queue} from '../util/queue.ts';
 export interface UsageRecord {
   /** When it ended, as an ISO date. */
   readonly at: string;
-  /** The user that called, by its id. */
+  /** The user that called, by its id: a box's owner, for a box's call. */
   readonly user: string;
+  /** The box that called, by its id, if a box's program called. */
+  readonly box?: string;
   /** The tau run it was for, `<service>/<id>`, if it named one. */
   readonly run?: string;
   readonly provider: string;

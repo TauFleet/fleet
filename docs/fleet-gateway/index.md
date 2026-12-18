@@ -7,9 +7,11 @@ it admits the images boxes run, each one the box backend has that passes
 its compatibility check; it takes in services,
 each served by its fleet server over a tunnel the server opens to it
 (docs/fleet-gateway/services/index.md); and it carries each call to where it goes:
-a box's to its helper, a service's to its server. It serves one service
-itself, `tau`, which calls the agents of the services that serve tau's API
-(docs/fleet-gateway/tau.md); and it calls models for its users, with
+a box's to its helper, a service's to its server. It serves two services
+itself: `tau`, which calls the agents of the services that serve tau's API
+(docs/fleet-gateway/tau.md), and `fleet`, its own API, for the programs of
+a box made with it (docs/fleet-gateway/fleet.md), each bringing its
+package, the client one uses outside a box, into the box; and it calls models for its users, with
 pi-ai, which it runs, and the credentials it keeps, each user's own and
 the public ones (docs/fleet-gateway/models.md). It dials
 nothing itself but the models' providers, so a box, the gateway and a
@@ -73,8 +75,8 @@ The gateway's **home** is `$FLEET_HOME`, or `~/.fleet`:
 | `fleet.sock` | Its clients' socket, its address for them (docs/fleet/index.md): its owner's alone, mode 0600. |
 | `users.json` | The file authenticator's users and the hashes of their tokens ([Users](#users)), unless `--auth` names another file; mode 0600. |
 | `gateway/gateway.sock` | Its boxes' socket, which their helpers dial, in a folder every box mounts at `/run/fleet/gateway`. |
-| `box-sockets/<id>/services.sock` | Each box's own socket, on which its programs call its services, in a folder that box alone mounts at `/run/fleet/box`, made with the box, served from then on, and removed with it. |
-| `boxes/<id>.json` | Each box it made, as it made it: its id, its image's name, the image's id, reference, description and Node, with its version, as admitted then, the digest of the helper copied into it, its labels, environment, services with their specs, each the public one or its maker's own, its token's SHA-256 hash, when, and who made it, a user; and the digest of the tree its helper last installed whole (`boxes/registry.ts`). |
+| `box-sockets/<id>/fleet.sock` | Each box's own socket, its programs' address of the gateway, on which they call its services, and, for a box made with `fleet`, the gateway's API, in a folder that box alone mounts at `/run/fleet/box`, made with the box, served from then on, and removed with it. |
+| `boxes/<id>.json` | Each box it made, as it made it: its id, its image's name, the image's id, reference, description and Node, with its version, as admitted then, the digest of the helper copied into it, its labels, environment, services with their specs, each the public one or its maker's own, its token's SHA-256 hash, when, and who made it, a user, and, for one a box's program made, its lineage, that box and its lineage; and the digest of the tree its helper last installed whole (`boxes/registry.ts`). |
 | `images/<name>.json` | Each image admitted: its name, the image as Docker names it and its id then, its Node's path and version, what it is for, when, and what the check asked (`images/registry.ts`). |
 | `specs/<digest>.json`, `.binpb` | Each service's spec as staged, and its schema (`services/specs.ts`). |
 | `store/<digest>/` | Trees by their digest: the helper, services' packages, their clients, and what the clients import (`store.ts`). |
@@ -206,6 +208,13 @@ the gateway's API or the box's own, takes one it did not make for one not
 known, `NO_BOX`. Checking, admitting and forgetting images are an admin's,
 refused to a user, `permission_denied`.
 
+A box's program calls as the **box**, on the box's own socket, which says
+it: the box acts for its owner, as a user, never an admin, whatever the
+owner's role; made with the gateway's own service `fleet`, it reaches the
+gateway's API and the models as its owner does, but the boxes it made, and
+theirs, on down, alone, each its owner's, and it sets no credential
+(docs/fleet-gateway/fleet.md).
+
 Each user serves services as its own (docs/fleet-gateway/services/index.md):
 a **private** one, by default, its name its own, reached from the boxes it
 made and by it as a client; or, an admin, a **public** one, its name the
@@ -248,6 +257,7 @@ user's ([Users](#users)). What is where is fleet-protocol's wire
 | clients' | `/fleet/tunnel`, a WebSocket | A service's server's tunnel, naming the service and its spec, served as its principal's; a public service's, an admin's. |
 | boxes' | `/fleet/tunnel`, a WebSocket | A box's helper's tunnel, saying its box's token. |
 | a box's own | `/services/<name>/<package>.<Service>/*` | A service, called by a box's program, the box the one whose socket the call came on, if the box was made with the service: the one of that name it was made with, the public one or its owner's own, and no other, `NO_SERVICE` while it is not served; carried to the service's server, told the box, its labels and its owner; or `tau`, the gateway's own. |
+| a box's own | what the clients' socket takes, but tunnels | For a box made with the gateway's own service `fleet`, the gateway's API, a call of a model and a box's API, as the box's, which acts for its owner, as a user, and reaches the boxes it made, and theirs, alone (docs/fleet-gateway/fleet.md); for one made without, refused, `NO_SERVICE`. |
 
 A call is carried as it came, its headers, body and trailers, both ways as
 they come, never decoded, but those the gateway serves itself, of its own
@@ -263,16 +273,16 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
 
 | Method | What it does |
 |---|---|
-| `Boxes.Create { image, labels, env, services }` | Make a box, stopped, from the image admitted by the name `image`, `default` without it, with the services it names, each as registered now, owned by its caller, and give it back. |
+| `Boxes.Create { image, labels, env, services }` | Make a box, stopped, from the image admitted by the name `image`, `default` without it, with the services it names, each as registered now, owned by its caller, a box's owner for a box, its `parent` the box, and give it back. |
 | `Boxes.List { labels }`, `Boxes.Get { box }` | Every box its caller reaches, oldest first, or those whose labels hold each of `labels`; one box. |
-| `Boxes.Start`, `Stop`, `Remove { box }` | A box's life: started, it runs until it is stopped. |
+| `Boxes.Start`, `Stop`, `Remove { box }` | A box's life: started, it runs until it is stopped; removed, the boxes it made, and theirs, are removed first. |
 | `Boxes.Watch { box }` | The box's state, now and at each change, until it is removed or the call is cancelled. |
 | `Images.Check { image }` | The compatibility check of an image Docker has, as it names it: each requirement, met or not, with what it needs and what the image has. |
 | `Images.Admit { name, image, description }` | Check an image Docker has, and admit it by `name`, in place of what had it; refused, `NOT_COMPATIBLE`, unless it meets every requirement. |
 | `Images.List {}`, `Images.Remove { name }` | The images admitted, `default` first; a name forgotten, the boxes made from it running on. `default` stays. |
-| `Services.Stage { name, description, schema, services, package, env, public }` | Stage a service's spec, private or public, a tau backend if it serves tau's API (docs/fleet-gateway/tau.md): check it, make its client, keep both; answer its digest, and whether the package is to be uploaded. `tau` is the gateway's own, which none stages. |
+| `Services.Stage { name, description, schema, services, package, env, public }` | Stage a service's spec, private or public, a tau backend if it serves tau's API (docs/fleet-gateway/tau.md): check it, make its client, keep both; answer its digest, and whether the package is to be uploaded. `tau` and `fleet` are the gateway's own, which none stages. |
 | `Services.Upload`, a stream | Take in a package: its digest, then its tar archive. |
-| `Services.List {}` | The services registered now, the gateway's own `tau` among them. |
+| `Services.List {}` | The services registered now, the gateway's own `tau` and `fleet` among them. |
 | `Models.List {}`, `Models.Providers {}` | The models the caller can use now; every provider, and whose credential the caller's calls of it use (docs/fleet-gateway/models.md). |
 | `Models.Login`, a stream each way, `Models.Logout { provider, public }` | pi-ai's login of a provider, relayed, keeping the caller's own credential, or the public one, an admin's; a credential dropped. |
 
@@ -309,12 +319,16 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   helper as built a process here, for tests and for trying fleet out; every
   image is this machine; nothing isolates such a box, which its driver
   says, `isolates` false, Docker's true.
-- **A box's programs call its services on the box's own socket**
-  (`http/server.ts`), which the gateway serves, in a folder of the box's
-  under its home, `box-sockets/<id>/`, which the box alone mounts, at
-  `/run/fleet/box`: which socket a call came on says which box it is from,
-  so it says no token, and every program in the box may call as the box,
-  the box being its own. The domain makes the folder as the box is made,
+- **A box's programs reach the gateway on the box's own socket**
+  (`http/server.ts`), their address of it, `$FLEET_ADDRESS`, which the
+  gateway serves, in a folder of the box's under its home,
+  `box-sockets/<id>/`, which the box alone mounts, at `/run/fleet/box`:
+  which socket a call came on says which box it is from, so it says no
+  token, and every program in the box may call as the box, the box being
+  its own. One routing serves a client's call and a box's alike, each as
+  its principal's (`auth/principal.ts`): a box's services, and, for a box
+  made with `fleet`, what a client reaches, as the box; the socket takes no
+  tunnel, so no box serves a service. The domain makes the folder as the box is made,
   before its container, which mounts it, and removes it with the box; the
   surface serves the socket in it through `BoxSockets`, which the domain
   asks to open each box's as the surface starts and as a box is made, and
@@ -362,8 +376,8 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   container's environment the exec has, the helper's variables among it,
   `$FLEET_GATEWAY` and `$FLEET_BOX_TOKEN`, since whoever has a terminal
   owns the box, unlike a program the helper runs; it puts the services'
-  commands first on its PATH and their socket in
-  `$FLEET_SERVICES_SOCKET`, and keeps its process id in
+  commands first on its PATH and the box's own socket in
+  `$FLEET_ADDRESS`, and keeps its process id in
   `/run/fleet/terminals/`; a hang-up is `kill` of that id, in an exec of
   its own, Docker signalling no exec's process. `LocalDriver`'s is
   node-pty's, here, in the box's environment as its helper gives it, and
@@ -399,12 +413,20 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   it, so a tree cut short is installed again, as is one a later gateway
   makes otherwise. Its environment is its
   services', then its creator's, given the container as it is made.
-- **The gateway's own service, `tau`** (`tau/`, `api/tau.ts`), is
-  served in its process, tau's router in front of the caller's tau
-  backends, its spec staged as any service's, with no package, so that a
-  box is made with it by its name, and gets the client made from its
-  schema; it calls each tau backend over the backend's tunnel, as from the
-  call's caller (docs/fleet-gateway/tau.md).
+- **The gateway's own services, `tau` and `fleet`** (`own/`,
+  `api/tau.ts`), are served in its process: `tau`, tau's router in front
+  of the caller's tau backends, which it calls over each backend's
+  tunnel, as from the call's caller (docs/fleet-gateway/tau.md); `fleet`,
+  its own API, to a box's programs, as the box
+  (docs/fleet-gateway/fleet.md). Each spec is staged as any service's, as
+  it is first needed, its package tau's, or the fleet SDK's, as installed
+  beside the gateway, staged for the boxes' platform, its client, so that a
+  box is made with either by its name, and gets the package and its
+  commands, at the gateway's versions.
+- **A box's boxes are its lineage.** A box a box's program made keeps that
+  box and its lineage (`BoxRecord.parents`), so that the box reaches all it
+  made, on down, whatever was removed between; removing a box removes the
+  boxes it made, and theirs, the last made first, then the box.
 - **The models are pi-ai's** (`models/`, `api/models.ts`,
   `http/messages.ts`), run in the gateway's process: a pi-ai collection for
   the public scope and one for each user's, each on its own credentials, a
@@ -460,7 +482,9 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   clients (docs/fleet-gateway/codegen.md), with fleet-service-client, which the
   clients import.
 - tau's `@sleepymug/tau/router` and `@sleepymug/tau/rpc`, for its
-  service `tau` (docs/fleet-gateway/tau.md).
+  service `tau` (docs/fleet-gateway/tau.md); tau's package and the fleet
+  SDK's, `@sleepymug/fleet`, as installed beside it, the clients of its
+  own services (docs/fleet-gateway/fleet.md).
 - pi-ai, `@earendil-works/pi-ai`, for its models, their providers,
   credentials and logins, and their wire, pi-messages
   (docs/fleet-gateway/models.md).

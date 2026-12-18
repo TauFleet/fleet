@@ -2,8 +2,8 @@
  * fleet.gateway.v1's `Models`, served from the gateway's models
  * (../models/models.ts): the models the caller can use now, the providers
  * and whose credential the caller's calls of each use, a login relayed, and a
- * logout, the public credential an admin's alone to set and drop
- * (../auth/principal.ts).
+ * logout, the public credential an admin's alone to set and drop, and none a
+ * box's, whose credentials are its owner's (../auth/principal.ts).
  * @module @sleepymug/fleet-gateway/api/models
  */
 
@@ -29,7 +29,7 @@ import {
   Models,
   PromptKind,
 } from '@sleepymug/fleet-protocol/gateway';
-import {needAdmin, principalOf} from '../auth/principal.ts';
+import {needAdmin, needClient, principalOf} from '../auth/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 
 /** The routes of `Models`, each call as `gateway` does it. */
@@ -65,6 +65,7 @@ export function modelsRoutes(
       login: (requests, ctx) => login(gateway, requests, ctx),
       logout: async (req, ctx) => {
         const by = principalOf(ctx);
+        needClient(by, 'logging out of a provider');
         if (req.public) needAdmin(by, 'dropping a public credential');
         await gateway.models.logout(by, req.provider, req.public);
         return {};
@@ -103,6 +104,7 @@ async function* login(
   ctx: HandlerContext,
 ): AsyncGenerator<LoginResponse> {
   const by = principalOf(ctx);
+  needClient(by, 'logging in to a provider');
   const incoming = requests[Symbol.asyncIterator]();
   const first = await incoming.next();
   if (first.done === true || first.value.step.case !== 'start') {

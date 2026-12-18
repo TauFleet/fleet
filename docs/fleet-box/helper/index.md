@@ -7,8 +7,9 @@ arguments of its image's entrypoint, which runs it, as the gateway's
 compatibility check finds an image's does. It dials the
 gateway (docs/fleet-gateway/index.md) on the socket the box mounts, opens a tunnel
 naming its box, and serves the box's API over it, which the gateway carries
-to it from its clients. The box's programs reach its services on the box's
-own socket, the gateway's, never through the helper. It ends what it
+to it from its clients. The box's programs reach the gateway, its services
+among what they call, on the box's own socket, the gateway's, never
+through the helper. It ends what it
 started as the box stops.
 
 ## Provides
@@ -54,7 +55,8 @@ What it serves over its tunnel, fleet.box.v1 (fleet-protocol's box), all of
   the container's with what the image's entrypoint adds,
   less the helper's own, `$FLEET_GATEWAY`, `$FLEET_BOX_TOKEN` and
   `$FLEET_BOX_ROOT`; with `/fleet/bin` first on its PATH, once, whatever a
-  call gives, and `$FLEET_SERVICES_SOCKET`; then what the call adds.
+  call gives, and `$FLEET_ADDRESS`, the box's own socket, its programs'
+  address of the gateway; then what the call adds.
 - **Process groups.** A spawned program and what it starts share a process
   group, but what starts a session of its own; the call's end and the
   helper's end end it.

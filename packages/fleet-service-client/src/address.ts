@@ -2,24 +2,30 @@
  * Where a client reaches the gateway: its address, which is all a client
  * knows of it, and the token it says there, if the gateway asks for one, the
  * two from one place, so that a token goes to the address it was given with
- * alone: `$FLEET_ADDRESS`, with `$FLEET_TOKEN`; else the client's config
- * file's. The gateway's home, where it keeps its things, is the gateway's
- * alone, and so is its config (@sleepymug/fleet-gateway/gateway's
+ * alone: `$FLEET_ADDRESS`, with `$FLEET_TOKEN`; else, in a box, the box's own
+ * socket, which says the box, with no token; else the client's config
+ * file's. A program in a box and one outside reach the gateway alike, each
+ * at its address. The gateway's home, where it keeps its things, is the
+ * gateway's alone, and so is its config (@sleepymug/fleet-gateway/gateway's
  * `fleetHome`).
  * @module @sleepymug/fleet-service-client/address
  */
 
-import {readFileSync, statSync} from 'node:fs';
+import {existsSync, readFileSync, statSync} from 'node:fs';
 import {chmod, mkdir, rename, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
+import {ADDRESS_VARIABLE, BOX_LAYOUT} from '@sleepymug/fleet-protocol/layout';
 import {endpointOf} from '@sleepymug/fleet-protocol/net';
 import {parse, stringify} from 'yaml';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/** The variable that names the gateway's address in place of the default. */
-export const ADDRESS_VARIABLE = 'FLEET_ADDRESS';
+/**
+ * The variable that names the gateway's address in place of the default, as
+ * the helper names the box's own socket for every program in a box.
+ */
+export {ADDRESS_VARIABLE};
 
 /** The variable that holds the token a client says to the gateway. */
 export const GATEWAY_TOKEN_VARIABLE = 'FLEET_TOKEN';
@@ -48,10 +54,12 @@ export interface GatewayAddress {
 
 /**
  * The gateway's address, and the token said there, as one: `$FLEET_ADDRESS`, a
- * socket's path or a URL, with `$FLEET_TOKEN`, or none, no file read; else
- * the client's config file's `address`, or `~/.fleet/fleet.sock`, the
- * clients' socket of a gateway in its default home, with `$FLEET_TOKEN`, in
- * place of the file's `token`, or the file's, or none.
+ * socket's path or a URL, with `$FLEET_TOKEN`, or none, no file read, as the
+ * helper names the box's own socket for every program in a box; else, in a
+ * box, its own socket, `/run/fleet/box/fleet.sock`, with no token; else the
+ * client's config file's `address`, or `~/.fleet/fleet.sock`, the clients'
+ * socket of a gateway in its default home, with `$FLEET_TOKEN`, in place of
+ * the file's `token`, or the file's, or none.
  * @throws when the config file is not one, or an address no address.
  */
 export function gatewayAddress(env: Env = process.env): GatewayAddress {
@@ -63,6 +71,7 @@ export function gatewayAddress(env: Env = process.env): GatewayAddress {
       ...(named === '' ? {} : {token: named}),
     };
   }
+  if (existsSync(BOX_LAYOUT.socket)) return {address: BOX_LAYOUT.socket};
   const config = loadClientConfig(clientConfigFile(env));
   const token = named === '' ? config.token : named;
   return {

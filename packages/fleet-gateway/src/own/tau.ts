@@ -4,16 +4,21 @@
  * tau backends the caller reaches, each by its name, each call carried on as
  * from the caller, whom the gateway says in `fleet-caller-bin`, as it does for
  * any service's call. A tau backend is a service whose spec says it serves
- * both. No server may serve `tau`; its spec is staged as any service's, with
- * no package, so a box made with it has the client the gateway makes from its
- * schema, `@fleet/tau`.
- * @module @sleepymug/fleet-gateway/tau/service
+ * both. No server may serve `tau`; its spec is the gateway's own (./index.ts),
+ * its package tau's, its client, so a box made with it has the `tau` command
+ * and tau's SDK, which call agents through tau's fleet adaptor.
+ * @module @sleepymug/fleet-gateway/own/tau
  */
 
+import {createRequire} from 'node:module';
+import {dirname} from 'node:path';
 import {create} from '@bufbuild/protobuf';
 import type {Interceptor} from '@connectrpc/connect';
 import {router} from '@sleepymug/tau/router';
-import {FLEET_TAU_SERVICE as TAU_SERVICE} from '@sleepymug/tau/fleet';
+import {
+  FLEET_BOX_CLIENT,
+  FLEET_TAU_SERVICE as TAU_SERVICE,
+} from '@sleepymug/tau/fleet';
 import {
   type Backend,
   descriptors,
@@ -32,13 +37,22 @@ import type {Registration} from '../services/registrations.ts';
 const DESCRIPTION =
   'Calls agents: those of the tau backends the caller reaches, each by its name, each run on the backend of its agent, its id `<backend>/<id>`.';
 
-/** The service's spec. */
-export function tauServiceRequest(): StageServiceRequest {
+/** tau's package, as installed beside the gateway: the service's client. */
+export const TAU_PACKAGE: string = dirname(
+  createRequire(import.meta.url).resolve('@sleepymug/tau/package.json'),
+);
+
+/** The service's spec, its package's digest `pkg`. */
+export function tauServiceRequest(pkg: string): StageServiceRequest {
   return create(StageServiceRequestSchema, {
     name: TAU_SERVICE,
     description: DESCRIPTION,
     schema: descriptors(),
     services: [...TAU_API],
+    package: pkg,
+    env: {...FLEET_BOX_CLIENT.env},
+    commands: {...FLEET_BOX_CLIENT.commands},
+    client: FLEET_BOX_CLIENT.client,
     public: true,
   });
 }

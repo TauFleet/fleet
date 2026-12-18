@@ -111,7 +111,8 @@ export interface StoredCredential {
 /**
  * Where a pi-ai pi-messages client calls the gateway's models: `baseUrl`, its
  * models' `baseUrl`, the gateway's origin and `/models`; `apiKey`, the
- * client's token; and `fetch`, which reaches the gateway at its address.
+ * client's token, or, for one without, as in a box, `none`, which pi-ai needs
+ * said; and `fetch`, which reaches the gateway at its address.
  */
 export interface ModelsEndpoint {
   readonly baseUrl: string;

@@ -34,9 +34,12 @@ its schema and routes tau's, `descriptors()` and `routes(backendOf)` of
 (https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md). It is a service as any other besides: its calls reach
 it at its own path too, from the boxes made with it.
 
-A box made with `tau` has the client the gateway makes from its schema, as
-of any service (docs/fleet-gateway/codegen.md), `@fleet/tau`, its `agents`
-and `runs`; the service has no package.
+A box made with `tau` has tau's package, `@sleepymug/tau`, as installed
+beside the gateway, its client, as a client of the gateway has it: the
+`tau` command, and tau's SDK, whose default client calls agents through
+tau's fleet adaptor, `$TAU_ADAPTOR` being `fleet` in the box; what the box's
+README says of them is tau's, `FLEET_BOX_CLIENT` of `@sleepymug/tau/fleet`
+(docs/fleet-gateway/fleet.md).
 
 ## Design
 
@@ -59,7 +62,8 @@ and `runs`; the service has no package.
 
 - tau's `@sleepymug/tau/router`, for the router;
   `@sleepymug/tau/rpc`, for its routes and its schema, `TAU_API` and
-  `isTauBackend`; and `@sleepymug/tau/fleet`, for the service's name,
-  `FLEET_TAU_SERVICE`.
+  `isTauBackend`; `@sleepymug/tau/fleet`, for the service's name,
+  `FLEET_TAU_SERVICE`, and what a box is told of tau, `FLEET_BOX_CLIENT`;
+  and tau's package, as installed beside the gateway, its client.
 - The services' registrations, for the backends and their tunnels
   (docs/fleet-gateway/services/index.md).

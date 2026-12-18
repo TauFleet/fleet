@@ -35,7 +35,8 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
   `ModelFailureReason`, why a call failed and whether its caller may try it
   again, as its `error` event says (docs/fleet-gateway/models.md); `TUNNEL_PATH`, `/fleet/tunnel`, and `TUNNEL_PROTOCOL`,
   `fleet-tunnel`, a tunnel's WebSocket subprotocol; `HEADERS`, fleet's own, below; `HELPER_PROTOCOL`, the
-  helper's tunnel's version; `SERVICE_NAME` and `BOX_ID`; `bearer(token)`
+  helper's tunnel's version; `SERVICE_NAME` and `BOX_ID`; `FLEET_SERVICE`,
+  `fleet`, the gateway's own service of its API (docs/fleet-gateway/fleet.md); `bearer(token)`
   and `tokenOf(authorization)`, a bearer token said, and read, its scheme
   in any case; and `encodeCaller` and `decodeCaller`.
 - `@sleepymug/fleet-protocol/layout`: where things lie in a box, which the
@@ -47,7 +48,7 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
   | `HELPER_DIR`, `HELPER_ENTRY` | `/opt/fleet`, fleet-box as it would be packed, with what it depends on, which the gateway copies into each box; `/opt/fleet/lib/helper/main.js`, which the image's Node runs |
   | `fleet`, `bin`, `services`, `modules`, `readme`, `programs` | `/fleet`, what the gateway installs; `/fleet/bin`; `/fleet/services`; `/fleet/node_modules`; `/fleet/README.md`; `/fleet/programs`, the box's programs', which the helper makes and an install keeps |
   | `TREE` | the same, relative to `/fleet`, as the gateway composes it |
-  | `boxDir`, `servicesSocket`, `SERVICES_SOCKET`, `SERVICES_SOCKET_VARIABLE` | `/run/fleet/box`, the folder of the box's own socket, which the box alone mounts, and `/run/fleet/box/services.sock`, `services.sock` in it, the gateway's, which `$FLEET_SERVICES_SOCKET` names for every process |
+  | `boxDir`, `socket`, `BOX_SOCKET`, `ADDRESS_VARIABLE` | `/run/fleet/box`, the folder of the box's own socket, which the box alone mounts, and `/run/fleet/box/fleet.sock`, `fleet.sock` in it, the gateway's, the box's programs' address of the gateway, which `$FLEET_ADDRESS` names for every process |
   | `gatewayDir`, `GATEWAY_SOCKET` | `/run/fleet/gateway`, the gateway's folder for the helpers, mounted in every box, and `gateway.sock` in it |
   | `GATEWAY_VARIABLE`, `TOKEN_VARIABLE`, `ROOT_VARIABLE` | the helper's: `FLEET_GATEWAY`, `FLEET_BOX_TOKEN`, `FLEET_BOX_ROOT` |
   | `HELPER_CHECK_VARIABLE`, `HELPER_CHECK_MARK`, `HelperCheckReport` | `FLEET_HELPER_CHECK`, given the helper in the compatibility check alone, which then prints one line, `fleet-helper-check` and its report's JSON, its uid and whether it was given the gateway's socket and the box's token, and exits |

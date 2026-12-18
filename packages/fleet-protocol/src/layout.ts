@@ -3,9 +3,10 @@
  * programs in the box agree on. The gateway copies the helper into each box
  * at {@link HELPER_DIR} as it makes it, the image's own Node running it;
  * what the box's services bring, the gateway installs at `/fleet` as the
- * box first starts, and serves them all on the box's own socket, in a
- * folder the box alone mounts. A layout
- * may be rooted elsewhere, as a test runs a helper outside a container.
+ * box first starts; and it serves the box's programs on the box's own
+ * socket, in a folder the box alone mounts, their address of the gateway. A
+ * layout may be rooted elsewhere, as a test runs a helper outside a
+ * container.
  * @module @sleepymug/fleet-protocol/layout
  */
 
@@ -69,13 +70,14 @@ export interface HelperCheckReport {
 }
 
 /**
- * Every process's environment in a box: the socket its programs reach the
- * services on.
+ * Where a client reaches the gateway, a socket's path or a URL: in a box,
+ * every process's environment, the box's own socket, {@link
+ * BoxLayout.socket}.
  */
-export const SERVICES_SOCKET_VARIABLE = 'FLEET_SERVICES_SOCKET';
+export const ADDRESS_VARIABLE = 'FLEET_ADDRESS';
 
 /** The box's own socket in its folder, {@link BoxLayout.boxDir}. */
-export const SERVICES_SOCKET = 'services.sock';
+export const BOX_SOCKET = 'fleet.sock';
 
 /** Where things are in a box. */
 export interface BoxLayout {
@@ -88,7 +90,8 @@ export interface BoxLayout {
   /** Each service's own package, by its name: `/fleet/services/<name>`. */
   readonly services: string;
   /**
-   * The services' clients, `@fleet/<name>`, and what they import:
+   * The services' clients, `@fleet/<name>`, or each package that is its
+   * service's client, by its name, and what they import:
    * `/fleet/node_modules`.
    */
   readonly modules: string;
@@ -105,10 +108,12 @@ export interface BoxLayout {
    */
   readonly boxDir: string;
   /**
-   * The one socket the box's programs reach every service on, the gateway's,
-   * which knows the box by it: `/run/fleet/box/services.sock`.
+   * The box's own socket, the gateway's, which knows the box by it: its
+   * programs' address of the gateway, on which they reach every service the
+   * box has, and, for a box made with the gateway's own service `fleet`, the
+   * gateway's API: `/run/fleet/box/fleet.sock`.
    */
-  readonly servicesSocket: string;
+  readonly socket: string;
   /**
    * The folder of the gateway's socket for the helpers, mounted in every box,
    * which the helper dials: `/run/fleet/gateway`.
@@ -127,7 +132,7 @@ export function boxLayout(root = '/'): BoxLayout {
     readme: at('/fleet/README.md'),
     programs: at('/fleet/programs'),
     boxDir: at('/run/fleet/box'),
-    servicesSocket: at(`/run/fleet/box/${SERVICES_SOCKET}`),
+    socket: at(`/run/fleet/box/${BOX_SOCKET}`),
     gatewayDir: at('/run/fleet/gateway'),
   };
 }

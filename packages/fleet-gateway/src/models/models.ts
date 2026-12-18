@@ -40,7 +40,7 @@ import {
   SERVICE_NAME,
   type ModelFailure,
 } from '@sleepymug/fleet-protocol/wire';
-import type {User} from '../auth/principal.ts';
+import type {Principal, User} from '../auth/principal.ts';
 import type {Platform} from '../platform.ts';
 import {messageOf} from '../util/error.ts';
 import {FileCredentials} from './credentials.ts';
@@ -341,7 +341,7 @@ export class GatewayModels {
    *     why it failed; none more once `signal` gives the call up.
    */
   async call(
-    by: User,
+    by: Principal,
     {model: id, context, options}: MessagesRequest,
     {run, signal}: {run?: string; signal: AbortSignal},
   ): Promise<AsyncIterable<CallEvent>> {
@@ -578,6 +578,7 @@ export class GatewayModels {
           .append({
             at: this.platform.now().toISOString(),
             user: call.by.id,
+            ...(call.by.box === undefined ? {} : {box: call.by.box}),
             ...(call.run === undefined ? {} : {run: call.run}),
             provider: call.provider,
             model: call.model.id,
@@ -709,7 +710,8 @@ const STALLED = Symbol('stalled');
 
 /** A call, as its attempts make it. */
 interface Call {
-  readonly by: User;
+  /** Who calls: a client, or a box, for its owner. */
+  readonly by: Principal;
   readonly run?: string;
   readonly provider: string;
   /** The scope's collection it is made with. */

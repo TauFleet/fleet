@@ -15,7 +15,7 @@ fleet login <address>         reach the gateway at an address, a URL,
                               from stdin, unshown on a terminal; once it
                               answers, write both to the config
 fleet box list [--json]       list the boxes: id, state, image, owner,
-                              services, labels
+                              parent, services, labels
 fleet box create [--image <name>] [--label <key>=<value>]... [--service <name>]...
                  [--env <name>=<value>]...
                               make a box, stopped, and print its id
@@ -73,7 +73,11 @@ fleet models logout <provider> [--public]
   is said in place of the file's, which it tells. A token comes from
   `fleet-gateway token create` on the gateway's machine, where
   `fleet-gateway init` writes the config itself.
-- `box list` says each box's owner, the user that made it.
+- `box list` says each box's owner, the user that made it, and its parent,
+  the box it was made from, if a program of a box's made it.
+- In a box made with the gateway's own service `fleet`, `fleet` reaches the
+  gateway at the box's own socket, `$FLEET_ADDRESS`, as the box, which
+  drives the boxes it made, and theirs, alone (docs/fleet-gateway/fleet.md).
 - `image admit`'s description is for the agents in the boxes made from
   the image, whose README says it, as it was when each was made: what the
   image has beyond what every box has, such as `git, curl, python3 and

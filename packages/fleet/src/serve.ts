@@ -66,9 +66,10 @@ export interface ServiceDefinition {
    */
   commands?: Record<string, string>;
   /**
-   * How a box's programs use its package, in a sentence, for the box's README:
-   * the package is then its client, imported by its own name, and none is made
-   * from its schema.
+   * How a box's programs use its client, in a sentence, for the box's README,
+   * none being made from its schema: its package, imported by its own name;
+   * or, for a service without one, another's, as the sentence says, such as
+   * tau's, which the gateway's own `tau` brings.
    */
   client?: string;
   /**

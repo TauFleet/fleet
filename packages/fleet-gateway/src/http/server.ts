@@ -19,11 +19,15 @@
  *   as its principal's, a public service an admin's.
  * - Its boxes' helpers', in a folder every box mounts: a helper's tunnel,
  *   saying its box's token.
- * - Each box's own, in a folder that box alone mounts, which the box's
- *   programs reach: a service at `/services/<name>/`, the one the box was
- *   made with, carried to the service's server, told the box, its labels and
- *   its owner as the gateway knows them, or `tau`, served by the gateway; the
- *   box is the one whose socket the call came on.
+ * - Each box's own, in a folder that box alone mounts, the box's programs'
+ *   address of the gateway, each call the box's, the one whose socket it came
+ *   on, acting for its owner, as a user: a service at `/services/<name>/`,
+ *   the one the box was made with, carried to the service's server, told the
+ *   box, its labels and its owner as the gateway knows them, or `tau`, served
+ *   by the gateway; and, for a box made with the gateway's own service
+ *   `fleet`, what the clients' socket takes but tunnels, the gateway's API, a
+ *   call of a model, and a box's API, of the boxes the box made, and theirs,
+ *   alone (docs/fleet-gateway/fleet.md).
  *
  * Nothing else is taken on either, and what a caller says of fleet's own,
  * in its `fleet-` headers, is said again by the gateway alone.
@@ -43,14 +47,13 @@ import {connectNodeAdapter} from '@connectrpc/connect-node';
 import {Box} from '@sleepymug/fleet-protocol/box';
 import {BOX_LAYOUT} from '@sleepymug/fleet-protocol/layout';
 import {
+  FLEET_SERVICE,
   HEADERS,
   HELPER_PROTOCOL,
   routeOf,
   tokenOf,
   TUNNEL_PATH,
   TUNNEL_PROTOCOL,
-  encodeCaller,
-  type Route,
   type TunnelKind,
 } from '@sleepymug/fleet-protocol/wire';
 import {Reason} from '@sleepymug/fleet-protocol/gateway';
@@ -64,9 +67,14 @@ import {
   type Response,
   type TunnelRequest,
 } from '@sleepymug/fleet-protocol/net';
-import {TAU_CALLER, type TauCaller, tauRoutes} from '../api/tau.ts';
+import {tauRoutes} from '../api/tau.ts';
 import type {Authenticator} from '../auth/authenticator.ts';
-import {needAdmin, PRINCIPAL, type User} from '../auth/principal.ts';
+import {
+  needAdmin,
+  PRINCIPAL,
+  type Principal,
+  type User,
+} from '../auth/principal.ts';
 import {boxesRoutes} from '../api/boxes.ts';
 import {imagesRoutes} from '../api/images.ts';
 import {modelsRoutes} from '../api/models.ts';
@@ -134,8 +142,8 @@ export async function serve(
       }
     },
   ];
-  // Each client's call's principal, found before it is routed.
-  const principals = new WeakMap<Request, User>();
+  // Each call's principal, found before it is routed.
+  const principals = new WeakMap<Request, Principal>();
   const api = connectNodeAdapter({
     interceptors,
     contextValues: req =>
@@ -158,18 +166,79 @@ export async function serve(
         .set(TERMINAL_BOX, terminalBoxes.get(req as Request) ?? '')
         .set(PRINCIPAL, principals.get(req as Request)),
   });
-  // The gateway's own service, `tau`, each call's caller from how it came.
-  const tauCallers = new WeakMap<Request, TauCaller>();
-  const tauAdapter = connectNodeAdapter({
+  // The gateway's own service, `tau`, each call as its principal's.
+  const tau = connectNodeAdapter({
     interceptors,
     routes: tauRoutes(gateway),
     contextValues: req =>
-      createContextValues().set(TAU_CALLER, tauCallers.get(req as Request)),
+      createContextValues().set(PRINCIPAL, principals.get(req as Request)),
   });
-  const tau: Tau = (req, res, path, caller) => {
-    tauCallers.set(req, caller);
-    req.url = path;
-    tauAdapter(req, res);
+  /**
+   * A call of `principal`'s, routed: a service's, as the box's for a box; and,
+   * for a client, or a box made with `fleet`, the models, a terminal, the
+   * gateway's API, or a box's.
+   */
+  const route = (principal: Principal, req: Request, res: Response): void => {
+    const to = routeOf(req.url ?? '');
+    principals.set(req, principal);
+    if (to?.kind === 'service') {
+      if (to.name === TAU_SERVICE) {
+        req.url = to.path;
+        tau(req, res);
+        return;
+      }
+      toService(gateway, principal, to.name, to.path, req, res);
+      return;
+    }
+    // What a box reaches of the gateway beyond its services, its own `fleet`
+    // gives it.
+    const gate = (): void => {
+      if (principal.box !== undefined) {
+        gateway.needService(principal.box, FLEET_SERVICE);
+      }
+    };
+    if (to?.kind === 'models') {
+      messages(
+        gateway,
+        () => {
+          gate();
+          return principal;
+        },
+        to.path,
+        req,
+        res,
+        log,
+      );
+      return;
+    }
+    try {
+      gate();
+    } catch (error) {
+      refuse(req, res, ConnectError.from(error));
+      return;
+    }
+    if (to === undefined) {
+      refuse(
+        req,
+        res,
+        new ConnectError(
+          `fleet: nothing is at ${req.url ?? ''}`,
+          Code.NotFound,
+        ),
+      );
+      return;
+    }
+    if (to.kind === 'gateway') {
+      api(req, res);
+      return;
+    }
+    if (to.path === TERMINAL_PATH) {
+      terminalBoxes.set(req, to.box);
+      req.url = to.path;
+      terminals(req, res);
+      return;
+    }
+    toBox(gateway, principal, to.box, to.path, req, res);
   };
   /**
    * The principal of a call, or a tunnel, as it says: undefined, refused
@@ -194,27 +263,44 @@ export async function serve(
     void (async () => {
       try {
         const principal = await findPrincipal(req.headers.authorization);
-        const route = routeOf(req.url ?? '');
-        if (route?.kind === 'models') {
-          messages(gateway, principal, route.path, req, res, log);
+        if (principal !== undefined) {
+          route(principal, req, res);
           return;
         }
-        if (principal === undefined) {
-          refuse(req, res, unauthenticated());
+        const to = routeOf(req.url ?? '');
+        if (to?.kind === 'models') {
+          // Refused as the models' wire has it.
+          messages(
+            gateway,
+            () => {
+              throw unauthenticated();
+            },
+            to.path,
+            req,
+            res,
+            log,
+          );
           return;
         }
-        principals.set(req, principal);
-        if (route?.kind === 'box' && route.path === TERMINAL_PATH) {
-          terminalBoxes.set(req, route.box);
-          req.url = route.path;
-          terminals(req, res);
-          return;
-        }
-        fromClient(gateway, principal, route, req, res, api, tau);
+        refuse(req, res, unauthenticated());
       } catch (error) {
         refuse(req, res, internal(error, log));
       }
     })();
+  };
+  /**
+   * A call on box `id`'s own socket, the box's, whatever it says of a token:
+   * the socket says the box.
+   */
+  const fromBox = (id: string, req: Request, res: Response): void => {
+    let principal: Principal;
+    try {
+      principal = gateway.principalOfBox(id);
+    } catch (error) {
+      refuse(req, res, ConnectError.from(error));
+      return;
+    }
+    route(principal, req, res);
   };
   /** A service's server's tunnel, as its principal's. */
   const tunnelOf = (request: TunnelRequest): void => {
@@ -266,7 +352,7 @@ export async function serve(
           req,
           res,
           new ConnectError(
-            `fleet: a box's programs reach its services on its own socket, ${BOX_LAYOUT.servicesSocket}`,
+            `fleet: a box's programs reach the gateway on its own socket, ${BOX_LAYOUT.socket}`,
             Code.NotFound,
           ),
         );
@@ -280,7 +366,8 @@ export async function serve(
     await tcp?.close();
     throw error;
   }
-  // Each box's own, which anyone in the box may open, since the box is its own.
+  // Each box's own, which anyone in the box may open, since the box is its
+  // own; it takes no tunnel, so no box serves a service.
   const own = new Map<string, Listener>();
   const stop = await gateway.serveSockets({
     open: async (id, path) => {
@@ -289,7 +376,7 @@ export async function serve(
         await listen(path, {
           mode: 0o666,
           request: (req, res) => {
-            fromBox(gateway, id, req, res, tau);
+            fromBox(id, req, res);
           },
         }),
       );
@@ -314,17 +401,6 @@ export async function serve(
     },
   };
 }
-
-/**
- * Serve a call of the gateway's own service, `tau`, at `path` in it, as from
- * `caller`.
- */
-type Tau = (
-  req: Request,
-  res: Response,
-  path: string,
-  caller: TauCaller,
-) => void;
 
 /** The path of `Box.Terminal` in a box's API. */
 const TERMINAL_PATH = `/${Box.typeName}/${Box.method.terminal.name}`;
@@ -371,55 +447,29 @@ function unauthenticated(): ConnectError {
 }
 
 /**
- * A call on the clients' socket, or over TCP, to `route`; a call of a model
- * is served before, as its own wire has it.
+ * A call of service `name`, at `path` in it, as `principal`'s: from a box, the
+ * one the box was made with; from a client, its user's own, else the public
+ * one; carried to its server, told who calls.
  */
-function fromClient(
+function toService(
   gateway: FleetGateway,
-  principal: User,
-  route: Exclude<Route, {kind: 'models'}> | undefined,
+  principal: Principal,
+  name: string,
+  path: string,
   req: Request,
   res: Response,
-  api: ReturnType<typeof connectNodeAdapter>,
-  tau: Tau,
 ): void {
-  if (route === undefined) {
-    refuse(
-      req,
-      res,
-      new ConnectError(`fleet: nothing is at ${req.url ?? ''}`, Code.NotFound),
-    );
-    return;
-  }
-  if (route.kind === 'gateway') {
-    api(req, res);
-    return;
-  }
-  if (route.kind === 'service' && route.name === TAU_SERVICE) {
-    tau(req, res, route.path, {by: principal});
-    return;
-  }
-  if (route.kind === 'service') {
-    let registration;
-    try {
-      registration = gateway.serviceFor(route.name, {by: principal});
-    } catch (error) {
-      refuse(req, res, ConnectError.from(error));
-      return;
-    }
+  try {
+    const registration = gateway.serviceFor(name, principal);
     // A token the call says is no server's to see.
     forward(req, res, registration.upstream, {
-      path: route.path,
+      path,
       drop: name => fleets(name) || name === 'authorization',
-      headers: {
-        [HEADERS.caller]: encodeCaller({
-          from: {case: 'client', value: {user: principal.id}},
-        }),
-      },
+      headers: {[HEADERS.caller]: gateway.callerFor(principal)},
     });
-    return;
+  } catch (error) {
+    refuse(req, res, ConnectError.from(error));
   }
-  toBox(gateway, principal, route.box, route.path, req, res);
 }
 
 /**
@@ -428,7 +478,7 @@ function fromClient(
  */
 function toBox(
   gateway: FleetGateway,
-  principal: User,
+  principal: Principal,
   box: string,
   path: string,
   req: Request,
@@ -438,49 +488,6 @@ function toBox(
     forward(req, res, gateway.boxFor(box, principal).started().upstream, {
       path,
       drop: name => fleets(name) || name === 'authorization',
-    });
-  } catch (error) {
-    refuse(req, res, ConnectError.from(error));
-  }
-}
-
-/**
- * A call on a box's own socket: a box's program's, to a service the box has.
- */
-function fromBox(
-  gateway: FleetGateway,
-  box: string,
-  req: Request,
-  res: Response,
-  tau: Tau,
-): void {
-  const route = routeOf(req.url ?? '');
-  if (route?.kind !== 'service') {
-    refuse(
-      req,
-      res,
-      new ConnectError(
-        `fleet: a box reaches services alone, at /services/<name>/, not ${req.url ?? ''}`,
-        Code.NotFound,
-      ),
-    );
-    return;
-  }
-  if (route.name === TAU_SERVICE) {
-    tau(req, res, route.path, {box});
-    return;
-  }
-  try {
-    const registration = gateway.serviceFor(route.name, {box});
-    const {owner, labels} = gateway.callerOfBox(box);
-    const caller = encodeCaller({
-      from: {case: 'box', value: {id: box, labels: {...labels}, owner}},
-    });
-    // A token the call says is no server's to see.
-    forward(req, res, registration.upstream, {
-      path: route.path,
-      drop: name => fleets(name) || name === 'authorization',
-      headers: {[HEADERS.caller]: caller},
     });
   } catch (error) {
     refuse(req, res, ConnectError.from(error));

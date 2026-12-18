@@ -34,7 +34,7 @@ Commands:
                                 from stdin, unshown on a terminal; once it
                                 answers, write both to the config
   box list [--json]             list the boxes: id, state, image, owner,
-                                services, labels
+                                parent, services, labels
   box create [--image <name>] [--label <key>=<value>]... [--service <name>]...
              [--env <name>=<value>]...
                                 make a box, stopped, and print its id
@@ -174,12 +174,13 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
             return;
           }
           table([
-            ['BOX', 'STATE', 'IMAGE', 'OWNER', 'SERVICES', 'LABELS'],
+            ['BOX', 'STATE', 'IMAGE', 'OWNER', 'PARENT', 'SERVICES', 'LABELS'],
             ...boxes.map(box => [
               box.id,
               STATES[box.state],
               box.image,
               box.owner,
+              box.parent || '-',
               box.services.join(' ') || '-',
               Object.entries(box.labels)
                 .map(([key, value]) => `${key}=${value}`)

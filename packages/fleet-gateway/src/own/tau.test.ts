@@ -210,7 +210,7 @@ test("the gateway's service tau calls the agents of the tau backends a user reac
   assert.deepEqual(users(bobs), ['bob']);
 });
 
-test('a box made with tau calls the agents of its owner through the client made from its schema, each backend told the box', async t => {
+test("a box made with tau has tau's command and SDK, which call the agents of its owner through tau's fleet adaptor, each backend told the box", async t => {
   const {gateway, userOf} = await opened(t);
   const alice = await userOf('alice');
   const alpha = new FakeBackend(agents({hello: 'Say hello.'}));
@@ -229,14 +229,17 @@ test('a box made with tau calls the agents of its owner through the client made 
   await writeFile(
     program,
     [
-      "import { agents } from '@fleet/tau'",
-      'const listed = await agents.list({})',
-      'console.log(JSON.stringify(listed.agents.map(({ name }) => name)))',
+      "import { defaultClient } from '@sleepymug/tau'",
+      'const tau = await defaultClient()',
+      'const listed = await tau.agents()',
+      'console.log(JSON.stringify([tau.adaptor, ...listed.map(({ name }) => name)]))',
     ].join('\n'),
   );
   assert.deepEqual(JSON.parse(await box.output([process.execPath, program])), [
+    'fleet',
     'hello',
   ]);
+  assert.match(await box.output(['tau', 'agents']), /^hello\b/mu);
   const from = alpha.callers.at(-1)?.from;
   assert.equal(from?.case, 'box');
   assert.deepEqual(
@@ -245,17 +248,24 @@ test('a box made with tau calls the agents of its owner through the client made 
   );
 });
 
-test("tau is the gateway's own service, which no server serves", async t => {
+test("tau and fleet are the gateway's own services, which no server serves, listed with their packages' commands", async t => {
   const {gateway} = await opened(t);
   await assert.rejects(
     serveBackend(gateway.fleet, 'tau', new FakeBackend([]), {isPublic: true}),
     /tau is the gateway's own service, which no server serves/u,
   );
   assert.deepEqual(
-    (await gateway.fleet.serviceList()).map(({name, public: isPublic}) => [
-      name,
-      isPublic,
-    ]),
-    [['tau', true]],
+    (await gateway.fleet.serviceList()).map(
+      ({name, public: isPublic, commands, env}) => [
+        name,
+        isPublic,
+        commands.map(({name}) => name),
+        env,
+      ],
+    ),
+    [
+      ['fleet', true, ['fleet', 'protoc-gen-fleet'], {}],
+      ['tau', true, ['tau'], {TAU_ADAPTOR: 'fleet'}],
+    ],
   );
 });

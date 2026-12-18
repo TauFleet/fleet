@@ -63,6 +63,12 @@ export interface BoxRecord {
   /** Who made it: a user's id. */
   owner: string;
   /**
+   * Its lineage, for a box a box's program made: the box that made it, then
+   * that box's lineage, on up, each by its id, kept whatever is removed
+   * since; none for one a client made.
+   */
+  parents?: string[];
+  /**
    * The digest of the tree its helper last installed whole; none before the
    * first, or while one is installed.
    */

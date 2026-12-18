@@ -29,13 +29,13 @@ import {
   type WriteEntry,
 } from '@sleepymug/fleet-protocol/pack';
 import {
+  ADDRESS_VARIABLE,
   BOX_LAYOUT,
   GATEWAY_SOCKET,
   GATEWAY_VARIABLE,
   HELPER_CHECK_VARIABLE,
   HELPER_DIR,
   HELPER_ENTRY,
-  SERVICES_SOCKET_VARIABLE,
   TOKEN_VARIABLE,
 } from '@sleepymug/fleet-protocol/layout';
 import {DockerEngine} from './docker-engine.ts';
@@ -75,15 +75,16 @@ const TERMINALS_DIR = '/run/fleet/terminals';
  * in, then the program: it runs in the container's environment, which an exec
  * has, the helper's own variables, the gateway's socket and the box's token,
  * among it, for whoever has the terminal, who owns the box; with the
- * services' commands first on its PATH and their socket; and with the
+ * services' commands first on its PATH and the box's own socket as its
+ * address of the gateway; and with the
  * process id it keeps as it becomes the program, which ends it.
  */
 const TERMINAL_SCRIPT = [
   'pid_file=$1',
   'shift',
   `PATH=${BOX_LAYOUT.bin}\${PATH:+:$PATH}`,
-  `${SERVICES_SOCKET_VARIABLE}=${BOX_LAYOUT.servicesSocket}`,
-  `export PATH ${SERVICES_SOCKET_VARIABLE}`,
+  `${ADDRESS_VARIABLE}=${BOX_LAYOUT.socket}`,
+  `export PATH ${ADDRESS_VARIABLE}`,
   `mkdir -p ${TERMINALS_DIR}`,
   'echo $$ > "$pid_file"',
   'exec "$@"',

@@ -11,11 +11,14 @@ knows pi-ai's API and wire, through its package, and nothing more.
 
 ## Provides
 
-- **`POST /models/messages`**, on the clients' socket and the TCP port, not
-  on a box's socket: a call of a model, in pi-messages, exactly as pi-ai's
-  pi-messages client speaks it, so that one calls the gateway's models as
-  any pi-messages backend's, its models' `baseUrl` the gateway's origin and
-  `/models`, its key the caller's token. The call:
+- **`POST /models/messages`**, on the clients' socket and the TCP port,
+  and on the own socket of a box made with the gateway's own service
+  `fleet`, as the box, for its owner (docs/fleet-gateway/fleet.md): a call
+  of a model, in pi-messages, exactly as pi-ai's pi-messages client speaks
+  it, so that one calls the gateway's models as any pi-messages backend's,
+  its models' `baseUrl` the gateway's origin and `/models`, its key the
+  caller's token, or, from a box, any, which the box's socket does not read.
+  The call:
 
   | Part | What it is |
   |---|---|
@@ -193,7 +196,8 @@ knows pi-ai's API and wire, through its package, and nothing more.
     stallMs: 300000       # how long a response falls silent before it is given up
     ```
 - **Usage** (`models/usage.ts`): each attempt's usage as pi-ai reports it,
-  its tokens and their cost, with the user, the run if the call named one,
+  its tokens and their cost, with the user, the box, if a box's program
+  called, the run if the call named one,
   the provider, the model, which of its call's attempts it was, `attempt`,
   the first 1, and how it ended, pi-ai's stop reason, `stop`, `length`,
   `toolUse`, `error` or `aborted`, an attempt given up as silent among the

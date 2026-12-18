@@ -15,13 +15,14 @@ uses. fleet's docs and code use these, and no others.
 | **gateway config** | The gateway's config file, YAML, `~/.config/fleet-gateway/config.yaml` or `$FLEET_GATEWAY_CONFIG`: its home, TCP port, certificate, image, driver and authenticator, and its models' lanes, retries, stall time, custom providers and overrides of pi-ai's own models; apart from the fleet home, which keeps its state. |
 | **client config** | A client's config file, YAML, `~/.config/fleet/config.yaml` or `$FLEET_CONFIG`: the gateway's address, and the user's token, the file then its owner's alone. |
 | **TCP port** | Where the gateway serves its clients beside its socket, if `--listen` asks, plain or TLS. |
-| **principal** | Who a client's call is from, as the gateway finds it before the call goes anywhere: the user of the token it says, every call's, on the socket and over TCP alike. |
+| **principal** | Who a call is from, as the gateway finds it before the call goes anywhere: a client's, the user of the token it says, on the socket and over TCP alike; a box's program's, the box, by the socket it came on, acting for its owner, as a user. |
 | **user** | A client known by a token it says, with an id and a role, `admin`, which does everything, or `user`, which reaches the boxes it made alone. |
 | **token** | A user's secret, said as a call's bearer, which the authenticator knows the user of. Not a box's token, which the helper says. |
 | **authenticator** | What finds the user a token is of, given to the gateway: the file one, `users.json` in the fleet home, or another. |
 | **owner** (of a box) | The user that made it, which the box is stamped with. |
 | **boxes' socket** | `gateway/gateway.sock` in the fleet home, mounted in every box at `/run/fleet/gateway`, on which the helpers reach the gateway, their tunnels alone. |
-| **box's socket** | A box's own socket, `box-sockets/<id>/services.sock` in the fleet home, which the gateway serves, mounted in that box alone, as the services socket; the gateway knows the box by it. |
+| **box's socket** | A box's own socket, `box-sockets/<id>/fleet.sock` in the fleet home, which the gateway serves, mounted in that box alone at `/run/fleet/box/fleet.sock`, `$FLEET_ADDRESS` for its programs, their address of the gateway; the gateway knows the box by it. |
+| **parent**, **lineage** (of a box) | The box a box was made from, by a program of that box's, and that box's lineage, on up; a box reaches those it made, and theirs, alone, and removing it removes them. |
 | **gateway API** | `fleet.gateway.v1`, the gateway's own calls: `Boxes`, which makes, lists, starts, stops, watches and removes boxes, `Images`, which checks, admits, lists and forgets images, `Services`, which stages and lists services, and `Models`, which lists models and providers, and logs in to and out of providers. |
 | **box** | A container the gateway made, with the helper in it while it runs: its id, `box-` and 16 hex digits, its labels, its environment, and its services, fixed when it is made. |
 | **box token** | A box's secret, 32 random bytes, which the gateway gives its container as `$FLEET_BOX_TOKEN`, keeping only its hash: the helper says it on its tunnel and on each call it carries, and the gateway knows the box by it alone. A box's id is a name, which others see; its token, no one else. |
@@ -52,14 +53,14 @@ uses. fleet's docs and code use these, and no others.
 | **package** | A node package of a service's own, which the gateway puts in each box made with the service, at `/fleet/services/<name>`. |
 | **command** | A program of a service's package, its `bin`, linked in `/fleet/bin`, first on the PATH of every process in a box made with the service, with what it does, in a sentence, if the service's spec says. |
 | **provisioning** | The gateway giving a box its services' tree at `/fleet` as it first starts, before anything else uses it. |
-| **services socket** | `/run/fleet/box/services.sock` in a box, `$FLEET_SERVICES_SOCKET`, on which the box's programs reach every service: the box's socket, the gateway's. |
+| **`fleet`**, the gateway's own service | The service the gateway serves itself to a box made with it: its API, its models and the box API of the boxes the box made, on the box's socket, as the box; the box has its client, the fleet SDK's package, the `fleet` command and SDK. No server serves it. |
 
 ## Agents
 
 | Name | What it is |
 |---|---|
 | **agent** | What does a task for a caller, with the files and args the caller gives it, as tau has it (https://github.com/TauFleet/tau/blob/dev/docs/spec/index.md), by its name: a tau backend's. |
-| **`tau`**, the gateway's own service | The service the gateway serves itself, at `/services/tau/`, which calls agents: tau's `Agents` and `Runs`, served by tau's router in front of the caller's tau backends; a box made with it has its client, `@fleet/tau`. No server serves it. |
+| **`tau`**, the gateway's own service | The service the gateway serves itself, at `/services/tau/`, which calls agents: tau's `Agents` and `Runs`, served by tau's router in front of the caller's tau backends; a box made with it has its client, tau's package, the `tau` command and SDK. No server serves it. |
 | **tau backend** | A service whose spec says it serves tau's API, `tau.v1.Agents` and `tau.v1.Runs`: the service `tau` lists its agents, as the caller's names resolve, and carries their runs to it. |
 | **run id** | A run's id as the service `tau` gives it, tau's router's: its backend's name and the backend's own id, `<backend>/<id>`. |
 
@@ -83,7 +84,7 @@ uses. fleet's docs and code use these, and no others.
 |---|---|
 | **schema** | A service's protobuf definition, which its fleet server stages as a descriptor set: its methods and messages, with their comments. |
 | **method** | One call a service takes: a request, and its reply, either of them a stream for a streaming method. |
-| **client** | What the gateway makes from a service's schema and puts in each box made with it, `@fleet/<name>` in `/fleet/node_modules`: a constant whose methods call the service, taking and giving plain objects, and its declarations, `index.d.ts`, whole in one file, for whoever writes a program to read; or, for a service adapted to fleet, its package, by the package's own name. |
+| **client** | What the gateway makes from a service's schema and puts in each box made with it, `@fleet/<name>` in `/fleet/node_modules`: a constant whose methods call the service, taking and giving plain objects, and its declarations, `index.d.ts`, whole in one file, for whoever writes a program to read; or, for a service adapted to fleet, its package, by the package's own name; or another's, which its spec names. |
 | **plain object** | A message as a client takes and gives it: its fields by their JSON names, bytes a `Uint8Array`, a 64-bit integer a number, an enum its value's name, a Timestamp a `Date`. |
 | **fleet-service-client** | What every client imports, which turns plain objects into messages and back, by the schema the client embeds, and calls the service; its `serviceTransport(name)` reaches a service from a box, or as a client of the gateway, which a package that is its service's client calls through. |
 | **box README** | `/fleet/README.md`, which says what services the box has, how a program calls them, and their commands, each with what it does. |
@@ -101,7 +102,9 @@ uses. fleet's docs and code use these, and no others.
 | channel, a box's connection to the gateway | The helper's tunnel. |
 | endpoint, a fleet server's socket on the host | The server's tunnel: the gateway dials nothing. |
 | preamble, the line the gateway wrote first to an endpoint | The caller, which the gateway tells a server with each call. |
-| service socket, one a service in a box | The services socket, one for every service. |
+| service socket, one a service in a box | The box's socket, one for every service. |
+| services socket, `/run/fleet/box/services.sock`, `$FLEET_SERVICES_SOCKET` | The box's socket, `/run/fleet/box/fleet.sock`, `$FLEET_ADDRESS`, the box's programs' address of the gateway. |
+| `@fleet/tau`, the client made from `tau`'s schema | tau's package, `@sleepymug/tau`, the client of the gateway's own `tau`. |
 | service folder, `/opt/fleet/services/<name>` | The client, in `/fleet/node_modules/@fleet/<name>`, and the package, in `/fleet/services/<name>`. |
 | `/opt/fleet/README.md` | The box README, `/fleet/README.md`; `/opt/fleet` holds the helper alone. |
 | `arun`, the gateway's own service, arun's API, `arun.v1`, and its package, `@sleepymug/arun` | `tau`, the gateway's own service, which calls the agents of tau backends; tau's API, `tau.v1`; and tau's package, `@sleepymug/tau`, which arun was merged into. |

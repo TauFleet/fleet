@@ -64,7 +64,7 @@ await fleet.close()                                      // what the client held
 | `providers()` | `Models.Providers`: every provider, `{ name, title, auth, credential }`, its ways of having a credential, each `{ method, name, loginLabel?, login }`, `method` `'api_key'` or `'oauth'`, and whose credential the caller's calls of it use, `'own'`, `'public'` or `'none'`. |
 | `login(provider, method, interaction, { public? })` | `Models.Login`: pi-ai's login of `provider`, by `method`, `'api_key'` or `'oauth'`, run by the gateway, `interaction` shaped as pi-ai's `AuthInteraction`, `{ prompt, notify, signal? }`, so that a pi-ai caller passes its own: told each event, asked each prompt, a prompt withdrawn aborting its `signal`, and `signal` cancelling the login; it settles with the credential stored, `{ provider, method, public }`, the caller's own, or, `public`, an admin's, the public one; a prompt the interaction fails fails the login with its error. |
 | `logout(provider, { public? })` | `Models.Logout`: drop the caller's own credential, or the public one. |
-| `endpoint` | Where a pi-ai pi-messages client calls a model, `{ baseUrl, apiKey, fetch }`: `baseUrl`, the gateway's origin and `/models`, its models' `baseUrl`; `apiKey`, the client's token; and `fetch`, a WHATWG fetch that reaches the gateway at its address, a socket or a TCP port, plain or TLS, over the client's own connection, its response's body streaming as it comes, and aborting its signal cancelling it. A model's id is the gateway's, `<provider>/<model>`; the header `fleet-run` names the run a call is for. |
+| `endpoint` | Where a pi-ai pi-messages client calls a model, `{ baseUrl, apiKey, fetch }`: `baseUrl`, the gateway's origin and `/models`, its models' `baseUrl`; `apiKey`, the client's token, or, for one without, as in a box, `none`, since pi-ai says a key on every call; and `fetch`, a WHATWG fetch that reaches the gateway at its address, a socket or a TCP port, plain or TLS, over the client's own connection, its response's body streaming as it comes, and aborting its signal cancelling it. A model's id is the gateway's, `<provider>/<model>`; the header `fleet-run` names the run a call is for. |
 | `api` | `fleet.gateway.v1.Models`, as a Connect client. |
 
 ```ts
@@ -80,6 +80,11 @@ box, or a client; `boxOf(ctx)`, the box's `{ id, labels, owner }`, a call
 from elsewhere refused; and `userOf(ctx)`, the id of the user every call
 is of, the box's owner, or the client's user
 (docs/fleet-gateway/services/index.md).
+`BOX_CLIENT` says, for the README of a box made with the gateway's own
+service `fleet` (docs/fleet-gateway/fleet.md), what the package's commands
+do and how a program in the box uses it: its `commands`, each a sentence
+by its name, and `client`, which the gateway gives as the service's spec
+does a package that is its client's (docs/fleet-gateway/services/index.md).
 The gateway's own service's name, `FLEET_TAU_SERVICE`, of
 `@sleepymug/tau/fleet`, and tau's API, `TAU_API`, with
 `isTauBackend(services)`, whether a service is a tau backend, of
@@ -113,12 +118,17 @@ plugins:
 
 - **The gateway's address is all a client knows of it**, with the token it
   says there, a user's, which every call says, on the socket and over TCP
-  alike (docs/fleet-gateway/index.md#users). The two come as one, so that a
+  alike (docs/fleet-gateway/index.md#users); in a box, the box's own
+  socket, which says the box, and no token, so that a program runs in a box
+  made with the gateway's own service `fleet` as it does outside one
+  (docs/fleet-gateway/fleet.md). The two come as one, so that a
   token goes to the address it was given with alone
   (fleet-service-client's `gatewayAddress`): `$FLEET_ADDRESS`, a socket's
   path, or a URL, `http://host:port` or `https://host:port`, the TCP port a
   gateway serves with `--listen`, with `$FLEET_TOKEN`, or none, the config
-  file unread; else the client's config file's `address`, YAML, which
+  file unread, as the helper names the box's own socket for every program
+  in a box; else, in a box, its own socket, `/run/fleet/box/fleet.sock`,
+  with no token; else the client's config file's `address`, YAML, which
   `fleet login` writes (docs/fleet/cli/index.md),
   `$FLEET_CONFIG`, or `fleet/config.yaml` in `$XDG_CONFIG_HOME`, or
   `~/.config`, a socket's path there relative to the file, or

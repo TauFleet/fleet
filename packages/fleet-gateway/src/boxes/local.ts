@@ -22,11 +22,11 @@ import {PassThrough} from 'node:stream';
 import {setTimeout as delay} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {
+  ADDRESS_VARIABLE,
   boxLayout,
   GATEWAY_VARIABLE,
   HELPER_CHECK_VARIABLE,
   ROOT_VARIABLE,
-  SERVICES_SOCKET_VARIABLE,
   TOKEN_VARIABLE,
 } from '@sleepymug/fleet-protocol/layout';
 import type {IPty} from 'node-pty';
@@ -163,7 +163,7 @@ export class LocalDriver implements BoxDriver {
       [TOKEN_VARIABLE]: box.spec.token,
       ...spec.env,
       PATH: path,
-      [SERVICES_SOCKET_VARIABLE]: layout.servicesSocket,
+      [ADDRESS_VARIABLE]: layout.socket,
     };
     const [file = '', ...args] = spec.argv;
     const {spawn: spawnPty} = await import('node-pty');

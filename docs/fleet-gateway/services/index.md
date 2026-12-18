@@ -13,7 +13,9 @@ Services of the gateway (docs/fleet-gateway/index.md). A service is:
   (docs/fleet-gateway/codegen.md) and puts in each box made with the service,
   `@fleet/<name>`, whose methods call the service, and whose declarations
   say what each means; or, for a service adapted to its programs, its
-  package, by the package's own name;
+  package, by the package's own name; or, for one whose client is
+  another's, as the TAF runner's is tau's, none, its spec saying how
+  programs use that one;
 - and, if it has one, **its package**, a node package of its own, which
   each box made with the service gets in `/fleet/services/<name>`, its
   commands on the PATH.
@@ -67,7 +69,7 @@ const registration = await fleet.serve({
   package: '/…/node_modules/some-box-package',           // optional: a package of its own, for its commands
   env: { NOTES_STYLE: 'terse' },                         // optional: for every process in a box made with it
   commands: { notes: 'Keeps a note: `notes <text>`.' },   // optional: what each command does, in a sentence, for the box README
-  // client: '`notebook()` keeps …',                     // optional: the package is the client, and how programs use it, for the box README
+  // client: '`notebook()` keeps …',                     // optional: how programs use its client, its package, or, without one, another's, for the box README
   // public: true,                                       // optional: reached from every box, told the user; an admin's to serve
   routes: router => router.service(Notes, {
     add: (req, ctx) => notebooks.add(boxOf(ctx).id, req.text, req.tags),
@@ -88,7 +90,7 @@ What the gateway gives a box made with a service, and no more:
 | each of the package's commands, its `bin`, a link | `/fleet/bin/<command>`, first on every program's PATH |
 | what the box has, and how a program uses it | `/fleet/README.md` |
 | a folder for the box's programs, which the helper makes, and an install keeps | `/fleet/programs` |
-| the one socket every service is reached on, the box's own, which the gateway serves | `/run/fleet/box/services.sock`, `$FLEET_SERVICES_SOCKET` |
+| the one socket every service is reached on, the box's own, which the gateway serves, the box's programs' address of the gateway | `/run/fleet/box/fleet.sock`, `$FLEET_ADDRESS` |
 | what its spec adds to the environment | every process's environment |
 
 A program below `/fleet`, such as `/fleet/programs/shop.mts`, imports the
@@ -96,18 +98,18 @@ clients as Node finds them, `import { notes } from '@fleet/notes'`, and
 runs with `node`; one elsewhere links the clients into a `node_modules`
 above it first. A shell calls a method that answers once
 with its request as JSON:
-`curl -s --unix-socket /run/fleet/box/services.sock -H 'content-type: application/json' -d '{"tag":"shop"}' http://fleet/services/notes/notes.v1.Notes/Tagged`.
+`curl -s --unix-socket /run/fleet/box/fleet.sock -H 'content-type: application/json' -d '{"tag":"shop"}' http://fleet/services/notes/notes.v1.Notes/Tagged`.
 
 ## Design
 
 - **Staging and the tunnel.** A server stages its spec, `Services.Stage`:
   its name, description, schema, the protobuf services it serves, its
   package's digest, its environment, its commands' sentences, for a
-  package that is its client, how programs use it. The
+  service whose client is not made from its schema, how programs use it. The
   gateway checks it, a name of lowercase letters, digits and hyphens, but
-  `tau`, the gateway's own, a schema whole, each service named in it, a
-  client sentence only with a package, and
-  makes its client, unless its package is its client, keeping both under
+  `tau` and `fleet`, the gateway's own, a schema whole, each service named
+  in it, and
+  makes its client, unless the spec says how programs use another, keeping both under
   the spec's digest; the same spec staged again is the one kept, so
   staging is not registering. If
   the gateway lacks the package, the server uploads it, `Services.Upload`,
@@ -125,8 +127,8 @@ with its request as JSON:
 - **A tunnel lost is opened again**, after a pause, a tenth of a second at
   first, twice as long each time, up to two seconds, as when the gateway
   restarts; meanwhile the service's calls fail, `NO_SERVICE`.
-- **The calls.** A box's programs call the service on the box's services
-  socket, the box's own, on which the gateway knows the box; the gateway
+- **The calls.** A box's programs call the service on the box's own
+  socket, their address of the gateway, on which the gateway knows the box; the gateway
   carries a call on, at the service's path less its prefix,
   over the service's tunnel, if the box was made with the service, and
   says who calls in `fleet-caller-bin`, a `fleet.gateway.v1.Caller`, `from`
@@ -147,6 +149,11 @@ with its request as JSON:
   in what the made clients import, or another such service's fails the tree
   of a box made with it. The README gives its part as its spec says: its
   description, its package's name, and the sentence of how to use it.
+- **A client that is another's**: a spec that says how programs use its
+  client, and has no package, has none made, and its README part is its
+  description and that sentence, as the TAF runner's names tau's, which a
+  box made with the gateway's own `tau` has
+  (docs/fleet-gateway/tau.md).
 - **The threat model.** The model controls everything in a box, so a
   service checks what a box sends, and decides what it may do by the box
   the gateway says it is, its labels, and the user:
