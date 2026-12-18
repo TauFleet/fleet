@@ -122,7 +122,10 @@ fleet models logout <provider> [--public]
 - Exit codes: `0` on success, or `box exec`'s and `box sh`'s program's own;
   `1` when an operation fails, an image checked is not compatible, no
   gateway answers at the address, or it knows no user by the token; `2` on a
-  mistaken command line, with a pointer to `--help`.
+  mistaken command line, with a pointer to `--help`; `141` when the reader of
+  its output is gone, as `fleet … | head` leaves it once it read its lines,
+  ending at once, saying nothing, as a program that SIGPIPE ends, which Node
+  ignores.
 
 ## Built on
 

@@ -34,6 +34,22 @@ import {init} from './init.ts';
 import {systemPlatform} from './platform.ts';
 import {messageOf} from './util/error.ts';
 
+/**
+ * What the command does once the reader of its output is gone, as
+ * `fleet-gateway … | head` leaves it once it read its lines, which SIGPIPE
+ * ends a program for, Node ignoring it and failing the write, EPIPE, in its
+ * place: it ends at once, saying nothing, 141, as a program SIGPIPE ends;
+ * serving, it stops as an interrupt stops it first.
+ */
+function readerGone(): void {
+  if (stopServing === undefined) process.exit(141);
+  process.exitCode = 141;
+  stopServing();
+}
+
+/** What stops the serving, as an interrupt does, while it serves. */
+let stopServing: (() => void) | undefined;
+
 const USAGE = `Usage: fleet-gateway [--image <image>] [--driver docker|local]
                      [--listen <url> [--tls-cert <file> --tls-key <file>]]
                      [--auth file[:<path>]] [--config <file>]
@@ -198,6 +214,7 @@ async function run(args: string[]): Promise<void> {
         resolve();
       });
     }
+    stopServing = resolve;
   });
   await served.close();
   // Its boxes run on, and their helpers dial the next gateway, unless the
@@ -338,6 +355,15 @@ async function main(args: string[]): Promise<void> {
   if (command === 'user') return user(rest);
   if (command === 'token') return token(rest);
   return run(args);
+}
+
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EPIPE' && error.code !== 'ERR_STREAM_DESTROYED') {
+      throw error;
+    }
+    readerGone();
+  });
 }
 
 try {

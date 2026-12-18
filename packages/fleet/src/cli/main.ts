@@ -637,6 +637,16 @@ async function main(argv: string[]): Promise<void> {
   await (commands[command] as (args: string[]) => Promise<void>)(args);
 }
 
+// The reader of its output gone, as `fleet … | head` leaves it once it read
+// its lines: the command ends at once, saying nothing, 141, as a program that
+// SIGPIPE ends, which Node ignores, failing the write, EPIPE, in its place.
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code === 'EPIPE') process.exit(141);
+    throw error;
+  });
+}
+
 try {
   await main(process.argv.slice(2));
 } catch (error) {

@@ -184,7 +184,10 @@ fleet-gateway token rm <user> <name>
 - Exit codes: `0` once interrupted, or an `init`, `user` or `token`
   command done;
   `1` when the gateway fails to start, or such a command fails; `2` on a
-  mistaken command line, with a pointer to `--help`.
+  mistaken command line, with a pointer to `--help`; `141` when the reader of
+  its output is gone, as `fleet-gateway … | head` leaves it once it read its
+  lines, as a program that SIGPIPE ends, which Node ignores: a command ends at
+  once, saying nothing; the gateway stops as an interrupt stops it first.
 
 ## Users
 
