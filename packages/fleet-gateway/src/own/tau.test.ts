@@ -18,6 +18,7 @@ import {callerOf, Fleet} from '@sleepymug/fleet';
 import type {Caller} from '@sleepymug/fleet-protocol/gateway';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
 import {MemoryUsers} from '../auth/memory.ts';
+import {OPERATOR} from '../caps/caps.ts';
 import {TestGateway} from '../testing.ts';
 
 /**
@@ -133,14 +134,14 @@ async function serveBackend(
 }
 
 /**
- * A gateway whose users are in memory, the admin's client `admin`, and
+ * A gateway whose users are in memory, the operator's client `admin`, and
  * `userOf`, which adds a user, giving its client and the rpc adaptor to the
  * gateway's service `tau`, as the user.
  */
 async function opened(t: {after: (fn: () => Promise<void>) => void}) {
   const users = new MemoryUsers();
   const gateway = await TestGateway.open({
-    users: {authenticator: users, token: users.add('admin', 'admin')},
+    users: {authenticator: users, token: users.add('admin', OPERATOR)},
   });
   t.after(() => gateway.close());
   const userOf = async (id: string) => {
@@ -210,7 +211,7 @@ test("the gateway's service tau calls the agents of the tau backends a user reac
   assert.deepEqual(users(bobs), ['bob']);
 });
 
-test("a box made with tau has tau's command and SDK, which call the agents of its owner through tau's fleet adaptor, each backend told the box", async t => {
+test("a box made with tau has tau's command and SDK, which call through tau's fleet adaptor the agents of the tau backends its owner held as it was made, granted it, each backend told the box", async t => {
   const {gateway, userOf} = await opened(t);
   const alice = await userOf('alice');
   const alpha = new FakeBackend(agents({hello: 'Say hello.'}));
@@ -219,6 +220,7 @@ test("a box made with tau has tau's command and SDK, which call the agents of it
     labels: {who: 'test'},
     services: ['tau'],
   });
+  assert.deepEqual((await box.info()).grants, ['tau', 'service:alpha']);
   await box.start();
   const program = join(
     gateway.driver.root(box.id),

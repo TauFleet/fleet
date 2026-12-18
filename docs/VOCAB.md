@@ -15,14 +15,17 @@ uses. fleet's docs and code use these, and no others.
 | **gateway config** | The gateway's config file, YAML, `~/.config/fleet-gateway/config.yaml` or `$FLEET_GATEWAY_CONFIG`: its home, TCP port, certificate, image, driver and authenticator, and its models' lanes, retries, stall time, custom providers and overrides of pi-ai's own models; apart from the fleet home, which keeps its state. |
 | **client config** | A client's config file, YAML, `~/.config/fleet/config.yaml` or `$FLEET_CONFIG`: the gateway's address, and the user's token, the file then its owner's alone. |
 | **TCP port** | Where the gateway serves its clients beside its socket, if `--listen` asks, plain or TLS. |
-| **principal** | Who a call is from, as the gateway finds it before the call goes anywhere: a client's, the user of the token it says, on the socket and over TCP alike; a box's program's, the box, by the socket it came on, acting for its owner, as a user. |
-| **user** | A client known by a token it says, with an id and a role, `admin`, which does everything, or `user`, which reaches the boxes it made alone. |
+| **principal** | Who a call is from, as the gateway finds it before the call goes anywhere: a client's, the user of the token it says, on the socket and over TCP alike; a box's program's, the box, by the socket it came on, acting for its owner. |
+| **capability** | What a call may do, which its principal holds: a string, `<kind>` or `<kind>:<object>`, `*` every object of its kind, such as `box:<id>`, `boxes.create`, `image:*`, `service:<name>` or `models`; the gateway checks each call against what its principal holds alone (docs/fleet-gateway/caps.md). Not a role, which fleet no longer has. |
+| **grant**, **holds** | A box holds what its maker **granted** it as it made it, each one the maker held, and the boxes it made; a user, what every user does, what the users' file grants it, the boxes it owns and the services its names resolve to. |
+| **user** | A client known by a token it says, with an id and what it is granted. |
+| **operator** | A user granted `OPERATOR`: every box, images, public services and public credentials. Formerly an **admin**, a role. |
 | **token** | A user's secret, said as a call's bearer, which the authenticator knows the user of. Not a box's token, which the helper says. |
 | **authenticator** | What finds the user a token is of, given to the gateway: the file one, `users.json` in the fleet home, or another. |
 | **owner** (of a box) | The user that made it, which the box is stamped with. |
 | **boxes' socket** | `gateway/gateway.sock` in the fleet home, mounted in every box at `/run/fleet/gateway`, on which the helpers reach the gateway, their tunnels alone. |
 | **box's socket** | A box's own socket, `box-sockets/<id>/fleet.sock` in the fleet home, which the gateway serves, mounted in that box alone at `/run/fleet/box/fleet.sock`, `$FLEET_ADDRESS` for its programs, their address of the gateway; the gateway knows the box by it. |
-| **parent**, **lineage** (of a box) | The box a box was made from, by a program of that box's, and that box's lineage, on up; a box reaches those it made, and theirs, alone, and removing it removes them. |
+| **parent**, **lineage** (of a box) | The box a box was made from, by a program of that box's, and that box's lineage, on up; a box holds those it made, and theirs, and removing it removes them. |
 | **gateway API** | `fleet.gateway.v1`, the gateway's own calls: `Boxes`, which makes, lists, starts, stops, watches and removes boxes, `Images`, which checks, admits, lists and forgets images, `Services`, which stages and lists services, and `Models`, which lists models and providers, and logs in to and out of providers. |
 | **box** | A container the gateway made, with the helper in it while it runs: its id, `box-` and 16 hex digits, its labels, its environment, and its services, fixed when it is made. |
 | **box token** | A box's secret, 32 random bytes, which the gateway gives its container as `$FLEET_BOX_TOKEN`, keeping only its hash: the helper says it on its tunnel and on each call it carries, and the gateway knows the box by it alone. A box's id is a name, which others see; its token, no one else. |
@@ -43,7 +46,7 @@ uses. fleet's docs and code use these, and no others.
 |---|---|
 | **service** | Something a box's programs call, plugged into the gateway by its name: its schema, its fleet server, its client, and, if it has one, its package. |
 | **fleet server**, **server** | The process that registers a service with the gateway, and serves its calls over its tunnel: fleet-notes for notes, dsh, through dsh-tau, for a tau backend. **Server** alone where it cannot be taken for another. |
-| **mode** | How a service is served: **private**, by default, its server's user's alone, its name that user's, reached from that user's boxes and told the box; or **public**, an admin's to serve, its name the gateway's, reached from every box and told the user too. |
+| **mode** | How a service is served: **private**, by default, its server's user's alone, its name that user's, held by that user and the boxes granted it, and told the box; or **public**, an operator's to serve, its name the gateway's, held by every user, and told the user too. |
 | **spec** | What a fleet server stages: the service's name, description, schema, the protobuf services it serves, its package's digest and its environment, kept by the gateway under its digest. |
 | **staging** | A fleet server giving the gateway its spec, `Services.Stage`, and its package, if the gateway lacks it; staging alone registers nothing. |
 | **registration** | A service plugged in, served by its fleet server, for as long as the server's tunnel lasts; one server a name. |
@@ -70,7 +73,7 @@ uses. fleet's docs and code use these, and no others.
 |---|---|
 | **model** | What the gateway calls for a user, through pi-ai, which it runs: its id `<provider>/<id>`, as a call names it, and pi-ai's description of it. |
 | **provider** | Who serves models, as pi-ai has it, by its name, which its models' ids begin with: one of pi-ai's own, or a **custom provider**, which the gateway config names, as pi's `models.json` has one. |
-| **credential** | What a provider's calls are made with, as pi-ai keeps it, an API key or an OAuth token, one a provider in each scope: a user's **own**, which its calls use, else the **public** one, an admin's, or what the gateway's environment gives; kept in the fleet home. |
+| **credential** | What a provider's calls are made with, as pi-ai keeps it, an API key or an OAuth token, one a provider in each scope: a user's **own**, which its calls use, else the **public** one, an operator's, or what the gateway's environment gives; kept in the fleet home. |
 | **login** | pi-ai's way of having a credential of a provider, run by the gateway, what it tells and asks relayed to the client: an API key, or OAuth. |
 | **pi-messages** | pi-ai's own wire, which the gateway serves at `/models/messages`: a call of a model as JSON, its response a stream of pi-ai's events, with a heartbeat while it waits. |
 | **model failure** | Why a call of a model failed, a `ModelFailure` on its `error` event: a Connect code's name, a reason, whether its caller may try again, and how many **attempts** the gateway made; not the **failure** of a refused call. |

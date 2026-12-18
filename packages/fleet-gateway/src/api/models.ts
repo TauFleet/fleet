@@ -2,8 +2,9 @@
  * fleet.gateway.v1's `Models`, served from the gateway's models
  * (../models/models.ts): the models the caller can use now, the providers
  * and whose credential the caller's calls of each use, a login relayed, and a
- * logout, the public credential an admin's alone to set and drop, and none a
- * box's, whose credentials are its owner's (../auth/principal.ts).
+ * logout, each for a caller that holds what it needs (../caps/access.ts):
+ * `models` to call and list them, `credentials` to set and drop its user's
+ * own credentials, and `credentials.public` the public ones.
  * @module @sleepymug/fleet-gateway/api/models
  */
 
@@ -29,7 +30,7 @@ import {
   Models,
   PromptKind,
 } from '@sleepymug/fleet-protocol/gateway';
-import {needAdmin, needClient, principalOf} from '../auth/principal.ts';
+import {principalOf, type Principal} from '../auth/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 
 /** The routes of `Models`, each call as `gateway` does it. */
@@ -39,7 +40,7 @@ export function modelsRoutes(
   return router =>
     router.service(Models, {
       list: async (_req, ctx) => ({
-        models: (await gateway.models.list(principalOf(ctx))).map(
+        models: (await gateway.models.list(caller(gateway, ctx))).map(
           ({id, model}) => {
             // What its provider is called with may hold a secret.
             const {headers: _headers, ...description} = model;
@@ -48,7 +49,7 @@ export function modelsRoutes(
         ),
       }),
       providers: async (_req, ctx) => ({
-        providers: (await gateway.models.providers(principalOf(ctx))).map(
+        providers: (await gateway.models.providers(caller(gateway, ctx))).map(
           provider => ({
             name: provider.name,
             title: provider.title,
@@ -65,12 +66,33 @@ export function modelsRoutes(
       login: (requests, ctx) => login(gateway, requests, ctx),
       logout: async (req, ctx) => {
         const by = principalOf(ctx);
-        needClient(by, 'logging out of a provider');
-        if (req.public) needAdmin(by, 'dropping a public credential');
+        needCredentials(gateway, by, req.public, 'logging out of a provider');
         await gateway.models.logout(by, req.provider, req.public);
         return {};
       },
     });
+}
+
+/** Who calls, which must hold `models`. */
+function caller(gateway: FleetGateway, ctx: HandlerContext): Principal {
+  const by = principalOf(ctx);
+  gateway.access(by).need('models', 'using models');
+  return by;
+}
+
+/**
+ * Refuse, unless `by` may set and drop its user's own credentials, or,
+ * `isPublic`, the public ones; `what` says what it asked.
+ */
+function needCredentials(
+  gateway: FleetGateway,
+  by: Principal,
+  isPublic: boolean,
+  what: string,
+): void {
+  gateway
+    .access(by)
+    .need(isPublic ? 'credentials.public' : 'credentials', what);
 }
 
 const METHODS: Readonly<Record<AuthType, AuthMethod>> = {
@@ -104,7 +126,6 @@ async function* login(
   ctx: HandlerContext,
 ): AsyncGenerator<LoginResponse> {
   const by = principalOf(ctx);
-  needClient(by, 'logging in to a provider');
   const incoming = requests[Symbol.asyncIterator]();
   const first = await incoming.next();
   if (first.done === true || first.value.step.case !== 'start') {
@@ -114,7 +135,7 @@ async function* login(
     );
   }
   const start = first.value.step.value;
-  if (start.public) needAdmin(by, 'setting a public credential');
+  needCredentials(gateway, by, start.public, 'logging in to a provider');
   const method =
     start.method === AuthMethod.OAUTH
       ? 'oauth'

@@ -243,7 +243,7 @@ export type LoginStart = Message<"fleet.gateway.v1.LoginStart"> & {
 
   /**
    * Whether the credential is the public one, which every user's calls use
-   * that has none of its own, an admin's to set; else the caller's own.
+   * that has none of its own, an operator's to set; else the caller's own.
    *
    * @generated from field: bool public = 3;
    */
@@ -632,7 +632,7 @@ export type LogoutRequest = Message<"fleet.gateway.v1.LogoutRequest"> & {
   provider: string;
 
   /**
-   * Whether to drop the public credential, an admin's to drop; else the
+   * Whether to drop the public credential, an operator's to drop; else the
    * caller's own.
    *
    * @generated from field: bool public = 2;
@@ -719,7 +719,7 @@ export enum CredentialSource {
   OWN = 2,
 
   /**
-   * The public one, an admin's, or the gateway's own environment's.
+   * The public one, an operator's, or the gateway's own environment's.
    *
    * @generated from enum value: CREDENTIAL_SOURCE_PUBLIC = 3;
    */
@@ -783,7 +783,7 @@ export const PromptKindSchema: GenEnum<PromptKind> = /*@__PURE__*/
 /**
  * The models the gateway calls for its users, through pi-ai, which runs in
  * the gateway, and the credentials it calls them with: each user's own, and
- * the public ones, which an admin sets, or the gateway's own environment
+ * the public ones, which an operator sets, or the gateway's own environment
  * gives. A call made by a user uses its own credential for the model's
  * provider, else the public one. A model is called with pi-ai's own wire,
  * pi-messages, at /models/messages, not here (docs/fleet-gateway/models.md).
@@ -815,7 +815,7 @@ export const Models: GenService<{
   },
   /**
    * Log in to a provider, with pi-ai's login of it, and keep the credential
-   * it gives: the caller's own, or the public one, an admin's to set. The
+   * it gives: the caller's own, or the public one, an operator's to set. The
    * first request says what to log in to; the gateway then relays what the
    * login tells the user and each prompt it asks, which the client answers
    * by the prompt's id, and ends with the credential stored, or fails as
@@ -830,7 +830,7 @@ export const Models: GenService<{
   },
   /**
    * Drop the caller's own credential for a provider, or the public one, an
-   * admin's to drop; a credential the gateway's environment gives stays.
+   * operator's to drop; a credential the gateway's environment gives stays.
    *
    * @generated from rpc fleet.gateway.v1.Models.Logout
    */

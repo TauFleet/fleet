@@ -29,6 +29,17 @@ export interface BoxService {
   public: boolean;
 }
 
+/**
+ * A capability a box holds (docs/fleet-gateway/caps.md), as its maker granted
+ * it; one of a service by its name, `public` too, the service it resolved
+ * to as the box was made, the public one, or its owner's own, which its
+ * calls go to alone.
+ */
+export interface BoxGrant {
+  cap: string;
+  public?: boolean;
+}
+
 /** A box, as the gateway made it. */
 export interface BoxRecord {
   /** Its id, which names its container. */
@@ -53,6 +64,8 @@ export interface BoxRecord {
    */
   env: Record<string, string>;
   services: BoxService[];
+  /** What it holds, as its maker granted it. */
+  grants: BoxGrant[];
   /**
    * The hash of its token, SHA-256 in hex, by which its helper's calls are
    * known as its; the token itself is the box's alone.

@@ -378,7 +378,7 @@ test("a user's calls use its own credential for a provider, else the public one;
   assert.equal(textOf(await call(ann, 'local/m1')), 'Hello');
   assert.equal(fake.asked.at(-1)?.key, 'Bearer sk-public');
 
-  // The admin sets the public credential of a provider that had none.
+  // The operator sets the public credential of a provider that had none.
   await gateway.fleet.models.login(
     'bare',
     'api_key',

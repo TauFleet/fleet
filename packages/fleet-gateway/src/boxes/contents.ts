@@ -7,9 +7,9 @@
  * how programs use another's; each service's own package, if it has one, in
  * `services/<name>`, its commands linked in `bin`; and the README, which
  * says what the box runs, its image, as the image was when the box was made,
- * and what it has and how a program uses it. A box's image and
- * services are fixed when it is made, so its tree is too; its digest is that
- * of what it is made from.
+ * what it has and how a program uses it, and the capabilities it holds. A
+ * box's image, services and grants are fixed when it is made, so its tree is
+ * too; its digest is that of what it is made from.
  * @module @sleepymug/fleet-gateway/boxes/contents
  */
 
@@ -35,6 +35,10 @@ import {
 } from '@sleepymug/fleet-protocol/pack';
 import type {Spec, Specs} from '../services/specs.ts';
 import type {Store} from '../store.ts';
+
+/** Where a box's README points for what capabilities are. */
+const CAPS_DOC =
+  'What each capability is: https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/caps.md.';
 
 /** A box's tree, to install. */
 export interface Contents {
@@ -65,10 +69,11 @@ export interface BoxImage {
   nodeVersion: string;
 }
 
-/** The tree of a box with `specs`, from `image`. */
+/** The tree of a box with `specs`, from `image`, holding `grants`. */
 export async function contentsOf(
   specs: readonly Spec[],
   image: BoxImage,
+  grants: readonly string[],
   {store, specs: all, runtime}: ContentsDeps,
 ): Promise<Contents> {
   const commands = await Promise.all(specs.map(spec => all.bin(spec)));
@@ -96,6 +101,7 @@ export async function contentsOf(
         generator: GENERATOR,
         runtime,
         image,
+        grants,
         services: specs.map(spec => [
           spec.name,
           spec.generated,
@@ -106,7 +112,7 @@ export async function contentsOf(
       }),
     )
     .digest('hex');
-  const readme = await readmeOf(image, specs, clients, commands, store);
+  const readme = await readmeOf(image, specs, clients, commands, grants, store);
   async function* entries(): AsyncGenerator<WriteEntry> {
     yield bytesEntry(TREE.readme, readme);
     yield* treeEntries(store.path(runtime));
@@ -166,16 +172,17 @@ async function clientOf(spec: Spec, specs: Specs): Promise<Client> {
 
 /**
  * The box's README: what it runs, its image, and what every box has, as the
- * compatibility check holds an image to; then what it has, and how a program
- * uses it, each service's part as its made client says it, or its spec, of a
- * package that is its client, or of another's, then its commands, each with
- * what its spec says it does.
+ * compatibility check holds an image to; the capabilities it holds; then what
+ * it has, and how a program uses it, each service's part as its made client
+ * says it, or its spec, of a package that is its client, or of another's,
+ * then its commands, each with what its spec says it does.
  */
 async function readmeOf(
   image: BoxImage,
   specs: readonly Spec[],
   clients: readonly Client[],
   commands: ReadonlyArray<Record<string, string>>,
+  grants: readonly string[],
   store: Store,
 ): Promise<string> {
   const layout = BOX_LAYOUT;
@@ -184,6 +191,10 @@ async function readmeOf(
     '',
     `It runs the image \`${image.name}\`, \`${image.ref}\`${image.description === '' ? '.' : `: ${image.description}`}`,
     `Its programs run as root, with Node.js ${image.nodeVersion} at ${image.node}, and \`/bin/sh\`, \`kill\` and \`bash\` on the PATH.`,
+    '',
+    grants.length === 0
+      ? 'This box holds no capabilities: its calls of the gateway are refused.'
+      : `Its calls of the gateway may do what the capabilities it holds let them, alone: ${grants.map(cap => `\`${cap}\``).join(', ')}.${grants.includes('boxes.create') ? " A box it makes holds the capabilities it grants it, each one this box holds, or, granted none, what that box's services bring, of what this box holds: `fleet` making boxes, of every image, and calling models; `tau` calling the agents of the tau backends this box holds." : ''} ${CAPS_DOC}`,
     '',
     ...(specs.length === 0
       ? ['This box has no services.']

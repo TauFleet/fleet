@@ -81,10 +81,9 @@ export type StageServiceRequest = Message<"fleet.gateway.v1.StageServiceRequest"
   client: string;
 
   /**
-   * Whether it is public, reached from every box, and told the user each
-   * call is of; else private, its server's user's alone, reached from the
-   * boxes that user made, and told the box alone. A public service is an
-   * admin's to serve.
+   * Whether it is public, held by every user, and told the user each call
+   * is of; else private, its server's user's alone, and told the box alone.
+   * A public service is an operator's to serve, holding services.public.
    *
    * @generated from field: bool public = 9;
    */

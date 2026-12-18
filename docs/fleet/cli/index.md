@@ -15,10 +15,14 @@ fleet login <address>         reach the gateway at an address, a URL,
                               from stdin, unshown on a terminal; once it
                               answers, write both to the config
 fleet box list [--json]       list the boxes: id, state, image, owner,
-                              parent, services, labels
+                              parent, services, labels; with --json, the
+                              capabilities each holds too
 fleet box create [--image <name>] [--label <key>=<value>]... [--service <name>]...
-                 [--env <name>=<value>]...
-                              make a box, stopped, and print its id
+                 [--env <name>=<value>]... [--grant <capability>]...
+                              make a box, stopped, and print its id; it
+                              holds the capabilities granted, each one the
+                              caller holds, or, granted none, what its
+                              services bring
 fleet box start <box>         start a box, which runs until it is stopped
 fleet box stop <box>          stop a box
 fleet box rm <box>...         remove boxes, running or not
@@ -48,7 +52,7 @@ fleet models providers [--json]
 fleet models login <provider> [--api-key|--oauth] [--public]
                               log in to a provider, here, its credential
                               one's own, or, --public, every user's that has
-                              none of its own, an admin's to set
+                              none of its own, an operator's to set
 fleet models logout <provider> [--public]
                               drop one's own credential for a provider, or
                               the public one
@@ -75,9 +79,13 @@ fleet models logout <provider> [--public]
   `fleet-gateway init` writes the config itself.
 - `box list` says each box's owner, the user that made it, and its parent,
   the box it was made from, if a program of a box's made it.
+- `box create --grant` grants the box made each capability named, each one
+  the caller holds, in place of what its services bring; `box list --json`
+  says what each box holds, `grants` (docs/fleet-gateway/caps.md).
 - In a box made with the gateway's own service `fleet`, `fleet` reaches the
   gateway at the box's own socket, `$FLEET_ADDRESS`, as the box, which
-  drives the boxes it made, and theirs, alone (docs/fleet-gateway/fleet.md).
+  does what it holds alone, the boxes it made among it
+  (docs/fleet-gateway/fleet.md).
 - `image admit`'s description is for the agents in the boxes made from
   the image, whose README says it, as it was when each was made: what the
   image has beyond what every box has, such as `git, curl, python3 and
@@ -114,9 +122,9 @@ fleet models logout <provider> [--public]
   pasted here. It logs in by the provider's one way, or by `--api-key` or
   `--oauth`, said for a provider that has both. An interrupt gives it up.
   `--public` sets, or `logout --public` drops, the credential of every user
-  that has none of its own, an admin's.
+  that has none of its own, an operator's.
 - `models providers` says, of each provider, whose credential one's calls
-  use: `own`, `public`, an admin's or the gateway environment's, or `none`,
+  use: `own`, `public`, an operator's or the gateway environment's, or `none`,
   its models then not among those `models` lists.
 - `--json` prints what the gateway answers, as JSON, in place of the table.
 - Exit codes: `0` on success, or `box exec`'s and `box sh`'s program's own;

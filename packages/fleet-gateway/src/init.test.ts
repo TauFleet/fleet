@@ -5,9 +5,10 @@ import {join} from 'node:path';
 import {test} from 'node:test';
 import {loadClientConfig} from '@sleepymug/fleet-service-client/address';
 import {FileUsers} from './auth/file.ts';
+import {OPERATOR} from './caps/caps.ts';
 import {init} from './init.ts';
 
-test("init adds the admin, makes a token of its, and writes the client config, its owner's alone, which reaches the gateway as that admin; again, a token more", async t => {
+test("init adds the operator, makes a token of its, and writes the client config, its owner's alone, which reaches the gateway as that operator; again, a token more", async t => {
   const dir = await mkdtemp(join(tmpdir(), 'fleet-init-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
   const users = new FileUsers(join(dir, 'home', 'users.json'));
@@ -21,7 +22,7 @@ test("init adds the admin, makes a token of its, and writes the client config, i
   assert.equal(config.address, socket);
   assert.deepEqual(await users.authenticate(config.token ?? ''), {
     id: 'ann',
-    role: 'admin',
+    grants: OPERATOR,
   });
   assert.equal((await stat(configFile)).mode & 0o777, 0o600);
   assert.equal((await stat(join(dir, 'config', 'fleet'))).mode & 0o777, 0o700);

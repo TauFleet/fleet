@@ -1,8 +1,8 @@
 /**
  * fleet.gateway.v1's `Boxes`, served from the gateway's boxes: each call as the
  * gateway does it (../gateway.ts), a watch as long as its call lasts; a box
- * made stamped with its caller, and each other reached by its caller alone,
- * if it made it, or an admin (../auth/principal.ts).
+ * made stamped with its caller, and each other one its caller holds alone
+ * (../caps/access.ts).
  * @module @sleepymug/fleet-gateway/api/boxes
  */
 

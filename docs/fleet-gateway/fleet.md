@@ -18,26 +18,25 @@ server may serve, listed with the services. A box made with it has:
 |---|---|
 | the fleet SDK, `@sleepymug/fleet`, as installed beside the gateway, its client | `/fleet/services/fleet`, linked as `/fleet/node_modules/@sleepymug/fleet` |
 | the command `fleet` (docs/fleet/cli/index.md) | `/fleet/bin/fleet` |
-| the gateway's API, `fleet.gateway.v1`, its models, at `/models/messages`, and the box API of the boxes it reaches, at `/boxes/<id>/` | on the box's own socket, `/run/fleet/box/fleet.sock` |
+| the gateway's API, `fleet.gateway.v1`, its models, at `/models/messages`, and the box API of the boxes it holds, at `/boxes/<id>/` | on the box's own socket, `/run/fleet/box/fleet.sock` |
 
 Its programs connect as a client does, `Fleet.connect()`, or run `fleet`,
 which find the gateway at `$FLEET_ADDRESS`, which the helper gives each,
-the box's own socket, and say no token there: the box's socket says the
-box. The gateway serves its calls as the **box's**: its principal is the
-box, a user's, its owner's, which it acts for, as a user, never an admin,
-within the box's reach:
+the box's own socket, and say no token there: the socket says the box. The
+gateway serves each call as the **box's**, which acts for its owner, and
+may do what the box holds alone (docs/fleet-gateway/caps.md). Made with no
+grants named, a box made with `fleet` holds, of what its maker holds:
 
-| Of the gateway's API | From a box made with `fleet` |
+| It holds | So that it |
 |---|---|
-| `Boxes.Create` | A box, owned by the box's owner, its **parent** the box, its services resolved as for the owner. |
-| `Boxes.List`, `Get`, `Start`, `Stop`, `Remove`, `Watch`; the box API, `Box.Terminal` too | The boxes it made, and those they made, on down, alone; any other, the box itself too, is a box not known, `NO_BOX`. |
-| `Images.List` | As a user's. `Check`, `Admit` and `Remove` are an admin's, so refused, `permission_denied`. |
-| `Services.List`, `Stage`, `Upload` | As its owner's; but no box serves a service (below). |
-| `Models.List`, `Providers`, `/models/messages` | As its owner's, its own credentials, else the public; a call's usage says the box. |
-| `Models.Login`, `Logout` | Refused, `permission_denied`: a credential is its user's to set and drop, as a client. |
+| `boxes.create` | makes boxes, owned by its owner, its **children**, each holding what it grants them, of what it holds |
+| the boxes it made, and theirs, on down | gets, lists, starts, stops, watches and removes them, and runs programs and terminals in them; none else, itself neither |
+| `image:*` | lists the images, and makes boxes of them |
+| `models` | lists the models and providers and calls models, with its owner's credentials, else the public ones; a call's usage says the box |
+| `service:<name>` of each service it has | calls it, makes boxes with it, and lists it |
 
-A box made without `fleet` reaches its services alone, as before; the rest
-of its socket is refused, `NO_SERVICE`, saying it has no `fleet`.
+It is granted no `credentials`, so sets no credential of its owner's, and
+no `services.serve`, so serves no service, unless its maker grants them.
 
 ```sh
 fleet box create --service notes        # a box of the box's, its child
@@ -85,24 +84,19 @@ README, are the package's own to say: tau's, `FLEET_BOX_CLIENT` of
   client and a package that is its service's client run in a box as they
   do outside one, unchanged.
 - **What a box may do is the box's to be given**, as its services are: by
-  its maker, as it makes it, naming `tau`, `fleet`, or neither. A harness
+  its maker, as it makes it, naming `tau`, `fleet`, or neither, and the
+  capabilities it grants, or none, for what they bring
+  (docs/fleet-gateway/caps.md), whose threat model is a box's. A harness
   gives its run's boxes what its runs need, and an agent may ask for
   more, as its harness lets it, such as dsh-taf's `backends` entry
   (https://github.com/TauFleet/dsh-tau/blob/dev/docs/dsh-taf/taf/index.md).
-- **The threat model.** The model controls everything in a box, and a
-  prompt can steer it, so a box acts for its owner within what it made:
-  its own boxes are its work, its owner's others are not, other runs'
-  boxes among them, with their files. It never acts as an admin, nor sets
-  its owner's credentials, which a box could replace with its own to read
-  what the owner's calls send. It serves no service: its socket takes no
-  tunnel, as a service a box served by a name of its owner's would take the
-  calls of the owner's boxes made after. It calls models with its owner's
-  credentials, which never enter the box.
 - **A box's boxes are its lineage.** A box made from a box keeps its
-  parent and the parent's lineage, so that a box reaches all it made, on
-  down, whatever was removed between; its owner reaches them as any box it
-  owns, and `Box.parent` says whose each is. Removing a box removes the
-  boxes it made, on down, first, since none else knows of them.
+  parent and the parent's lineage, so that a box holds all it made, on
+  down, whatever was removed between; its owner holds them as any box it
+  owns, and `Box.parent` says whose each is. A service is told the lineage
+  of the box that calls it (`Caller`), so that it can count a box's
+  children's calls as the box's. Removing a box removes the boxes it made,
+  on down, first, since none else knows of them.
 - **Versions are the gateway's.** Each package is the one installed beside
   the gateway, so the client in a box speaks the gateway's API, and tau's
   router's, as the gateway does; a box keeps the packages it was made

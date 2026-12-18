@@ -1,5 +1,5 @@
 /**
- * `fleet-gateway init`: the gateway's first admin, and a client config on
+ * `fleet-gateway init`: the gateway's first operator, and a client config on
  * this machine that reaches the gateway as it, so that every call, which
  * says a user's token, can be made from here.
  * @module @sleepymug/fleet-gateway/init
@@ -10,12 +10,13 @@ import {
   writeClientConfig,
 } from '@sleepymug/fleet-service-client/address';
 import type {FileUsers} from './auth/file.ts';
+import {OPERATOR} from './caps/caps.ts';
 
 /** What `init` is given. */
 export interface InitOptions {
   /** The users' file. */
   users: FileUsers;
-  /** The admin, by its id: added, unless it is one already. */
+  /** The operator, by its id: added, unless it is one already. */
   user: string;
   /** The gateway's clients' socket, the address the config says. */
   socket: string;
@@ -25,17 +26,18 @@ export interface InitOptions {
 
 /** What `init` did. */
 export interface Initialized {
-  /** Whether it added the admin, rather than found it. */
+  /** Whether it added the operator, rather than found it. */
   added: boolean;
   /** The token's name, `init`, or `init-<n>` for the next one free. */
   tokenName: string;
 }
 
 /**
- * Make `user` an admin, adding it unless it is one already, make a token of
- * its, and write the client config, its owner's alone, saying the socket and
- * that token. A config that holds a token already is left as it is, and
- * nothing is done; a user there that is no admin is not made one.
+ * Make `user` an operator, granted `OPERATOR`, adding it unless it is one
+ * already, make a token of its, and write the client config, its owner's
+ * alone, saying the socket and that token. A config that holds a token
+ * already is left as it is, and nothing is done; a user there that is no
+ * operator is not made one.
  */
 export async function init({
   users,
@@ -49,13 +51,17 @@ export async function init({
     );
   }
   const entry = (await users.list()).find(each => each.id === user);
-  if (entry !== undefined && !('removed' in entry) && entry.role !== 'admin') {
+  if (
+    entry !== undefined &&
+    !('removed' in entry) &&
+    !OPERATOR.every(cap => entry.grants.includes(cap))
+  ) {
     throw new Error(
-      `fleet: ${user} is a user, no admin: init another, or make it one with \`fleet-gateway user add ${user} --role admin\``,
+      `fleet: ${user} is a user, no operator: init another, or make it one with \`fleet-gateway user add ${user} --operator\``,
     );
   }
   const added = entry === undefined;
-  if (added) await users.setUser(user, 'admin');
+  if (added) await users.setUser(user, OPERATOR);
   const taken = new Set(
     entry === undefined || 'removed' in entry
       ? []

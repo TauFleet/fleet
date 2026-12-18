@@ -1,6 +1,8 @@
 /**
  * Users and their tokens in a file of the gateway's host, `users.json` in its
- * home unless named: each user's role, and the SHA-256 of each of its tokens,
+ * home unless named: what each user is granted, the capabilities it holds
+ * beside what every user does (../caps/caps.ts), and the SHA-256 of each of
+ * its tokens,
  * by the token's name, never the token itself, which is said once, as it is
  * made; and the id of each user removed, which no user added later takes,
  * since the boxes it made are still stamped with it. The file is checked as
@@ -29,7 +31,8 @@ import {messageOf} from '../util/error.ts';
 import {hashOf} from '../util/hash.ts';
 import {fields, text} from '../util/shape.ts';
 import type {Authenticator} from './authenticator.ts';
-import {USER_ID, type Role, type User} from './principal.ts';
+import {problemOf} from '../caps/caps.ts';
+import {USER_ID, type User} from './principal.ts';
 
 /** A token, as the file keeps it. */
 interface TokenRecord {
@@ -41,7 +44,7 @@ interface TokenRecord {
 }
 
 /** A user there, or one removed, its id kept, when, as an ISO date. */
-type UserRecord = {role: Role; tokens: TokenRecord[]} | {removed: string};
+type UserRecord = {grants: string[]; tokens: TokenRecord[]} | {removed: string};
 
 /** The file. */
 interface UsersFile {
@@ -49,13 +52,13 @@ interface UsersFile {
 }
 
 /**
- * A user, as `list` says it: its role and its tokens by their names alone,
- * or, one removed, when.
+ * A user, as `list` says it: what it is granted and its tokens by their
+ * names alone, or, one removed, when.
  */
 export type UserEntry =
   | {
       readonly id: string;
-      readonly role: Role;
+      readonly grants: readonly string[];
       readonly tokens: ReadonlyArray<{name: string; createdAt: string}>;
     }
   | {readonly id: string; readonly removed: string};
@@ -85,7 +88,7 @@ export class FileUsers implements Authenticator {
       for (const [id, user] of Object.entries((await this.read()).users)) {
         if ('removed' in user) continue;
         for (const {sha256} of user.tokens) {
-          byHash.set(sha256, {id, role: user.role});
+          byHash.set(sha256, {id, grants: user.grants});
         }
       }
       this.known = {changed, byHash};
@@ -102,7 +105,7 @@ export class FileUsers implements Authenticator {
           ? {id, removed: user.removed}
           : {
               id,
-              role: user.role,
+              grants: [...user.grants],
               tokens: user.tokens.map(({name, createdAt}) => ({
                 name,
                 createdAt,
@@ -112,15 +115,19 @@ export class FileUsers implements Authenticator {
   }
 
   /**
-   * Add a user with `role`, or give one there `role`; never one removed,
-   * whose id is not taken again, since what it made is still stamped with
-   * it.
+   * Add a user granted `grants`, or grant one there `grants` in place of what
+   * it was; never one removed, whose id is not taken again, since what it
+   * made is still stamped with it.
    */
-  async setUser(id: string, role: Role): Promise<void> {
+  async setUser(id: string, grants: readonly string[]): Promise<void> {
     if (!USER_ID.test(id)) {
       throw new Error(
         `fleet: a user's id is lowercase letters, digits, ., _ and -, not ${JSON.stringify(id)}`,
       );
+    }
+    for (const cap of grants) {
+      const problem = problemOf(cap);
+      if (problem !== undefined) throw new Error(`fleet: ${problem}`);
     }
     await this.change(file => {
       const user = file.users[id];
@@ -129,7 +136,7 @@ export class FileUsers implements Authenticator {
           `fleet: ${id} was removed, and its id is not taken again, the boxes it made stamped with it: add the user by another id`,
         );
       }
-      file.users[id] = {role, tokens: user?.tokens ?? []};
+      file.users[id] = {grants: [...grants], tokens: user?.tokens ?? []};
     });
   }
 
@@ -175,7 +182,7 @@ export class FileUsers implements Authenticator {
   private userIn(
     file: UsersFile,
     id: string,
-  ): {role: Role; tokens: TokenRecord[]} {
+  ): {grants: string[]; tokens: TokenRecord[]} {
     const user = file.users[id];
     if (user === undefined) throw new Error(`fleet: no user ${id}`);
     if ('removed' in user) throw new Error(`fleet: ${id} was removed`);
@@ -276,21 +283,29 @@ function usersFileOf(value: unknown): UsersFile {
 }
 
 function userOf(value: unknown, what: string): UserRecord {
-  const user = fields(value, what, ['role', 'tokens', 'removed']);
+  const user = fields(value, what, ['grants', 'tokens', 'removed']);
   if (user.removed !== undefined) {
-    if (user.role !== undefined || user.tokens !== undefined) {
-      throw new Error(`${what}, removed, has no role and no tokens`);
+    if (user.grants !== undefined || user.tokens !== undefined) {
+      throw new Error(`${what}, removed, has no grants and no tokens`);
     }
     return {removed: date(user.removed, `${what}.removed`)};
   }
-  if (user.role !== 'admin' && user.role !== 'user') {
-    throw new Error(`${what}.role is admin or user`);
+  if (!Array.isArray(user.grants)) {
+    throw new Error(`${what}.grants is a list`);
   }
+  const grants = user.grants.map((cap: unknown, index) => {
+    const said = text(cap, `${what}.grants[${index}]`);
+    const problem = problemOf(said);
+    if (problem !== undefined) {
+      throw new Error(`${what}.grants[${index}]: ${problem}`);
+    }
+    return said;
+  });
   if (!Array.isArray(user.tokens)) {
     throw new Error(`${what}.tokens is a list`);
   }
   return {
-    role: user.role,
+    grants,
     tokens: user.tokens.map((token: unknown, index) => {
       const where = `${what}.tokens[${index}]`;
       const {name, sha256, createdAt} = fields(token, where, [

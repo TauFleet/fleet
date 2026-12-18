@@ -62,13 +62,14 @@ message Box {
   reserved "idle_stop_ms";
   google.protobuf.Timestamp created_at = 7;
   BoxState state = 8;
-  // Who made it: always a user's id. A user reaches the boxes it made alone;
-  // an admin, every box.
+  // Who made it: always a user's id, who holds it.
   string owner = 9;
-  // The box it was made from, by a program of that box's, as the gateway's
-  // own service `fleet` lets one; empty for one a client made. A box reaches
-  // those it made, and theirs, on down, alone.
+  // The box it was made from, by a program of that box's; empty for one a
+  // client made. A box holds those it made, and theirs, on down.
   string parent = 10;
+  // The capabilities it holds, as its maker granted them
+  // (docs/fleet-gateway/caps.md).
+  repeated string grants = 11;
 }
 
 message CreateBoxRequest {
@@ -82,6 +83,10 @@ message CreateBoxRequest {
   repeated string services = 4;
   reserved 5;
   reserved "idle_stop_ms";
+  // The capabilities the box is granted, each one its maker holds
+  // (docs/fleet-gateway/caps.md); without any, what its services bring, of
+  // what its maker holds. Either way, it holds each service it has.
+  repeated string grants = 6;
 }
 
 message ListBoxesRequest {

@@ -1,8 +1,8 @@
 /**
  * fleet.gateway.v1's `Services`, served from the gateway's services: a spec
- * staged, a public one an admin's alone, a package uploaded, and the services
- * registered now that the caller reaches, its own and the public
- * (../auth/principal.ts).
+ * staged and a package uploaded, by a caller that may serve one, a public
+ * one an operator, and the services registered now that the caller holds
+ * (../caps/access.ts).
  * @module @sleepymug/fleet-gateway/api/services
  */
 
@@ -11,7 +11,7 @@ import {
   Services,
   type UploadPackageRequest,
 } from '@sleepymug/fleet-protocol/gateway';
-import {needAdmin, principalOf} from '../auth/principal.ts';
+import {principalOf} from '../auth/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 import {DigestMismatch} from '../store.ts';
 
@@ -22,15 +22,14 @@ export function servicesRoutes(
   return router =>
     router.service(Services, {
       stage: async (req, ctx) => {
-        if (req.public) needAdmin(principalOf(ctx), 'serving a public service');
-        const spec = await gateway.stage(req);
+        const spec = await gateway.stage(req, principalOf(ctx));
         return {
           spec: spec.digest,
           upload:
             spec.package !== '' && !(await gateway.store.has(spec.package)),
         };
       },
-      upload: async requests => {
+      upload: async (requests, ctx) => {
         const iterator = requests[Symbol.asyncIterator]();
         const first = await iterator.next();
         if (first.done === true || first.value.part.case !== 'digest') {
@@ -57,7 +56,7 @@ export function servicesRoutes(
           }
         }
         try {
-          await gateway.upload(digest, chunks());
+          await gateway.upload(digest, chunks(), principalOf(ctx));
         } catch (error) {
           if (error instanceof DigestMismatch) {
             throw new ConnectError(error.message, Code.InvalidArgument);

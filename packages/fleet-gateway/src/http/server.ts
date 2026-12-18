@@ -16,21 +16,19 @@
  *   (../api/tau.ts); a call of a model, at `/models/messages`, in
  *   pi-messages, pi-ai's own wire (./messages.ts), which refuses a call
  *   without a principal as that wire has it; and a service's tunnel, served
- *   as its principal's, a public service an admin's.
+ *   as its principal's, a public service an operator's.
  * - Its boxes' helpers', in a folder every box mounts: a helper's tunnel,
  *   saying its box's token.
  * - Each box's own, in a folder that box alone mounts, the box's programs'
  *   address of the gateway, each call the box's, the one whose socket it came
- *   on, acting for its owner, as a user: a service at `/services/<name>/`,
- *   the one the box was made with, carried to the service's server, told the
- *   box, its labels and its owner as the gateway knows them, or `tau`, served
- *   by the gateway; and, for a box made with the gateway's own service
- *   `fleet`, what the clients' socket takes but tunnels, the gateway's API, a
- *   call of a model, and a box's API, of the boxes the box made, and theirs,
- *   alone (docs/fleet-gateway/fleet.md).
+ *   on, acting for its owner: what the clients' socket takes but tunnels, a
+ *   service carried to its server told the box, its labels, its owner and
+ *   its lineage as the gateway knows them.
  *
- * Nothing else is taken on either, and what a caller says of fleet's own,
- * in its `fleet-` headers, is said again by the gateway alone.
+ * Each call does what its principal holds alone (../caps/access.ts), a
+ * box's what its maker granted it (docs/fleet-gateway/caps.md). Nothing
+ * else is taken on either, and what a caller says of fleet's own, in its
+ * `fleet-` headers, is said again by the gateway alone.
  * @module @sleepymug/fleet-gateway/http/server
  */
 
@@ -47,7 +45,6 @@ import {connectNodeAdapter} from '@connectrpc/connect-node';
 import {Box} from '@sleepymug/fleet-protocol/box';
 import {BOX_LAYOUT} from '@sleepymug/fleet-protocol/layout';
 import {
-  FLEET_SERVICE,
   HEADERS,
   HELPER_PROTOCOL,
   routeOf,
@@ -69,12 +66,7 @@ import {
 } from '@sleepymug/fleet-protocol/net';
 import {tauRoutes} from '../api/tau.ts';
 import type {Authenticator} from '../auth/authenticator.ts';
-import {
-  needAdmin,
-  PRINCIPAL,
-  type Principal,
-  type User,
-} from '../auth/principal.ts';
+import {PRINCIPAL, type Principal} from '../auth/principal.ts';
 import {boxesRoutes} from '../api/boxes.ts';
 import {imagesRoutes} from '../api/images.ts';
 import {modelsRoutes} from '../api/models.ts';
@@ -174,9 +166,8 @@ export async function serve(
       createContextValues().set(PRINCIPAL, principals.get(req as Request)),
   });
   /**
-   * A call of `principal`'s, routed: a service's, as the box's for a box; and,
-   * for a client, or a box made with `fleet`, the models, a terminal, the
-   * gateway's API, or a box's.
+   * A call of `principal`'s, routed: a service's, as the box's for a box; the
+   * models; a terminal; the gateway's API; or a box's.
    */
   const route = (principal: Principal, req: Request, res: Response): void => {
     const to = routeOf(req.url ?? '');
@@ -190,18 +181,11 @@ export async function serve(
       toService(gateway, principal, to.name, to.path, req, res);
       return;
     }
-    // What a box reaches of the gateway beyond its services, its own `fleet`
-    // gives it.
-    const gate = (): void => {
-      if (principal.box !== undefined) {
-        gateway.needService(principal.box, FLEET_SERVICE);
-      }
-    };
     if (to?.kind === 'models') {
       messages(
         gateway,
         () => {
-          gate();
+          gateway.access(principal).need('models', 'calling a model');
           return principal;
         },
         to.path,
@@ -209,12 +193,6 @@ export async function serve(
         res,
         log,
       );
-      return;
-    }
-    try {
-      gate();
-    } catch (error) {
-      refuse(req, res, ConnectError.from(error));
       return;
     }
     if (to === undefined) {
@@ -247,7 +225,7 @@ export async function serve(
    */
   const findPrincipal = async (
     authorization: string | undefined,
-  ): Promise<User | undefined> => {
+  ): Promise<Principal | undefined> => {
     try {
       return await principalFor(authenticator, authorization);
     } catch (error) {
@@ -418,7 +396,7 @@ function fleets(name: string): boolean {
 async function principalFor(
   authenticator: Authenticator,
   authorization: string | undefined,
-): Promise<User | undefined> {
+): Promise<Principal | undefined> {
   const token = tokenOf(authorization);
   return token === '' ? undefined : await authenticator.authenticate(token);
 }
@@ -496,12 +474,13 @@ function toBox(
 
 /**
  * A service's server's tunnel, on the clients' socket, or over TCP, naming
- * the service and its spec: served as its principal's, a private service's
- * name its user's alone; a public service, an admin's.
+ * the service and its spec: served as its principal's, which must hold
+ * `services.serve`, a private service's name its user's alone; a public
+ * service, an operator's, holding `services.public`.
  */
 async function serviceTunnel(
   gateway: FleetGateway,
-  principal: User,
+  principal: Principal,
   request: TunnelRequest,
   log: (message: string) => void,
 ): Promise<void> {
@@ -517,8 +496,8 @@ async function serviceTunnel(
     const spec = await gateway.specForTunnel(
       name,
       String(request.headers[HEADERS.spec] ?? ''),
+      principal,
     );
-    if (spec.public) needAdmin(principal, 'serving a public service');
     const owner = principal.id;
     // Checked again now that the spec is found, so that two servers of one name
     // cannot both be taken.

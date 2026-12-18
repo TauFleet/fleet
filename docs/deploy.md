@@ -50,10 +50,10 @@ users (docs/fleet-gateway/index.md); and its clients' command, `fleet`.
    docker pull node:26.9.0-trixie
    ```
 
-3. Its first admin, once, as the user that runs it: `fleet-gateway init`
-   makes this machine's user's name an admin, or the user it names, and
+3. Its first operator, once, as the user that runs it: `fleet-gateway init`
+   makes this machine's user's name an operator, or the user it names, and
    writes the client config, `~/.config/fleet/config.yaml`, with the
-   gateway's socket and a token of the admin's, since every call says a
+   gateway's socket and a token of the operator's, since every call says a
    user's token (docs/fleet-gateway/index.md#users):
 
    ```
@@ -78,7 +78,7 @@ users (docs/fleet-gateway/index.md); and its clients' command, `fleet`.
 Any image with `/bin/sh`, and `kill`, `bash` and Node 22.18 or later on its
 PATH, for Docker's platform, may be admitted beside the gateway's own, by a
 name a box is made with (docs/fleet/cli/index.md), once the gateway runs, by
-an admin:
+an operator, or a user granted `images.admin`:
 
 ```
 fleet image check <image>
@@ -120,14 +120,14 @@ so a model a later pi-ai brings may be overridden before it comes.
 
 ## Models
 
-Signed in to a provider, once, by an admin for every user, or by each user
+Signed in to a provider, once, by an operator for every user, or by each user
 for itself, with the provider's own login, run by the gateway, from
 wherever the client is, the gateway keeping the credential
 (docs/fleet-gateway/models.md):
 
 ```
 fleet models providers                          # each provider, and whose credential one's calls use
-fleet models login anthropic --oauth --public   # every user's, an admin's to set
+fleet models login anthropic --oauth --public   # every user's, an operator's to set
 fleet models login openai --api-key             # one's own
 fleet models
 ```
@@ -157,7 +157,7 @@ crossing the network in the clear; so a port other machines reach is
 `https://`, with a certificate and its key:
 
 ```
-fleet-gateway user add alice --role user
+fleet-gateway user add alice                     # a user; --operator, or --grant <capability>, for more
 fleet-gateway token create alice laptop          # printed once
 fleet-gateway --listen https://0.0.0.0:7443 --tls-cert cert.pem --tls-key key.pem
 ```

@@ -34,10 +34,14 @@ Commands:
                                 from stdin, unshown on a terminal; once it
                                 answers, write both to the config
   box list [--json]             list the boxes: id, state, image, owner,
-                                parent, services, labels
+                                parent, services, labels; with --json, the
+                                capabilities each holds too
   box create [--image <name>] [--label <key>=<value>]... [--service <name>]...
-             [--env <name>=<value>]...
-                                make a box, stopped, and print its id
+             [--env <name>=<value>]... [--grant <capability>]...
+                                make a box, stopped, and print its id; it
+                                holds the capabilities granted, each one the
+                                caller holds, or, granted none, what its
+                                services bring
   box start <box>               start a box, which runs until it is stopped
   box stop <box>                stop a box
   box rm <box>...               remove boxes, running or not
@@ -199,6 +203,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
             label: {type: 'string', multiple: true},
             service: {type: 'string', multiple: true},
             env: {type: 'string', multiple: true},
+            grant: {type: 'string', multiple: true},
           },
         });
         if (positionals.length > 0) {
@@ -210,6 +215,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
             labels: pairs(values.label, 'a label'),
             env: pairs(values.env, 'an environment variable'),
             services: values.service ?? [],
+            grants: values.grant ?? [],
           });
           process.stdout.write(`${box.id}\n`);
         });

@@ -4,7 +4,7 @@ package fleet.gateway.v1;
 
 // The models the gateway calls for its users, through pi-ai, which runs in
 // the gateway, and the credentials it calls them with: each user's own, and
-// the public ones, which an admin sets, or the gateway's own environment
+// the public ones, which an operator sets, or the gateway's own environment
 // gives. A call made by a user uses its own credential for the model's
 // provider, else the public one. A model is called with pi-ai's own wire,
 // pi-messages, at /models/messages, not here (docs/fleet-gateway/models.md).
@@ -16,14 +16,14 @@ service Models {
   // whose credential the caller's calls of it use.
   rpc Providers(ListProvidersRequest) returns (ListProvidersResponse);
   // Log in to a provider, with pi-ai's login of it, and keep the credential
-  // it gives: the caller's own, or the public one, an admin's to set. The
+  // it gives: the caller's own, or the public one, an operator's to set. The
   // first request says what to log in to; the gateway then relays what the
   // login tells the user and each prompt it asks, which the client answers
   // by the prompt's id, and ends with the credential stored, or fails as
   // the login does. Cancelling the call cancels the login.
   rpc Login(stream LoginRequest) returns (stream LoginResponse);
   // Drop the caller's own credential for a provider, or the public one, an
-  // admin's to drop; a credential the gateway's environment gives stays.
+  // operator's to drop; a credential the gateway's environment gives stays.
   rpc Logout(LogoutRequest) returns (LogoutResponse);
 }
 
@@ -61,7 +61,7 @@ enum CredentialSource {
   CREDENTIAL_SOURCE_NONE = 1;
   // The caller's own.
   CREDENTIAL_SOURCE_OWN = 2;
-  // The public one, an admin's, or the gateway's own environment's.
+  // The public one, an operator's, or the gateway's own environment's.
   CREDENTIAL_SOURCE_PUBLIC = 3;
 }
 
@@ -114,7 +114,7 @@ message LoginStart {
   string provider = 1;
   AuthMethod method = 2;
   // Whether the credential is the public one, which every user's calls use
-  // that has none of its own, an admin's to set; else the caller's own.
+  // that has none of its own, an operator's to set; else the caller's own.
   bool public = 3;
 }
 
@@ -235,7 +235,7 @@ message StoredCredential {
 message LogoutRequest {
   // The provider, by its name.
   string provider = 1;
-  // Whether to drop the public credential, an admin's to drop; else the
+  // Whether to drop the public credential, an operator's to drop; else the
   // caller's own.
   bool public = 2;
 }

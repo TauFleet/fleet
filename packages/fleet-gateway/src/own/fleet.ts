@@ -2,7 +2,8 @@
  * The gateway's own service, `fleet` (docs/fleet-gateway/fleet.md): the
  * gateway's API, `fleet.gateway.v1`, its models, and the box API of the boxes
  * a box made, for the programs of a box made with it, on the box's own
- * socket, as the box. The gateway serves it itself (../http/server.ts); no
+ * socket, as the box, each call as what the box holds allows. The gateway
+ * serves it itself (../http/server.ts); no
  * server may serve `fleet`. Its spec is the gateway's own (./index.ts), its
  * package the fleet SDK's, its client, so a box made with it has the `fleet`
  * command and the SDK.
@@ -29,8 +30,18 @@ import {FLEET_SERVICE} from '@sleepymug/fleet-protocol/wire';
 
 /** What the service is, for whoever lists the services, and a box's README. */
 const DESCRIPTION =
-  "The gateway's API, for this box: the boxes this box makes, and theirs, which it alone reaches, as its owner's, " +
+  "The gateway's API, for this box, as far as the capabilities it holds go: the boxes it makes, and theirs, as its owner's, " +
   "the images and services they can be made with, and the models it calls, with its owner's credentials.";
+
+/**
+ * What a box made with the service is granted by default: making boxes, of
+ * every image, and calling models.
+ */
+export const FLEET_GRANTS: readonly string[] = [
+  'boxes.create',
+  'image:*',
+  'models',
+];
 
 /** The fleet SDK, as installed beside the gateway: the service's client. */
 export const FLEET_PACKAGE: string = dirname(
