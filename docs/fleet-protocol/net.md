@@ -21,7 +21,7 @@ them imports another for it.
 | `webSocketStream(connection, role)` | WebSocket's binary messages over a stream, as a byte stream, its frames passed on as they come; a client's masked, as RFC 6455 has it. |
 | `forward(req, res, upstream, { path, headers?, drop? })` | Carry a call through: the request, HTTP/1.1 or HTTP/2, goes on as an HTTP/2 stream at `path`, its headers less a hop's own and those `drop` names, with `headers`; the answer comes back as it is, its headers, its body and its trailers, read as they come both ways, never decoded. A side that goes away cancels the other's. |
 | `refuse(req, res, error)` | Refuse a call as its protocol has it, by its content type, without reading it: gRPC and gRPC-Web with the status in its headers, Connect's streams with an end-stream message, anything else, Connect's unary calls among them, with an HTTP status and the error as JSON; its details kept, so the caller's client reads it as from the server. |
-| `connectTransport(upstream, base?, interceptors?)` | Connect's calls, in its binary format, through an upstream, each at `base` and its method's path. |
+| `connectTransport(upstream, base?, interceptors?)` | Connect's calls, in its binary format, through an upstream, each at `base` and its method's path, uncompressed both ways. |
 
 ## Design
 
@@ -48,6 +48,11 @@ them imports another for it.
   closed, so a reader begun once a response's last bytes are in, still
   unread, would fail at once, a premature close. The stream itself is left
   to Connect, so a cancelled call's reset goes out as it says.
+- **Nothing is compressed.** `connectTransport` accepts no compression, so
+  that a server, which Connect has gzip whatever its client accepts, sends
+  its messages as they are: gzip in one process and gunzip in another took a
+  file read out of a box to about 35 MiB/s, a sixth of its rate uncompressed,
+  for bytes that do not compress.
 - **The origin** of every call is `http://fleet`: a socket names its server.
 
 ## Built on

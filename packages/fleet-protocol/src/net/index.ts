@@ -55,7 +55,9 @@ export {refuse} from './refuse.ts';
 
 /**
  * Connect's calls, in its binary format, through `upstream`, each at `base` and
- * its method's path, on the upstream's origin.
+ * its method's path, on the upstream's origin; uncompressed, as a server sends
+ * what its client accepts no compression of, since gzipping a file's bytes on
+ * their way out of a box was most of what reading it took.
  */
 export function connectTransport(
   upstream: Upstream,
@@ -74,6 +76,7 @@ export function connectTransport(
       },
     },
     useBinaryFormat: true,
+    acceptCompression: [],
     interceptors,
   });
 }
