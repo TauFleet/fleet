@@ -3,10 +3,11 @@
  * at the layout's `fleet` as the box first starts (fleet-protocol's
  * layout, `TREE`): each service's client, `@fleet/<name>` made from its
  * schema, or its package, by the package's own name, linked, and what the
- * made clients import, in `node_modules`; each service's own package, if it
- * has one, in `services/<name>`, its commands linked in `bin`; and the
- * README, which says what the box runs, its image, as the image was when the
- * box was made, and what it has and how a program uses it. A box's image and
+ * made clients import, in `node_modules`, none for a service whose spec says
+ * how programs use another's; each service's own package, if it has one, in
+ * `services/<name>`, its commands linked in `bin`; and the README, which
+ * says what the box runs, its image, as the image was when the box was made,
+ * and what it has and how a program uses it. A box's image and
  * services are fixed when it is made, so its tree is too; its digest is that
  * of what it is made from.
  * @module @sleepymug/fleet-gateway/boxes/contents
@@ -19,6 +20,7 @@ import {join, posix} from 'node:path';
 import {GENERATOR} from '../codegen/index.ts';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {
+  ADDRESS_VARIABLE,
   BOX_LAYOUT,
   CLIENT_SCOPE,
   clientPackage,
@@ -73,7 +75,7 @@ export async function contentsOf(
   const clients = await Promise.all(specs.map(spec => clientOf(spec, all)));
   const taken = new Set<string>();
   for (const client of clients) {
-    if (client.generated) continue;
+    if (client.kind !== 'package') continue;
     // A package linked over another in node_modules would leave the other's
     // importers without it.
     if (
@@ -111,10 +113,12 @@ export async function contentsOf(
     for (const [index, spec] of specs.entries()) {
       const client = clients[index] as Client;
       const at = posix.join(TREE.services, spec.name);
-      const modules = posix.join(TREE.modules, client.name);
-      yield* client.generated
-        ? treeEntries(store.path(spec.generated), modules)
-        : [linkEntry(modules, posix.relative(posix.dirname(modules), at))];
+      if (client.kind !== 'none') {
+        const modules = posix.join(TREE.modules, client.name);
+        yield* client.kind === 'generated'
+          ? treeEntries(store.path(spec.generated), modules)
+          : [linkEntry(modules, posix.relative(posix.dirname(modules), at))];
+      }
       if (spec.package === '') continue;
       const programs = new Set(Object.values(commands[index] ?? {}));
       for await (const entry of treeEntries(store.path(spec.package), at)) {
@@ -138,17 +142,18 @@ export async function contentsOf(
 
 /**
  * A service's client in the box's node_modules, by its name: made from its
- * schema, or its package.
+ * schema, or its package; or none, for a service whose spec says how programs
+ * use another's.
  */
-interface Client {
-  readonly name: string;
-  readonly generated: boolean;
-}
+type Client =
+  | {readonly kind: 'generated' | 'package'; readonly name: string}
+  | {readonly kind: 'none'};
 
 async function clientOf(spec: Spec, specs: Specs): Promise<Client> {
   if (spec.client === '') {
-    return {name: clientPackage(spec.name), generated: true};
+    return {kind: 'generated', name: clientPackage(spec.name)};
   }
+  if (spec.package === '') return {kind: 'none'};
   const name = await specs.clientName(spec);
   if (name === undefined) {
     throw new ConnectError(
@@ -156,15 +161,15 @@ async function clientOf(spec: Spec, specs: Specs): Promise<Client> {
       Code.FailedPrecondition,
     );
   }
-  return {name, generated: false};
+  return {kind: 'package', name};
 }
 
 /**
  * The box's README: what it runs, its image, and what every box has, as the
  * compatibility check holds an image to; then what it has, and how a program
  * uses it, each service's part as its made client says it, or its spec, of a
- * package that is its client, then its commands, each with what its spec says
- * it does.
+ * package that is its client, or of another's, then its commands, each with
+ * what its spec says it does.
  */
 async function readmeOf(
   image: BoxImage,
@@ -183,7 +188,7 @@ async function readmeOf(
     ...(specs.length === 0
       ? ['This box has no services.']
       : [
-          `Each service has a client in ${layout.modules}: \`@fleet/<name>\`, whose \`index.d.ts\` declares its methods and the plain objects each takes and gives, unless its part below names its own. A program below ${layout.fleet} imports the clients by name; one elsewhere needs a \`node_modules\` above it that links them. Run programs with \`node\`:`,
+          `Each service has a client in ${layout.modules}: \`@fleet/<name>\`, whose \`index.d.ts\` declares its methods and the plain objects each takes and gives, unless its part below names its own; a service's own package, if it has one, is in ${layout.services}/<name>. A program below ${layout.fleet} imports the clients by name; one elsewhere needs a \`node_modules\` above it that links them. Run programs with \`node\`:`,
           '',
           '```sh',
           `cat > ${layout.programs}/<task>.mjs <<'EOF'`,
@@ -196,13 +201,15 @@ async function readmeOf(
           'curl calls a method that answers once: `<package>.<Service>` as a heading below names it, `<Method>` capitalized, and the request JSON as protobuf maps it: fields in lower camel case, bytes in base64, 64-bit integers as strings, dates as RFC 3339.',
           '',
           '```sh',
-          `curl -s --unix-socket ${layout.servicesSocket} -H 'content-type: application/json' -d '<request>' http://fleet/services/<name>/<package>.<Service>/<Method>`,
+          `curl -s --unix-socket ${layout.socket} -H 'content-type: application/json' -d '<request>' http://fleet/services/<name>/<package>.<Service>/<Method>`,
           '```',
+          '',
+          `The clients reach the gateway on this box's own socket, ${layout.socket}, which \`$${ADDRESS_VARIABLE}\` names for every program, as the box.`,
         ]),
   ];
   for (const [index, spec] of specs.entries()) {
     const client = clients[index] as Client;
-    if (client.generated) {
+    if (client.kind === 'generated') {
       lines.push(
         '',
         (
@@ -216,7 +223,9 @@ async function readmeOf(
         '',
         spec.description,
         '',
-        `Its client is its package, \`${client.name}\`, typed beside its code: ${spec.client}`,
+        client.kind === 'package'
+          ? `Its client is its package, \`${client.name}\`, typed beside its code: ${spec.client}`
+          : spec.client,
       );
     }
     const names = Object.keys(commands[index] ?? {}).sort();

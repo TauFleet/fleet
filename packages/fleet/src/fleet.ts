@@ -80,6 +80,12 @@ function unanswered(error: unknown): boolean {
   );
 }
 
+/**
+ * The key a pi-messages client says for a client without a token, which no
+ * user has.
+ */
+const NO_TOKEN = 'none';
+
 /** A client of the gateway, made by `Fleet.connect`. */
 export class Fleet {
   /** The gateway's boxes, as its API has them. */
@@ -108,7 +114,9 @@ export class Fleet {
     this.images = createClient(Images, transport);
     this.models = new FleetModels(createClient(Models, transport), {
       baseUrl: `${upstream.authority}${MODELS_PATH}`,
-      apiKey: token ?? '',
+      // pi-ai says a key on every call; a client without a token, as in a
+      // box, whose own socket says who calls, says one no user has.
+      apiKey: token ?? NO_TOKEN,
       fetch: gatewayFetch(upstream),
     });
   }

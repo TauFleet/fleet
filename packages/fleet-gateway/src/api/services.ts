@@ -1,6 +1,6 @@
 /**
  * fleet.gateway.v1's `Services`, served from the gateway's services: a spec
- * staged, a public one an admin's alone, a package uploaded, and the services
+ * staged, a public one the admin's alone, a package uploaded, and the services
  * registered now that the caller reaches, its own and the public
  * (../auth/principal.ts).
  * @module @sleepymug/fleet-gateway/api/services

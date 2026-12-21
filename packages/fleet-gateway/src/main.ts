@@ -2,7 +2,7 @@
 /**
  * `fleet-gateway` (docs/fleet-gateway/index.md#the-command): the gateway in
  * its home, on its sockets, and a TCP port if asked, until interrupted; its
- * first admin and a client config reaching it as that admin (./init.ts);
+ * admin and a client config reaching it as that admin (./init.ts);
  * and the users of the file authenticator (./auth/file.ts) and their
  * tokens.
  * @module @sleepymug/fleet-gateway/main
@@ -23,7 +23,7 @@ import {
   type ConfigLayer,
   type GatewayConfig,
 } from './config.ts';
-import {USER_ID, type Role} from './auth/principal.ts';
+import {USER_ID} from './auth/principal.ts';
 import {DockerDriver} from './boxes/docker.ts';
 import type {BoxDriver} from './boxes/driver.ts';
 import {LocalDriver} from './boxes/local.ts';
@@ -34,11 +34,27 @@ import {init} from './init.ts';
 import {systemPlatform} from './platform.ts';
 import {messageOf} from './util/error.ts';
 
+/**
+ * What the command does once the reader of its output is gone, as
+ * `fleet-gateway … | head` leaves it once it read its lines, which SIGPIPE
+ * ends a program for, Node ignoring it and failing the write, EPIPE, in its
+ * place: it ends at once, saying nothing, 141, as a program SIGPIPE ends;
+ * serving, it stops as an interrupt stops it first.
+ */
+function readerGone(): void {
+  if (stopServing === undefined) process.exit(141);
+  process.exitCode = 141;
+  stopServing();
+}
+
+/** What stops the serving, as an interrupt does, while it serves. */
+let stopServing: (() => void) | undefined;
+
 const USAGE = `Usage: fleet-gateway [--image <image>] [--driver docker|local]
                      [--listen <url> [--tls-cert <file> --tls-key <file>]]
                      [--auth file[:<path>]] [--config <file>]
        fleet-gateway init [<user>] [--auth …] [--config …]
-       fleet-gateway user add <user> [--role admin|user] [--auth …] [--config …]
+       fleet-gateway user add <user> [--admin] [--auth …] [--config …]
        fleet-gateway user rm <user> [--auth …] [--config …]
        fleet-gateway user list [--auth …] [--config …]
        fleet-gateway token create <user> <name> [--auth …] [--config …]
@@ -54,15 +70,17 @@ since a local one is not isolated from this machine. Every call, on either,
 says a user's token.
 
 --auth names the authenticator, which finds the user a token is of: file,
-the users in users.json in the home, or in the file it names. init makes
-<user>, this machine's user's name unless given, an admin, unless it is
-one, and a token of its, and writes the client config, $FLEET_CONFIG or
+the users in users.json in the home, or in the file it names. Each user
+reaches its own boxes, services and credentials alone, its boxes acting as
+it; the admin, one user, alone admits images and serves and sets what every
+user shares, the public services and credentials. init makes <user>, this
+machine's user's name unless given, the admin, unless another is, and a
+token of its, and writes the client config, $FLEET_CONFIG or
 ~/.config/fleet/config.yaml, saying fleet.sock and that token, so that
-fleet reaches the gateway from here as that admin; it leaves a config that
-holds a token as it is. user and token manage the file's users, an admin's
-role doing everything, a user's its own boxes alone; a token is printed
-once, as it is made; a user removed keeps its id, which no user added later
-takes.
+fleet reaches the gateway from here as the admin; it leaves a config that
+holds a token as it is. user and token manage the file's users, --admin
+making one the admin in place of any other; a token is printed once, as it
+is made; a user removed keeps its id, which no user added later takes.
 
 Each option may be said in its config file instead, YAML, $FLEET_GATEWAY_CONFIG,
 or ~/.config/fleet-gateway/config.yaml, unless --config names another: home,
@@ -198,6 +216,7 @@ async function run(args: string[]): Promise<void> {
         resolve();
       });
     }
+    stopServing = resolve;
   });
   await served.close();
   // Its boxes run on, and their helpers dial the next gateway, unless the
@@ -214,7 +233,7 @@ function isLoopback(host: string): boolean {
   );
 }
 
-/** `fleet-gateway init [<user>]`: the first admin, and a client config. */
+/** `fleet-gateway init [<user>]`: the admin, and a client config. */
 async function initCommand(args: string[]): Promise<void> {
   const {values, positionals} = parseArgs({
     args,
@@ -245,7 +264,7 @@ async function user(args: string[]): Promise<void> {
   const {values, positionals} = parseArgs({
     args: rest,
     allowPositionals: true,
-    options: {...CONFIG, role: {type: 'string'}},
+    options: {...CONFIG, admin: {type: 'boolean'}},
   });
   const users = usersOf(await configOf(values));
   switch (verb) {
@@ -254,11 +273,7 @@ async function user(args: string[]): Promise<void> {
       if (id === undefined || positionals.length > 1) {
         throw new UsageError('user add takes one user');
       }
-      const role = values.role ?? 'user';
-      if (role !== 'admin' && role !== 'user') {
-        throw new UsageError('--role takes admin or user');
-      }
-      await users.setUser(id, role as Role);
+      await users.setUser(id, values.admin === true);
       return;
     }
     case 'rm': {
@@ -275,11 +290,11 @@ async function user(args: string[]): Promise<void> {
           ? [entry.id, 'removed', '-']
           : [
               entry.id,
-              entry.role,
+              entry.admin ? 'admin' : '-',
               entry.tokens.map(token => token.name).join(' ') || '-',
             ],
       );
-      table([['USER', 'ROLE', 'TOKENS'], ...rows]);
+      table([['USER', 'ADMIN', 'TOKENS'], ...rows]);
       return;
     }
     default:
@@ -338,6 +353,15 @@ async function main(args: string[]): Promise<void> {
   if (command === 'user') return user(rest);
   if (command === 'token') return token(rest);
   return run(args);
+}
+
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EPIPE' && error.code !== 'ERR_STREAM_DESTROYED') {
+      throw error;
+    }
+    readerGone();
+  });
 }
 
 try {

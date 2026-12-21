@@ -86,6 +86,14 @@ export function tokenOf(authorization: string | undefined): string {
 /** A service's name: lowercase letters, digits and hyphens, a letter first. */
 export const SERVICE_NAME: RegExp = /^[a-z][a-z0-9-]*$/u;
 
+/**
+ * The gateway's own service `fleet`, which no server serves: a box made with
+ * it has the fleet SDK and the command `fleet`, and its programs call the
+ * gateway's API, its models and the box API of the boxes the box made, on the
+ * box's own socket, as the box.
+ */
+export const FLEET_SERVICE = 'fleet';
+
 /** A box's id: `box-` and 16 hex digits. */
 export const BOX_ID: RegExp = /^box-[0-9a-f]{16}$/u;
 

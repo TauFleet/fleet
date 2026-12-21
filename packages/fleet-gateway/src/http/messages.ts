@@ -1,9 +1,11 @@
 /**
- * `POST /models/messages`, on the clients' socket and the TCP port: a call of
+ * `POST /models/messages`, on the clients' socket and the TCP port, and on the
+ * own socket of a box made with the gateway's own service `fleet`: a call of
  * a model (../models/models.ts), in pi-ai's own wire, pi-messages, as pi-ai's
  * pi-messages client speaks it. The call is a JSON body, `{ model, context,
  * options }`, `model` being `<provider>/<id>`, saying the caller's token as
- * its bearer, as every client's call does, and, in `fleet-run`, the tau run
+ * its bearer, as every client's call does, a box's call saying none it reads,
+ * and, in `fleet-run`, the tau run
  * it is for, if it is for one. The answer is a stream of server-sent events,
  * each a pi-messages event as JSON, the last `done` or `error`, which says
  * why the call failed, `failure`, as fleet-protocol's wire has it; and, while
@@ -24,7 +26,7 @@ import {
 import type {PiMessagesEvent, SimpleStreamOptions} from '@earendil-works/pi-ai';
 import {HEADERS, type ModelFailure} from '@sleepymug/fleet-protocol/wire';
 import type {Request, Response} from '@sleepymug/fleet-protocol/net';
-import type {User} from '../auth/principal.ts';
+import type {Principal} from '../auth/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 import type {CallEvent, MessagesRequest} from '../models/models.ts';
 import {messageOf} from '../util/error.ts';
@@ -33,12 +35,13 @@ import {messageOf} from '../util/error.ts';
 const MESSAGES = '/messages';
 
 /**
- * Serve a call at `path` of the models' wire, from `principal`, the user its
- * token is of, or none.
+ * Serve a call at `path` of the models' wire, from whom `principal` gives, a
+ * client, the user its token is of, or a box; it throws the call's refusal,
+ * which the caller is told as this wire has it.
  */
 export function messages(
   gateway: FleetGateway,
-  principal: User | undefined,
+  principal: () => Principal,
   path: string,
   req: Request,
   response: Response,
@@ -49,12 +52,7 @@ export function messages(
   const signal = givenUp(res);
   void (async () => {
     try {
-      if (principal === undefined) {
-        throw new ConnectError(
-          "fleet: the call says no user's token: say one as its bearer, made with `fleet-gateway token create`, or `fleet-gateway init`",
-          Code.Unauthenticated,
-        );
-      }
+      const by = principal();
       if (new URL(path, 'http://fleet').pathname !== MESSAGES) {
         throw new ConnectError(
           `fleet: nothing is at ${req.url ?? ''}; a model is called at /models${MESSAGES}`,
@@ -69,7 +67,7 @@ export function messages(
       }
       const request = requestOf(await bodyOf(req));
       const run = req.headers[HEADERS.run];
-      const events = await gateway.models.call(principal, request, {
+      const events = await gateway.models.call(by, request, {
         ...(typeof run === 'string' ? {run} : {}),
         signal,
       });

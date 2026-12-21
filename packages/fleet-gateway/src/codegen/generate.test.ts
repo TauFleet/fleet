@@ -167,7 +167,7 @@ test("a client calls its service through the socket with plain objects, its decl
     }),
   );
   await new Promise<void>(resolve => {
-    server.listen(join(dir, 'services.sock'), resolve);
+    server.listen(join(dir, 'fleet.sock'), resolve);
   });
   t.after(
     () =>
@@ -213,10 +213,10 @@ test("a client calls its service through the socket with plain objects, its decl
       throw new Error(`the program does not check: ${error.stdout ?? ''}`);
     },
   );
-  // As in a box, whose helper names its services socket.
+  // As in a box, whose helper names its own socket as the gateway's address.
   const {stdout} = await run(process.execPath, [join(box, 'program.mts')], {
     cwd: box,
-    env: {...process.env, FLEET_SERVICES_SOCKET: join(dir, 'services.sock')},
+    env: {...process.env, FLEET_ADDRESS: join(dir, 'fleet.sock')},
   });
   assert.deepEqual(JSON.parse(stdout), {
     note: {

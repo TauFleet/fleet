@@ -1,5 +1,5 @@
 /**
- * `fleet-gateway init`: the gateway's first admin, and a client config on
+ * `fleet-gateway init`: the gateway's admin, and a client config on
  * this machine that reaches the gateway as it, so that every call, which
  * says a user's token, can be made from here.
  * @module @sleepymug/fleet-gateway/init
@@ -15,7 +15,7 @@ import type {FileUsers} from './auth/file.ts';
 export interface InitOptions {
   /** The users' file. */
   users: FileUsers;
-  /** The admin, by its id: added, unless it is one already. */
+  /** The admin, by its id: added, unless it is there. */
   user: string;
   /** The gateway's clients' socket, the address the config says. */
   socket: string;
@@ -32,10 +32,10 @@ export interface Initialized {
 }
 
 /**
- * Make `user` an admin, adding it unless it is one already, make a token of
- * its, and write the client config, its owner's alone, saying the socket and
- * that token. A config that holds a token already is left as it is, and
- * nothing is done; a user there that is no admin is not made one.
+ * Make `user` the gateway's admin, adding it unless it is there, make a token
+ * of its, and write the client config, its owner's alone, saying the socket
+ * and that token. A config that holds a token already is left as it is, and
+ * nothing is done; nor is anything, for a gateway whose admin is another.
  */
 export async function init({
   users,
@@ -48,14 +48,15 @@ export async function init({
       `fleet: the config ${configFile} holds a token already, which init does not overwrite: make one with \`fleet-gateway token create\`, or name another config in $FLEET_CONFIG`,
     );
   }
-  const entry = (await users.list()).find(each => each.id === user);
-  if (entry !== undefined && !('removed' in entry) && entry.role !== 'admin') {
+  const admin = await users.admin();
+  if (admin !== undefined && admin !== user) {
     throw new Error(
-      `fleet: ${user} is a user, no admin: init another, or make it one with \`fleet-gateway user add ${user} --role admin\``,
+      `fleet: the gateway's admin is ${admin}: init it, or make ${user} the admin with \`fleet-gateway user add ${user} --admin\``,
     );
   }
+  const entry = (await users.list()).find(each => each.id === user);
   const added = entry === undefined;
-  if (added) await users.setUser(user, 'admin');
+  await users.setUser(user, true);
   const taken = new Set(
     entry === undefined || 'removed' in entry
       ? []

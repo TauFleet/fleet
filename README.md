@@ -30,7 +30,7 @@ On linux, with Docker:
 ```
 npm install --global @sleepymug/fleet-gateway @sleepymug/fleet
 docker pull node:26.9.0-trixie
-fleet-gateway init        # its first admin, and this machine's client config
+fleet-gateway init        # its admin, and this machine's client config
 fleet-gateway             # until interrupted
 ```
 

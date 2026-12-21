@@ -2,12 +2,13 @@
  * The services' specs, as their servers stage them: a service's name, what it
  * is, its schema, the protobuf services it serves, its package, if it has one,
  * what it adds to a box's environment, what each of the package's commands
- * does, and, for a service whose package is its client, how programs use it.
+ * does, and, for a service whose client is not made from its schema, how
+ * programs use its client: its package, or, for one without, another's.
  * Staging checks the spec, makes its client from its schema (../codegen/),
- * unless its package is its client, and keeps both, the client in the store,
- * under the spec's digest, which a server's tunnel names; the same spec staged
- * again is the one already kept. Specs outlast the gateway, so a server that
- * comes back after the gateway restarts finds its own.
+ * unless the spec says how programs use another, and keeps both, the client
+ * in the store, under the spec's digest, which a server's tunnel names; the
+ * same spec staged again is the one already kept. Specs outlast the gateway,
+ * so a server that comes back after the gateway restarts finds its own.
  * @module @sleepymug/fleet-gateway/services/specs
  */
 
@@ -40,13 +41,13 @@ export interface Spec {
    */
   readonly commands: Readonly<Record<string, string>>;
   /**
-   * How a box's programs use its package, its client; empty for a client made
-   * from its schema.
+   * How a box's programs use its client: its package, or, for one without, the
+   * client the sentence names; empty for a client made from its schema.
    */
   readonly client: string;
   /**
    * The digest of the client made from its schema, in the store; empty for a
-   * package that is its client.
+   * spec that says how programs use another.
    */
   readonly generated: string;
   /**
@@ -99,9 +100,6 @@ export class Specs {
     }
     if (pkg !== '' && !DIGEST.test(pkg)) {
       throw invalid(`${JSON.stringify(pkg)} is no package's digest`);
-    }
-    if (client !== '' && pkg === '') {
-      throw invalid(`${name}'s client is its package, and it has none`);
     }
     for (const key of Object.keys(env)) {
       if (!ENV_NAME.test(key)) {

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file fleet/gateway/v1/caller.proto.
  */
 export const file_fleet_gateway_v1_caller: GenFile = /*@__PURE__*/
-  fileDesc("Ch1mbGVldC9nYXRld2F5L3YxL2NhbGxlci5wcm90bxIQZmxlZXQuZ2F0ZXdheS52MSJ6CgZDYWxsZXISKgoDYm94GAEgASgLMhsuZmxlZXQuZ2F0ZXdheS52MS5Cb3hDYWxsZXJIABIwCgZjbGllbnQYAiABKAsyHi5mbGVldC5nYXRld2F5LnYxLkNsaWVudENhbGxlckgAQgYKBGZyb21KBAgDEARSBHVzZXIijgEKCUJveENhbGxlchIKCgJpZBgBIAEoCRI3CgZsYWJlbHMYAiADKAsyJy5mbGVldC5nYXRld2F5LnYxLkJveENhbGxlci5MYWJlbHNFbnRyeRINCgVvd25lchgDIAEoCRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIhwKDENsaWVudENhbGxlchIMCgR1c2VyGAEgASgJYgZwcm90bzM");
+  fileDesc("Ch1mbGVldC9nYXRld2F5L3YxL2NhbGxlci5wcm90bxIQZmxlZXQuZ2F0ZXdheS52MSJ6CgZDYWxsZXISKgoDYm94GAEgASgLMhsuZmxlZXQuZ2F0ZXdheS52MS5Cb3hDYWxsZXJIABIwCgZjbGllbnQYAiABKAsyHi5mbGVldC5nYXRld2F5LnYxLkNsaWVudENhbGxlckgAQgYKBGZyb21KBAgDEARSBHVzZXIinwEKCUJveENhbGxlchIKCgJpZBgBIAEoCRI3CgZsYWJlbHMYAiADKAsyJy5mbGVldC5nYXRld2F5LnYxLkJveENhbGxlci5MYWJlbHNFbnRyeRINCgVvd25lchgDIAEoCRIPCgdwYXJlbnRzGAQgAygJGi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiHAoMQ2xpZW50Q2FsbGVyEgwKBHVzZXIYASABKAliBnByb3RvMw");
 
 /**
  * Who a call the gateway carries to a service comes from, as the gateway
@@ -73,6 +73,14 @@ export type BoxCaller = Message<"fleet.gateway.v1.BoxCaller"> & {
    * @generated from field: string owner = 3;
    */
   owner: string;
+
+  /**
+   * Its lineage, for a box a box's program made: the box that made it, then
+   * that box's lineage, on up, each by its id; none for one a client made.
+   *
+   * @generated from field: repeated string parents = 4;
+   */
+  parents: string[];
 };
 
 /**

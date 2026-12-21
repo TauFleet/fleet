@@ -34,7 +34,7 @@ Commands:
                                 from stdin, unshown on a terminal; once it
                                 answers, write both to the config
   box list [--json]             list the boxes: id, state, image, owner,
-                                services, labels
+                                parent, services, labels
   box create [--image <name>] [--label <key>=<value>]... [--service <name>]...
              [--env <name>=<value>]...
                                 make a box, stopped, and print its id
@@ -66,7 +66,7 @@ Commands:
   models login <provider> [--api-key|--oauth] [--public]
                                 log in to a provider, here, its credential
                                 one's own, or, --public, every user's that
-                                has none of its own, an admin's to set
+                                has none of its own, the admin's to set
   models logout <provider> [--public]
                                 drop one's own credential for a provider, or
                                 the public one
@@ -174,12 +174,13 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
             return;
           }
           table([
-            ['BOX', 'STATE', 'IMAGE', 'OWNER', 'SERVICES', 'LABELS'],
+            ['BOX', 'STATE', 'IMAGE', 'OWNER', 'PARENT', 'SERVICES', 'LABELS'],
             ...boxes.map(box => [
               box.id,
               STATES[box.state],
               box.image,
               box.owner,
+              box.parent || '-',
               box.services.join(' ') || '-',
               Object.entries(box.labels)
                 .map(([key, value]) => `${key}=${value}`)
@@ -634,6 +635,16 @@ async function main(argv: string[]): Promise<void> {
     );
   }
   await (commands[command] as (args: string[]) => Promise<void>)(args);
+}
+
+// The reader of its output gone, as `fleet … | head` leaves it once it read
+// its lines: the command ends at once, saying nothing, 141, as a program that
+// SIGPIPE ends, which Node ignores, failing the write, EPIPE, in its place.
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code === 'EPIPE') process.exit(141);
+    throw error;
+  });
 }
 
 try {

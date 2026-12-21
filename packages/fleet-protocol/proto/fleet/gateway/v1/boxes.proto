@@ -65,6 +65,10 @@ message Box {
   // Who made it: always a user's id. A user reaches the boxes it made alone;
   // an admin, every box.
   string owner = 9;
+  // The box it was made from, by a program of that box's, as the gateway's
+  // own service `fleet` lets one; empty for one a client made. A box reaches
+  // those it made, and theirs, on down, alone.
+  string parent = 10;
 }
 
 message CreateBoxRequest {

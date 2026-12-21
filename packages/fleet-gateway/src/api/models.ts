@@ -2,8 +2,8 @@
  * fleet.gateway.v1's `Models`, served from the gateway's models
  * (../models/models.ts): the models the caller can use now, the providers
  * and whose credential the caller's calls of each use, a login relayed, and a
- * logout, the public credential an admin's alone to set and drop
- * (../auth/principal.ts).
+ * logout, its user's credential, or the public one, the gateway's admin's
+ * alone to set and drop (../auth/principal.ts).
  * @module @sleepymug/fleet-gateway/api/models
  */
 

@@ -2,7 +2,7 @@
  * `@sleepymug/fleet-gateway/testing`: a gateway for a test, in this process,
  * as a service's server is tested with: its home a folder of its own, its
  * sockets there, its boxes local ones (./boxes/local.ts), its users in
- * memory (./auth/memory.ts), and a client of it, `fleet`, an admin's, which
+ * memory (./auth/memory.ts), and a client of it, `fleet`, the admin's, which
  * serves the service under test as its server does.
  * Its models see none of this machine's credentials, but those `models.env`
  * gives.
@@ -21,8 +21,8 @@ import type {CreateBoxRequestSchema} from '@sleepymug/fleet-protocol/gateway';
 import {Fleet, type FleetBox} from '@sleepymug/fleet';
 import type {Authenticator} from './auth/authenticator.ts';
 import {MemoryUsers} from './auth/memory.ts';
-import type {Role, User} from './auth/principal.ts';
 import {LocalDriver} from './boxes/local.ts';
+import {Registry} from './boxes/registry.ts';
 import {FleetGateway} from './gateway.ts';
 import type {ProviderConfig} from './models/providers.ts';
 import type {RetryPolicy} from './models/retries.ts';
@@ -38,7 +38,7 @@ export interface TestGatewayOptions {
    */
   log?: (message: string) => void;
   /**
-   * Its users: what finds the user a token is of, and `token`, an admin's,
+   * Its users: what finds the user a token is of, and `token`, the admin's,
    * which `fleet` says. Without it, they are in memory, the admin
    * {@link ADMIN} among them, and `client` adds others.
    */
@@ -77,7 +77,7 @@ export class TestGateway {
     readonly paths: FleetPaths,
     /** Where its boxes are. */
     readonly driver: LocalDriver,
-    /** A client of it, an admin's, connected to its clients' socket. */
+    /** A client of it, the admin's, connected to its clients' socket. */
     readonly fleet: Fleet,
     /** The admin's token, which `fleet` says. */
     readonly token: string,
@@ -97,7 +97,7 @@ export class TestGateway {
     let given = options.users;
     if (given === undefined) {
       users = new MemoryUsers();
-      given = {authenticator: users, token: users.add(ADMIN, 'admin')};
+      given = {authenticator: users, token: users.add(ADMIN, true)};
     }
     const {authenticator, token} = given;
     const dir = await mkdtemp(join(tmpdir(), 'fleet-test-'));
@@ -184,14 +184,14 @@ export class TestGateway {
   }
 
   /**
-   * A client of user `id`'s, which is added with `role`, connected at
+   * A client of user `id`'s, which is added, the admin if `admin`, connected at
    * `address`, the clients' socket unless given, as the TCP port `tcp` says;
    * closed as the gateway is. A test that gave its own users connects its
    * own.
    */
   async client(
     id: string,
-    {role = 'user', address}: {role?: Role; address?: string} = {},
+    {admin = false, address}: {admin?: boolean; address?: string} = {},
   ): Promise<Fleet> {
     if (this.users === undefined) {
       throw new Error(
@@ -200,7 +200,7 @@ export class TestGateway {
     }
     const fleet = await Fleet.connect({
       address: address ?? this.paths.socket,
-      token: this.users.add(id, role),
+      token: this.users.add(id, admin),
     });
     this.clients.push(fleet);
     return fleet;
@@ -238,8 +238,7 @@ export class TestGateway {
       [this.fleet, ...this.clients].map(fleet => fleet.close()),
     );
     await this.current.serving.close();
-    const admin: User = {id: ADMIN, role: 'admin'};
-    for (const box of this.current.gateway.listBoxes({}, admin)) {
+    for (const box of await new Registry(this.paths.boxes).list()) {
       await this.driver.remove(box.id).catch(() => {});
     }
     // The gateway admits its own image as it opens, staging the helper in its

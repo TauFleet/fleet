@@ -1,15 +1,16 @@
 /**
  * The environment of each program the helper runs: the box's, its
  * services' with it, as the container has it, less what is the helper's
- * own; the box's services' commands first on its PATH, and the services'
- * socket named; then what the call adds, and less what it removes.
+ * own; the box's services' commands first on its PATH, and the box's own
+ * socket named as the gateway's address; then what the call adds, and less
+ * what it removes.
  * @module @sleepymug/fleet-box/helper/box/env
  */
 
 import {
+  ADDRESS_VARIABLE,
   GATEWAY_VARIABLE,
   ROOT_VARIABLE,
-  SERVICES_SOCKET_VARIABLE,
   TOKEN_VARIABLE,
   type BoxLayout,
 } from '@sleepymug/fleet-protocol/layout';
@@ -26,13 +27,13 @@ export function boxEnvironment(
   for (const [key, value] of Object.entries(base)) {
     if (value !== undefined) env[key] = value;
   }
-  // The helper's alone: a program reaches the gateway through the services'
+  // The helper's alone: a program reaches the gateway through the box's own
   // socket.
   delete env[GATEWAY_VARIABLE];
   delete env[TOKEN_VARIABLE];
   delete env[ROOT_VARIABLE];
   env.PATH = withFirst(env.PATH, layout.bin);
-  env[SERVICES_SOCKET_VARIABLE] = layout.servicesSocket;
+  env[ADDRESS_VARIABLE] = layout.socket;
   return env;
 }
 

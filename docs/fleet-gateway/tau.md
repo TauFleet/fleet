@@ -32,18 +32,21 @@ its schema and routes tau's, `descriptors()` and `routes(backendOf)` of
 `@sleepymug/tau/rpc`, whose `TAU_API` names both and whose
 `isTauBackend(services)` says whether a service serves them
 (https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md). It is a service as any other besides: its calls reach
-it at its own path too, from the boxes made with it.
+it at its own path too.
 
-A box made with `tau` has the client the gateway makes from its schema, as
-of any service (docs/fleet-gateway/codegen.md), `@fleet/tau`, its `agents`
-and `runs`; the service has no package.
+A box made with `tau` has tau's package, `@sleepymug/tau`, as installed
+beside the gateway, its client, as a client of the gateway has it: the
+`tau` command, and tau's SDK, whose default client calls agents through
+tau's fleet adaptor, `$TAU_ADAPTOR` being `fleet` in the box; what the box's
+README says of them is tau's, `FLEET_BOX_CLIENT` of `@sleepymug/tau/fleet`
+(docs/fleet-gateway/fleet.md).
 
 ## Design
 
 - **Who calls.** The gateway tells each backend it carries a call to who
   calls, in `fleet-caller-bin`, as it does for any service's call
-  (docs/fleet-gateway/services/index.md): a box made with `tau`, its id,
-  labels and owner, or a client, its user: each upstream's transport, over
+  (docs/fleet-gateway/services/index.md): a box, its id, labels, owner and
+  lineage, or a client, its user: each upstream's transport, over
   the backend's tunnel, adds the header to every call the router makes on
   it. A backend decides what the caller may do, as any service does.
 - **The backends a caller reaches** are those its names resolve to, as a
@@ -59,7 +62,8 @@ and `runs`; the service has no package.
 
 - tau's `@sleepymug/tau/router`, for the router;
   `@sleepymug/tau/rpc`, for its routes and its schema, `TAU_API` and
-  `isTauBackend`; and `@sleepymug/tau/fleet`, for the service's name,
-  `FLEET_TAU_SERVICE`.
+  `isTauBackend`; `@sleepymug/tau/fleet`, for the service's name,
+  `FLEET_TAU_SERVICE`, and what a box is told of tau, `FLEET_BOX_CLIENT`;
+  and tau's package, as installed beside the gateway, its client.
 - The services' registrations, for the backends and their tunnels
   (docs/fleet-gateway/services/index.md).

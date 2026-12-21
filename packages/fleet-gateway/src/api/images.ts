@@ -1,6 +1,6 @@
 /**
  * fleet.gateway.v1's `Images`, served from the gateway's images
- * (../images/images.ts): checking, admitting and forgetting one an admin's
+ * (../images/images.ts): checking, admitting and forgetting one the admin's
  * alone (../auth/principal.ts).
  * @module @sleepymug/fleet-gateway/api/images
  */

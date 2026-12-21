@@ -19,10 +19,8 @@ test("init adds the admin, makes a token of its, and writes the client config, i
   });
   const config = loadClientConfig(configFile);
   assert.equal(config.address, socket);
-  assert.deepEqual(await users.authenticate(config.token ?? ''), {
-    id: 'ann',
-    role: 'admin',
-  });
+  assert.deepEqual(await users.authenticate(config.token ?? ''), {id: 'ann'});
+  assert.equal(await users.admin(), 'ann');
   assert.equal((await stat(configFile)).mode & 0o777, 0o600);
   assert.equal((await stat(join(dir, 'config', 'fleet'))).mode & 0o777, 0o700);
 

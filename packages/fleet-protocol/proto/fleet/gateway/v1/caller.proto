@@ -23,6 +23,9 @@ message BoxCaller {
   map<string, string> labels = 2;
   // The user that made the box, by its id.
   string owner = 3;
+  // Its lineage, for a box a box's program made: the box that made it, then
+  // that box's lineage, on up, each by its id; none for one a client made.
+  repeated string parents = 4;
 }
 
 message ClientCaller {

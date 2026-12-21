@@ -2,7 +2,7 @@
  * The gateway's models (docs/fleet-gateway/models.md): pi-ai, run in the
  * gateway, with pi-ai's own providers and the custom ones its config names
  * (./providers.ts), and the credentials it keeps (./credentials.ts), each
- * user's own and the public ones, which an admin sets, or which the gateway's
+ * user's own and the public ones, which the admin sets, or which the gateway's
  * own environment gives, as pi-ai's ambient auth. Each scope, the public one
  * and each user's, is a pi-ai `Models` collection of its own, on its own
  * credentials: the public one sees the gateway's environment, a user's none.
@@ -40,7 +40,7 @@ import {
   SERVICE_NAME,
   type ModelFailure,
 } from '@sleepymug/fleet-protocol/wire';
-import type {User} from '../auth/principal.ts';
+import type {Principal, User} from '../auth/principal.ts';
 import type {Platform} from '../platform.ts';
 import {messageOf} from '../util/error.ts';
 import {FileCredentials} from './credentials.ts';
@@ -276,7 +276,7 @@ export class GatewayModels {
   /**
    * Log `by` in to `provider` with pi-ai's login of it, `interaction` relaying
    * what it tells and asks, and keep the credential it gives: `by`'s own, or
-   * the public one, which only an admin is let set.
+   * the public one, which only the admin is let set.
    */
   async login(
     by: User,
@@ -318,7 +318,7 @@ export class GatewayModels {
 
   /**
    * Drop `by`'s own credential for `provider`, or the public one, which only
-   * an admin is let drop.
+   * the admin is let drop.
    */
   async logout(by: User, provider: string, isPublic: boolean): Promise<void> {
     const {models} = this.scope(isPublic ? undefined : by.id);
@@ -341,7 +341,7 @@ export class GatewayModels {
    *     why it failed; none more once `signal` gives the call up.
    */
   async call(
-    by: User,
+    by: Principal,
     {model: id, context, options}: MessagesRequest,
     {run, signal}: {run?: string; signal: AbortSignal},
   ): Promise<AsyncIterable<CallEvent>> {
@@ -578,6 +578,7 @@ export class GatewayModels {
           .append({
             at: this.platform.now().toISOString(),
             user: call.by.id,
+            ...(call.by.box === undefined ? {} : {box: call.by.box}),
             ...(call.run === undefined ? {} : {run: call.run}),
             provider: call.provider,
             model: call.model.id,
@@ -595,7 +596,7 @@ export class GatewayModels {
 
   /**
    * Whose credential `by`'s calls of `provider` use: its own, if it has one,
-   * else the public one, an admin's or the gateway's environment's, if there
+   * else the public one, the admin's or the gateway's environment's, if there
    * is one.
    */
   private async sourceOf(
@@ -709,7 +710,8 @@ const STALLED = Symbol('stalled');
 
 /** A call, as its attempts make it. */
 interface Call {
-  readonly by: User;
+  /** Who calls: a client, or a box, for its owner. */
+  readonly by: Principal;
   readonly run?: string;
   readonly provider: string;
   /** The scope's collection it is made with. */
