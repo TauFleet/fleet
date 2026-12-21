@@ -29,7 +29,7 @@ import {FLEET_SERVICE} from '@sleepymug/fleet-protocol/wire';
 
 /** What the service is, for whoever lists the services, and a box's README. */
 const DESCRIPTION =
-  "The gateway's API, for this box: the boxes this box makes, and theirs, which it alone reaches, as its owner's, " +
+  "The gateway's API, for this box, as its owner's: its owner's boxes, those this box makes its children, " +
   "the images and services they can be made with, and the models it calls, with its owner's credentials.";
 
 /** The fleet SDK, as installed beside the gateway: the service's client. */
