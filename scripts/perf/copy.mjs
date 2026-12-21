@@ -49,7 +49,9 @@ function treeDigest(files) {
   return createHash('sha256').update(lines.join('')).digest('hex');
 }
 
-const TREE_DIGEST = String.raw`cd "$1" && find . -type f | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum`;
+// The tree's names have no spaces, so plain xargs splits them, as busybox's,
+// which has no -d, does too; pipefail, so that a step that fails fails it.
+const TREE_DIGEST = String.raw`set -o pipefail; cd "$1" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum`;
 
 /** The tree of `count` files of `size` bytes, 100 a folder, under `dir`. */
 async function randomTree(dir, count, size) {

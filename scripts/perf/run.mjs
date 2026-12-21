@@ -8,13 +8,16 @@
 // driver, to compare one run with another.
 //
 //   pnpm perf [<case> …] [--driver docker|local] [--json <file>] [--keep]
-//             [--profile <dir>] [--box-env <k>=<v> …] [<a case's options> …]
+//             [--profile <dir>] [--box-env <k>=<v> …] [--image <image>]
+//             [<a case's options> …]
 //
 // Every case without one named; --keep leaves the home, and the gateway's log
 // in it, once the run ends; --profile writes CPU profiles of the client, the
 // gateway and the boxes' helpers to a folder, the local driver's helpers
 // alone, which run on this machine (./profile.mjs); --box-env sets a
-// variable of each box's, its helper's too. `pnpm build` makes what it runs.
+// variable of each box's, its helper's too; --image admits an image, as the
+// compatibility check passes it, and makes the boxes from it in place of the
+// gateway's own. `pnpm build` makes what it runs.
 import {execFileSync, spawn} from 'node:child_process';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -35,12 +38,13 @@ const COMMON = {
   keep: {type: 'boolean', default: false},
   profile: {type: 'string'},
   'box-env': {type: 'string', multiple: true, default: []},
+  image: {type: 'string'},
   help: {type: 'boolean', short: 'h', default: false},
 };
 
 function usage() {
   const lines = [
-    'usage: pnpm perf [<case> …] [--driver docker|local] [--json <file>] [--keep] [--profile <dir>] [--box-env <k>=<v> …] [<option> …]',
+    'usage: pnpm perf [<case> …] [--driver docker|local] [--json <file>] [--keep] [--profile <dir>] [--box-env <k>=<v> …] [--image <image>] [<option> …]',
     '',
     ...Object.values(CASES).flatMap(c => [
       `${c.name}: ${c.about}`,
@@ -190,7 +194,10 @@ function contextOf(c, scratch) {
         }),
       );
       if (profile !== undefined) env.NODE_OPTIONS = profileOptions(profile);
-      const box = await fleet.create({env});
+      const box = await fleet.create({
+        env,
+        ...(values.image === undefined ? {} : {image: 'perf'}),
+      });
       boxes.push(box);
       await box.start();
       return box;
@@ -261,6 +268,14 @@ try {
     process.env.NODE_OPTIONS = profileOptions(profile);
   }
   fleet = await startGateway();
+  if (values.image !== undefined) {
+    const admitted = await fleet.images.admit({
+      name: 'perf',
+      image: values.image,
+      description: 'the image pnpm perf was told to run',
+    });
+    console.log(`admitted ${values.image}, Node ${admitted.nodeVersion}`);
+  }
   if (profile !== undefined) stopProfile = await profileClient(profile);
   for (const c of chosen) {
     console.log(`== ${c.name}`);

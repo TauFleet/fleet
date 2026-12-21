@@ -55,5 +55,6 @@ its boxes Docker's unless `--driver local`, and prints what each step took,
 its rate and the peak memory of the gateway and its client; `--json <file>`
 writes them, to compare runs; `--profile <dir>` writes CPU profiles of the
 client, the gateway and the boxes' helpers, with `--driver local`, and says
-what took each one's time; `--box-env <k>=<v>` sets a variable of each box's;
+what took each one's time; `--box-env <k>=<v>` sets a variable of each box's; `--image <image>` makes
+the boxes from an image, admitted as the compatibility check passes it;
 and `--help` says the cases and their options.
