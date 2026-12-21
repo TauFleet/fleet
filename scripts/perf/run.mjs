@@ -8,16 +8,20 @@
 // driver, to compare one run with another.
 //
 //   pnpm perf [<case> …] [--driver docker|local] [--json <file>] [--keep]
-//             [<a case's options> …]
+//             [--profile <dir>] [--box-env <k>=<v> …] [<a case's options> …]
 //
 // Every case without one named; --keep leaves the home, and the gateway's log
-// in it, once the run ends. `pnpm build` makes what it runs.
+// in it, once the run ends; --profile writes CPU profiles of the client, the
+// gateway and the boxes' helpers to a folder, the local driver's helpers
+// alone, which run on this machine (./profile.mjs); --box-env sets a
+// variable of each box's, its helper's too. `pnpm build` makes what it runs.
 import {execFileSync, spawn} from 'node:child_process';
-import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import copy from './copy.mjs';
+import {profileClient, profileOptions, reportProfiles} from './profile.mjs';
 
 /** The cases, by name: each a module's default export (./copy.mjs). */
 const CASES = Object.fromEntries([copy].map(c => [c.name, c]));
@@ -29,12 +33,14 @@ const COMMON = {
   driver: {type: 'string', default: 'docker'},
   json: {type: 'string'},
   keep: {type: 'boolean', default: false},
+  profile: {type: 'string'},
+  'box-env': {type: 'string', multiple: true, default: []},
   help: {type: 'boolean', short: 'h', default: false},
 };
 
 function usage() {
   const lines = [
-    'usage: pnpm perf [<case> …] [--driver docker|local] [--json <file>] [--keep] [<option> …]',
+    'usage: pnpm perf [<case> …] [--driver docker|local] [--json <file>] [--keep] [--profile <dir>] [--box-env <k>=<v> …] [<option> …]',
     '',
     ...Object.values(CASES).flatMap(c => [
       `${c.name}: ${c.about}`,
@@ -72,6 +78,14 @@ if (unknown.length > 0 || !['docker', 'local'].includes(values.driver)) {
   );
   process.exit(2);
 }
+if (values.profile !== undefined && values.driver !== 'local') {
+  console.error(
+    "--profile takes --driver local, whose boxes' helpers run here",
+  );
+  process.exit(2);
+}
+const profile =
+  values.profile === undefined ? undefined : resolve(values.profile);
 const chosen = (positionals.length > 0 ? positionals : Object.keys(CASES)).map(
   name => CASES[name],
 );
@@ -169,7 +183,14 @@ function contextOf(c, scratch) {
     scratch,
     /** A box, started, removed as the run ends. */
     async box() {
-      const box = await fleet.create({});
+      const env = Object.fromEntries(
+        values['box-env'].map(pair => {
+          const at = pair.indexOf('=');
+          return [pair.slice(0, at), pair.slice(at + 1)];
+        }),
+      );
+      if (profile !== undefined) env.NODE_OPTIONS = profileOptions(profile);
+      const box = await fleet.create({env});
       boxes.push(box);
       await box.start();
       return box;
@@ -232,9 +253,15 @@ function table() {
 }
 
 let failed = false;
+let stopProfile;
 try {
   console.log(`== perf in ${home}, driver ${values.driver}`);
+  if (profile !== undefined) {
+    await mkdir(profile, {recursive: true});
+    process.env.NODE_OPTIONS = profileOptions(profile);
+  }
   fleet = await startGateway();
+  if (profile !== undefined) stopProfile = await profileClient(profile);
   for (const c of chosen) {
     console.log(`== ${c.name}`);
     const scratch = join(home, 'scratch', c.name);
@@ -267,6 +294,11 @@ try {
       )}\n`,
     );
   }
+  const gatewayPid = gateway?.pid;
   await cleanUp();
+  if (stopProfile !== undefined) {
+    await stopProfile();
+    await reportProfiles(profile, gatewayPid);
+  }
 }
 process.exit(failed ? 1 : 0);

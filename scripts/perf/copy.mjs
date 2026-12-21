@@ -130,6 +130,17 @@ export default {
     );
     check('the file read', await hashOf(join(back, 'read')), wanted);
 
+    // Read, its bytes hashed and kept nowhere: the transport, without a disk.
+    let streamed;
+    await measure('file out, readFile (not kept)', size, async () => {
+      const hash = createHash('sha256');
+      for await (const {chunk} of box.api.readFile({path: `${work}/large`})) {
+        hash.update(chunk);
+      }
+      streamed = hash.digest('hex');
+    });
+    check('the file streamed', streamed, wanted);
+
     await box.output(['mkdir', '-p', `${work}/tree`]);
     await measure(`tree in, put (${count} files)`, count * each, () =>
       box.putPath(tree, `${work}/tree`),
