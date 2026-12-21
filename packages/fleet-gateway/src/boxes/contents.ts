@@ -178,7 +178,7 @@ async function readmeOf(
     '# This box',
     '',
     `It runs the image \`${image.name}\`, \`${image.ref}\`${image.description === '' ? '.' : `: ${image.description}`}`,
-    `Its programs run as root, with Node.js ${image.nodeVersion} at ${image.node}, and \`/bin/sh\`, \`kill\` and \`bash\` on the PATH.`,
+    `Its programs run as root, with Node.js ${image.nodeVersion} at ${image.node}, and \`/bin/sh\`, \`kill\`, \`bash\` and GNU \`tar\` on the PATH.`,
     '',
     ...(specs.length === 0
       ? ['This box has no services.']

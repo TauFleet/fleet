@@ -51,7 +51,7 @@ await fleet.close()                                      // what the client held
 | `watch(listener)` | Follow its state: `listener` is told it now, at each change, and `removed` once it is gone, until the returned stop. |
 | `exec(argv, { cwd?, env?, stdin? })`, `output(argv, …)` | Run a program to its end: how it ended and what it wrote; or what it wrote to stdout, an exit other than 0 failing with its stderr. |
 | `put(archive, to)`, `putPath(from, to)` | A tar archive, or a folder's contents or a file on this machine, into a folder of the box. |
-| `get(from)`, `getPath(from, to)`, `getFile(from, to)` | A folder of the box, or a file, as a tar archive, or into a folder or a file here. |
+| `get(from)`, `getPath(from, to)`, `getFile(from, to)` | A folder of the box, or a file, as a tar archive, or into a folder or a file here, a folder by the system's `tar`: what it does through a symlink `to` already has is left unsaid, so a folder of one's own is the place to get into (docs/fleet-protocol/pack.md). |
 
 ### Models
 

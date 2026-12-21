@@ -1,29 +1,22 @@
 /**
  * Trees of files as tar archives (./tar.ts): a folder's entries to write,
  * with files, symlinks and folders of one's own beside them, so that one
- * archive can be put together from several places; and an archive
- * unpacked into a folder, which keeps what it holds unless the archive
- * replaces it. Unpacking never writes through a symlink, whether the
- * archive made it or the folder had it, unless it is told to follow them,
- * as into a box's own folders.
+ * archive can be put together from several places; and a folder packed, and
+ * an archive unpacked into a folder, by the system's tar, which keeps what
+ * the folder holds unless the archive replaces it. Unpacking never writes
+ * outside the folder through an entry's name or a symlink the archive makes;
+ * through one the folder already has, it writes when told to follow them, as
+ * into a box's own folders, and otherwise does what the tar does, which is
+ * left unsaid: one who cares unpacks into a folder of their own.
  * @module @sleepymug/fleet-protocol/pack/tree
  */
 
-import {createReadStream, createWriteStream} from 'node:fs';
-import {
-  chmod,
-  lstat,
-  mkdir,
-  readdir,
-  readlink,
-  realpath,
-  rm,
-  symlink,
-} from 'node:fs/promises';
-import {join, posix, sep} from 'node:path';
-import {Readable} from 'node:stream';
-import {pipeline} from 'node:stream/promises';
-import {readTar, writeTar, type WriteEntry} from './tar.ts';
+import {spawn, type ChildProcess} from 'node:child_process';
+import {createReadStream} from 'node:fs';
+import {lstat, mkdir, readdir, readlink} from 'node:fs/promises';
+import {join, posix} from 'node:path';
+import type {Writable} from 'node:stream';
+import type {WriteEntry} from './tar.ts';
 
 /**
  * The entries of the tree at `dir`, under `at` (`''` for the archive's root):
@@ -107,9 +100,21 @@ export function dirEntry(at: string, mode = 0o755): WriteEntry {
   return {name: at, type: 'dir', mode, size: 0};
 }
 
-/** The tree at `dir` as an archive. */
-export function packTree(dir: string): AsyncGenerator<Uint8Array> {
-  return writeTar(treeEntries(dir));
+/** The tree at `dir` as an archive, as the system's tar packs it. */
+export async function* packTree(dir: string): AsyncGenerator<Uint8Array> {
+  const tar = runTar(['-c', '-f', '-', '-C', dir, '.'], `packing ${dir}`);
+  let done = false;
+  try {
+    yield* tar.child.stdout as AsyncIterable<Uint8Array>;
+    await tar.ended;
+    done = true;
+  } finally {
+    // A reader that stops early stops the tar too.
+    if (!done) {
+      tar.child.kill();
+      await tar.ended.catch(() => {});
+    }
+  }
 }
 
 /** How an archive is unpacked. */
@@ -117,17 +122,19 @@ export interface UnpackOptions {
   /** What the archive is, as a refusal names it. */
   what?: string;
   /**
-   * Write through the symlinks the folder has, and the archive makes, as into a
-   * box's own folders.
+   * Write through the symlinks the folder already has, to folders, as into a
+   * box's own folders; GNU tar's alone does.
    */
   followLinks?: boolean;
 }
 
 /**
- * Unpack an archive into `dir`, made if it is missing: each entry in place
- * of what is at its path, and what is there and not in the archive kept.
- * A file or a folder has its mode as the archive says, a folder's set once
- * everything in it is written.
+ * Unpack an archive into `dir`, made if it is missing, by the system's tar:
+ * each entry in place of what is at its path, and what is there and not in
+ * the archive kept. A file or a folder has its mode as the archive says, a
+ * folder's set once everything in it is written, and no entry its owner.
+ * @throws when the tar fails, as for an entry whose name leaves the folder,
+ *     or an archive cut short, saying what it said.
  */
 export async function unpackTree(
   bytes: AsyncIterable<Uint8Array>,
@@ -135,62 +142,82 @@ export async function unpackTree(
   options: UnpackOptions = {},
 ): Promise<void> {
   await mkdir(dir, {recursive: true});
-  const root = await realpath(dir);
-  const folders: Array<[string, number]> = [];
-  for await (const entry of readTar(bytes, options.what)) {
-    const parts = entry.name.split('/');
-    if (options.followLinks !== true) {
-      await refuseLinks(root, parts.slice(0, -1), entry.name);
-    }
-    const path = join(root, ...parts);
-    await mkdir(join(root, ...parts.slice(0, -1)), {recursive: true});
-    const there = await lstat(path).catch(() => undefined);
-    if (entry.type === 'dir') {
-      if (there !== undefined && !there.isDirectory()) {
-        await rm(path, {force: true});
+  const tar = runTar(
+    [
+      '-x',
+      '-f',
+      '-',
+      '-C',
+      dir,
+      '--no-same-owner',
+      '-p',
+      ...(options.followLinks === true ? ['--keep-directory-symlink'] : []),
+    ],
+    `unpacking ${options.what ?? 'an archive'} into ${dir}`,
+  );
+  const stdin = tar.child.stdin as Writable;
+  // The tar ends at the archive's end, before the padding that may follow it,
+  // which is read and dropped.
+  let open = true;
+  const closed = (): void => {
+    open = false;
+  };
+  stdin.on('error', closed);
+  stdin.once('close', closed);
+  try {
+    for await (const chunk of bytes) {
+      if (open && !stdin.write(chunk)) {
+        await new Promise(resolve => {
+          stdin.once('drain', resolve);
+          stdin.once('close', resolve);
+        });
       }
-      await mkdir(path, {recursive: true});
-      folders.push([path, entry.mode]);
-      continue;
     }
-    if (there !== undefined && !(entry.type === 'file' && there.isFile())) {
-      await rm(path, {recursive: true, force: true});
-    }
-    if (entry.type === 'symlink') {
-      await symlink(entry.target as string, path);
-      continue;
-    }
-    await pipeline(
-      Readable.from(entry.body),
-      createWriteStream(path, {mode: entry.mode}),
-    );
-    await chmod(path, entry.mode);
+  } catch (error) {
+    tar.child.kill();
+    await tar.ended.catch(() => {});
+    throw error;
   }
-  // The innermost first, so that a folder that cannot be written to is set
-  // last.
-  for (const [path, mode] of folders.reverse()) {
-    await chmod(path, mode);
-  }
+  stdin.end();
+  await tar.ended;
 }
 
-/**
- * Refuse an entry whose folders, under `root`, have a symlink among them, which
- * writing it would write through.
- */
-async function refuseLinks(
-  root: string,
-  folders: readonly string[],
-  name: string,
-): Promise<void> {
-  let at = root;
-  for (const folder of folders) {
-    at = `${at}${sep}${folder}`;
-    const info = await lstat(at).catch(() => undefined);
-    if (info === undefined) return;
-    if (info.isSymbolicLink()) {
-      throw new Error(
-        `${name} is in ${folder}, a symlink, which unpacking does not write through`,
+/** The system's tar, given `args`, and what it ends with. */
+function runTar(
+  args: readonly string[],
+  doing: string,
+): {child: ChildProcess; ended: Promise<void>} {
+  // macOS's tar packs a file's metadata as files of their own without it.
+  const child = spawn('tar', args, {
+    stdio: ['pipe', 'pipe', 'pipe'],
+    env: {...process.env, COPYFILE_DISABLE: '1'},
+  });
+  let said = '';
+  child.stderr?.setEncoding('utf8');
+  child.stderr?.on('data', (text: string) => {
+    said = (said + text).slice(-4096);
+  });
+  const ended = new Promise<void>((resolve, reject) => {
+    child.once('error', error => {
+      reject(
+        new Error(`fleet: ${doing} needs tar on the PATH: ${error.message}`, {
+          cause: error,
+        }),
       );
-    }
-  }
+    });
+    child.once('close', (code, signal) => {
+      if (code === 0) {
+        resolve();
+        return;
+      }
+      const how =
+        signal === null ? `exited with ${code}` : `ended by ${signal}`;
+      reject(
+        new Error(
+          `fleet: ${doing}, tar ${how}${said.trim() === '' ? '' : `: ${said.trim()}`}`,
+        ),
+      );
+    });
+  });
+  return {child, ended};
 }

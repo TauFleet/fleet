@@ -762,6 +762,7 @@ test('an image the backend lists is admitted by a name once it passes the check,
       'sh true',
       'kill true',
       'bash true',
+      'tar true',
       'node true',
       'helper true',
     ],
@@ -797,7 +798,7 @@ test('an image the backend lists is admitted by a name once it passes the check,
   );
   assert.match(
     readme,
-    /^# This box\n\nIt runs the image `tools`, `tools`: More tools\.\nIts programs run as root, with Node\.js v[\d.]+ at \/\S+, and `\/bin\/sh`, `kill` and `bash` on the PATH\.\n/u,
+    /^# This box\n\nIt runs the image `tools`, `tools`: More tools\.\nIts programs run as root, with Node\.js v[\d.]+ at \/\S+, and `\/bin\/sh`, `kill`, `bash` and GNU `tar` on the PATH\.\n/u,
   );
   // A box from another image, with the same services, has a tree of its own.
   await plain.start();
