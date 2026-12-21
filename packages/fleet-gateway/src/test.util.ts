@@ -1,8 +1,7 @@
 /**
  * What the gateway's tests share: a gateway of their own, the test gateway
- * (./testing.ts), closed as each ends, with what it logs; a program run in a
- * box, and a box made by one; and the echo service, its schema built with
- * buf, as a server would have it.
+ * (./testing.ts), closed as each ends, with what it logs; and the echo service,
+ * its schema built with buf, as a server would have it.
  * @module @sleepymug/fleet-gateway/test.util
  */
 
@@ -35,9 +34,9 @@ export interface Serve {
   driver: LocalDriver;
   /** The gateway served now. */
   readonly gateway: FleetGateway;
-  /** A client of it, its operator's. */
+  /** A client of it, its admin's. */
   client: Fleet;
-  /** The operator's token, which `client` says. */
+  /** The admin's token, which `client` says. */
   token: string;
   /** What the gateway, its helpers and its client said went wrong. */
   logs: string[];
@@ -73,48 +72,6 @@ export async function serving(t: {
   };
 }
 
-let programs = 0;
-
-/**
- * Run an ES module in box `id`, started, from its `/fleet/programs`, where it
- * imports the box's clients, as its agent would; what it wrote to stdout.
- */
-export async function runIn(
-  gateway: TestGateway,
-  id: string,
-  source: readonly string[],
-): Promise<string> {
-  const program = join(
-    gateway.driver.root(id),
-    'fleet',
-    'programs',
-    `program-${++programs}.mjs`,
-  );
-  await writeFile(program, source.join('\n'));
-  return await gateway.fleet.box(id).output([process.execPath, program]);
-}
-
-/**
- * Make a box of box `id`'s, as a program of its does, through the fleet SDK,
- * as the box, with the services named, and the capabilities, if any; its id.
- */
-export async function makeChild(
-  gateway: TestGateway,
-  id: string,
-  services: readonly string[],
-  grants: readonly string[] = [],
-): Promise<string> {
-  return (
-    await runIn(gateway, id, [
-      "import { Fleet } from '@sleepymug/fleet'",
-      'const fleet = await Fleet.connect()',
-      `const child = await fleet.create({ labels: { made: 'by a box' }, services: ${JSON.stringify(services)}, grants: ${JSON.stringify(grants)} })`,
-      'console.log(child.id)',
-      'await fleet.close()',
-    ])
-  ).trim();
-}
-
 /** The echo service's schema, as `buf build` makes it, with its comments. */
 export async function echoSchema(
   dir: string,
@@ -140,9 +97,8 @@ export async function echoSchema(
 
 /**
  * The echo service's routes: each answer says who called, as the gateway says
- * it, the box, whose, and the boxes it was made under, if any, or a client,
- * and whose, and what it was told, after `server`, if given, which says whose
- * server answers.
+ * it, the box or a client, and whose, and what it was told, after `server`,
+ * if given, which says whose server answers.
  */
 export function echoRoutes(
   echo: DescService,
@@ -156,7 +112,7 @@ export function echoRoutes(
     const {from} = callerOf(ctx);
     return from.case === 'box'
       ? {
-          from: `${from.value.id} of ${from.value.owner}${from.value.parents.length === 0 ? '' : ` under ${from.value.parents.join(' ')}`}`,
+          from: `${from.value.id} of ${from.value.owner}`,
           labels: from.value.labels,
         }
       : {from: `client of ${from.value?.user ?? ''}`, labels: {}};

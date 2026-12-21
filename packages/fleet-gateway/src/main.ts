@@ -2,7 +2,7 @@
 /**
  * `fleet-gateway` (docs/fleet-gateway/index.md#the-command): the gateway in
  * its home, on its sockets, and a TCP port if asked, until interrupted; its
- * first operator and a client config reaching it as that operator (./init.ts);
+ * admin and a client config reaching it as that admin (./init.ts);
  * and the users of the file authenticator (./auth/file.ts) and their
  * tokens.
  * @module @sleepymug/fleet-gateway/main
@@ -24,7 +24,6 @@ import {
   type GatewayConfig,
 } from './config.ts';
 import {USER_ID} from './auth/principal.ts';
-import {EVERY_USER, KINDS, OPERATOR} from './caps/caps.ts';
 import {DockerDriver} from './boxes/docker.ts';
 import type {BoxDriver} from './boxes/driver.ts';
 import {LocalDriver} from './boxes/local.ts';
@@ -51,22 +50,11 @@ function readerGone(): void {
 /** What stops the serving, as an interrupt does, while it serves. */
 let stopServing: (() => void) | undefined;
 
-const EVERY_USER_SAID = EVERY_USER.join(', ');
-
-/** Each kind of capability, and what it lets its holder do. */
-const CAPABILITIES = Object.entries(KINDS)
-  .map(
-    ([kind, {what, object}]) =>
-      `  ${object === undefined ? kind : `${kind}:<name>|*`}\n      ${what}`,
-  )
-  .join('\n');
-
 const USAGE = `Usage: fleet-gateway [--image <image>] [--driver docker|local]
                      [--listen <url> [--tls-cert <file> --tls-key <file>]]
                      [--auth file[:<path>]] [--config <file>]
        fleet-gateway init [<user>] [--auth …] [--config …]
-       fleet-gateway user add <user> [--grant <capability>]… [--operator]
-                              [--auth …] [--config …]
+       fleet-gateway user add <user> [--admin] [--auth …] [--config …]
        fleet-gateway user rm <user> [--auth …] [--config …]
        fleet-gateway user list [--auth …] [--config …]
        fleet-gateway token create <user> <name> [--auth …] [--config …]
@@ -82,20 +70,17 @@ since a local one is not isolated from this machine. Every call, on either,
 says a user's token.
 
 --auth names the authenticator, which finds the user a token is of: file,
-the users in users.json in the home, or in the file it names. init makes
-<user>, this machine's user's name unless given, an operator, unless it is
-one, and a token of its, and writes the client config, $FLEET_CONFIG or
+the users in users.json in the home, or in the file it names. Each user
+reaches its own boxes, services and credentials alone, its boxes acting as
+it; the admin, one user, alone admits images and serves and sets what every
+user shares, the public services and credentials. init makes <user>, this
+machine's user's name unless given, the admin, unless another is, and a
+token of its, and writes the client config, $FLEET_CONFIG or
 ~/.config/fleet/config.yaml, saying fleet.sock and that token, so that
-fleet reaches the gateway from here as that operator; it leaves a config
-that holds a token as it is. user and token manage the file's users: user
-add adds one, or grants one there, in place of what it was, the
-capabilities named, beside what every user holds, ${EVERY_USER_SAID};
---operator grants an operator's, ${OPERATOR.join(', ')}. A token is
-printed once, as it is made; a user removed keeps its id, which no user
-added later takes.
-
-Capabilities:
-${CAPABILITIES}
+fleet reaches the gateway from here as the admin; it leaves a config that
+holds a token as it is. user and token manage the file's users, --admin
+making one the admin in place of any other; a token is printed once, as it
+is made; a user removed keeps its id, which no user added later takes.
 
 Each option may be said in its config file instead, YAML, $FLEET_GATEWAY_CONFIG,
 or ~/.config/fleet-gateway/config.yaml, unless --config names another: home,
@@ -248,7 +233,7 @@ function isLoopback(host: string): boolean {
   );
 }
 
-/** `fleet-gateway init [<user>]`: the first operator, and a client config. */
+/** `fleet-gateway init [<user>]`: the admin, and a client config. */
 async function initCommand(args: string[]): Promise<void> {
   const {values, positionals} = parseArgs({
     args,
@@ -269,7 +254,7 @@ async function initCommand(args: string[]): Promise<void> {
   const socket = fleetPaths(config.home).socket;
   const {added, tokenName} = await init({users, user, socket, configFile});
   process.stdout.write(
-    `${added ? 'added the operator' : 'made a token of the operator'} ${user}, ${tokenName}, in ${users.path}, and wrote ${configFile}, which reaches ${socket} as ${user}\n`,
+    `${added ? 'added the admin' : 'made a token of the admin'} ${user}, ${tokenName}, in ${users.path}, and wrote ${configFile}, which reaches ${socket} as ${user}\n`,
   );
 }
 
@@ -279,11 +264,7 @@ async function user(args: string[]): Promise<void> {
   const {values, positionals} = parseArgs({
     args: rest,
     allowPositionals: true,
-    options: {
-      ...CONFIG,
-      grant: {type: 'string', multiple: true},
-      operator: {type: 'boolean'},
-    },
+    options: {...CONFIG, admin: {type: 'boolean'}},
   });
   const users = usersOf(await configOf(values));
   switch (verb) {
@@ -292,11 +273,7 @@ async function user(args: string[]): Promise<void> {
       if (id === undefined || positionals.length > 1) {
         throw new UsageError('user add takes one user');
       }
-      const grants = new Set([
-        ...(values.operator === true ? OPERATOR : []),
-        ...(values.grant ?? []),
-      ]);
-      await users.setUser(id, [...grants]);
+      await users.setUser(id, values.admin === true);
       return;
     }
     case 'rm': {
@@ -313,11 +290,11 @@ async function user(args: string[]): Promise<void> {
           ? [entry.id, 'removed', '-']
           : [
               entry.id,
-              entry.grants.join(' ') || '-',
+              entry.admin ? 'admin' : '-',
               entry.tokens.map(token => token.name).join(' ') || '-',
             ],
       );
-      table([['USER', 'GRANTS', 'TOKENS'], ...rows]);
+      table([['USER', 'ADMIN', 'TOKENS'], ...rows]);
       return;
     }
     default:

@@ -1,8 +1,7 @@
 /**
  * fleet.gateway.v1's `Images`, served from the gateway's images
- * (../images/images.ts): those its caller holds listed; checking, admitting
- * and forgetting one for a caller that holds `images.admin` alone
- * (../caps/access.ts).
+ * (../images/images.ts): checking, admitting and forgetting one the admin's
+ * alone (../auth/principal.ts).
  * @module @sleepymug/fleet-gateway/api/images
  */
 
@@ -14,7 +13,7 @@ import {
   Images,
   ImageSchema,
 } from '@sleepymug/fleet-protocol/gateway';
-import {principalOf} from '../auth/principal.ts';
+import {needAdmin, principalOf} from '../auth/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 import type {ImageRecord} from '../images/registry.ts';
 
@@ -26,34 +25,23 @@ export function imagesRoutes(
     router.service(Images, {
       check: async (req, ctx) => {
         // It runs the image's own programs, as admitting does.
-        gateway
-          .access(principalOf(ctx))
-          .need('images.admin', 'checking an image');
+        needAdmin(principalOf(ctx), 'checking an image');
         const {id, compatible, requirements} = await gateway.images.check(
           req.image,
         );
         return {id, compatible, requirements};
       },
       admit: async (req, ctx) => {
-        gateway
-          .access(principalOf(ctx))
-          .need('images.admin', 'admitting an image');
+        needAdmin(principalOf(ctx), 'admitting an image');
         return imageOf(
           await gateway.images.admit(req.name, req.image, req.description),
         );
       },
-      list: async (_req, ctx) => {
-        const access = gateway.access(principalOf(ctx));
-        return {
-          images: (await gateway.images.list())
-            .filter(image => access.holds(`image:${image.name}`))
-            .map(imageOf),
-        };
-      },
+      list: async () => ({
+        images: (await gateway.images.list()).map(imageOf),
+      }),
       remove: async (req, ctx) => {
-        gateway
-          .access(principalOf(ctx))
-          .need('images.admin', 'forgetting an image');
+        needAdmin(principalOf(ctx), 'forgetting an image');
         await gateway.images.remove(req.name);
         return {};
       },

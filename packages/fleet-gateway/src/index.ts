@@ -22,7 +22,6 @@ export type {Authenticator} from './auth/authenticator.ts';
 export {FileUsers, type UserEntry} from './auth/file.ts';
 export {MemoryUsers} from './auth/memory.ts';
 export type {User} from './auth/principal.ts';
-export {EVERY_USER, KINDS, OPERATOR} from './caps/caps.ts';
 export {fleetHome, fleetPaths, type FleetPaths} from './home.ts';
 export {systemPlatform, type Platform} from './platform.ts';
 export type {BoxDriver, ContainerSpec, ContainerState} from './boxes/driver.ts';

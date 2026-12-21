@@ -13,53 +13,23 @@ import type {StageServiceRequest} from '@sleepymug/fleet-protocol/gateway';
 import {stagePackage} from '@sleepymug/fleet-protocol/pack';
 import {FLEET_SERVICE} from '@sleepymug/fleet-protocol/wire';
 import {FLEET_TAU_SERVICE as TAU_SERVICE} from '@sleepymug/tau/fleet';
-import type {Access} from '../caps/access.ts';
 import type {Spec, Specs} from '../services/specs.ts';
 import type {Store} from '../store.ts';
-import {FLEET_GRANTS, FLEET_PACKAGE, fleetServiceRequest} from './fleet.ts';
-import {TAU_PACKAGE, tauGrants, tauServiceRequest} from './tau.ts';
+import {FLEET_PACKAGE, fleetServiceRequest} from './fleet.ts';
+import {TAU_PACKAGE, tauServiceRequest} from './tau.ts';
 
-/**
- * Each of the gateway's own services: its package, its spec with it, and
- * what a box made with it is granted by default, of what its maker holds.
- */
+/** Each of the gateway's own services: its package, and its spec with it. */
 const OWN: ReadonlyMap<
   string,
-  {
-    readonly dir: string;
-    readonly request: (pkg: string) => StageServiceRequest;
-    readonly grants: (maker: Access) => readonly string[];
-  }
+  {readonly dir: string; readonly request: (pkg: string) => StageServiceRequest}
 > = new Map([
-  [
-    TAU_SERVICE,
-    {dir: TAU_PACKAGE, request: tauServiceRequest, grants: tauGrants},
-  ],
-  [
-    FLEET_SERVICE,
-    {
-      dir: FLEET_PACKAGE,
-      request: fleetServiceRequest,
-      grants: () => FLEET_GRANTS,
-    },
-  ],
+  [TAU_SERVICE, {dir: TAU_PACKAGE, request: tauServiceRequest}],
+  [FLEET_SERVICE, {dir: FLEET_PACKAGE, request: fleetServiceRequest}],
 ]);
 
 /** Whether `name` is one of the gateway's own services, which none serves. */
 export function isOwn(name: string): boolean {
   return OWN.has(name);
-}
-
-/**
- * What a box made with service `name`, one of the gateway's own, and no
- * grants named, is granted by default, as `maker` makes it, before what its
- * maker does not hold is dropped; undefined for another service.
- */
-export function brought(
-  name: string,
-  maker: Access,
-): readonly string[] | undefined {
-  return OWN.get(name)?.grants(maker);
 }
 
 /** What the gateway's own services are staged with. */

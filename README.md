@@ -9,10 +9,7 @@ service, `tau`: those of the services that serve tau's API
 ([docs/fleet-gateway/tau.md](docs/fleet-gateway/tau.md)); and models, for
 its users, with pi-ai, which it runs, and the credentials it keeps, each
 user's own and the public ones, over pi-ai's own wire, pi-messages
-([docs/fleet-gateway/models.md](docs/fleet-gateway/models.md)). Each
-call does what its caller holds alone, a user's capabilities, or a box's,
-which its maker granted it
-([docs/fleet-gateway/caps.md](docs/fleet-gateway/caps.md)).
+([docs/fleet-gateway/models.md](docs/fleet-gateway/models.md)).
 
 | Package | What it is | Docs |
 |---|---|---|
@@ -33,7 +30,7 @@ On linux, with Docker:
 ```
 npm install --global @sleepymug/fleet-gateway @sleepymug/fleet
 docker pull node:26.9.0-trixie
-fleet-gateway init        # its first operator, and this machine's client config
+fleet-gateway init        # its admin, and this machine's client config
 fleet-gateway             # until interrupted
 ```
 

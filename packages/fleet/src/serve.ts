@@ -74,8 +74,9 @@ export interface ServiceDefinition {
   client?: string;
   /**
    * Whether it is public, reached from every box and told the user each call
-   * is of, an admin's to serve; else, by default, private: its server's
-   * user's alone, reached from the boxes that user made, and told the box.
+   * is of, the gateway's admin's to serve; else, by default, private: its
+   * server's user's alone, reached from the boxes that user made, and told
+   * the box.
    */
   public?: boolean;
 }

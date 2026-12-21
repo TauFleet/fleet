@@ -26,7 +26,6 @@ import type {Fleet} from '@sleepymug/fleet';
 import {type FleetBox, Reason, reasonOf} from '@sleepymug/fleet';
 import {writeTar, bytesEntry} from '@sleepymug/fleet-protocol/pack';
 import {FileUsers} from './auth/file.ts';
-import {OPERATOR} from './caps/caps.ts';
 import {TestGateway} from './testing.ts';
 import {echoRoutes, echoSchema, serving, until} from './test.util.ts';
 
@@ -204,7 +203,7 @@ test("a service whose package is its client has it in a box's node_modules by th
   );
 });
 
-test('a client calls a service through the gateway as a client; a box not made with it is refused', async t => {
+test("a client calls a service through the gateway as a client; a box not made with it calls it too, as its owner's", async t => {
   const {dir, client} = await serving(t);
   const {schema, Echo} = await echoSchema(dir);
   await client.serve({
@@ -228,7 +227,7 @@ test('a client calls a service through the gateway as a client; a box not made w
     "call.end(JSON.stringify({ text: 'hi' }))",
   ].join('\n');
   await bare.start();
-  const refused = JSON.parse(
+  const called = JSON.parse(
     await bare.output([
       process.execPath,
       '--input-type=module',
@@ -236,9 +235,8 @@ test('a client calls a service through the gateway as a client; a box not made w
       program,
     ]),
   );
-  assert.equal(refused.status, 404);
-  assert.equal(refused.body.code, 'not_found');
-  assert.match(refused.body.message, /holds no service echo/u);
+  assert.equal(called.status, 200);
+  assert.equal(called.body.from, `${bare.id} of admin`);
 });
 
 test("a box's API: files written and read, folders listed, trees put and got, programs spawned with their input, and which", async t => {
@@ -781,8 +779,8 @@ test('an image the backend lists is admitted by a name once it passes the check,
   assert.notEqual(await treeOf(box.id), await treeOf(plain.id));
 });
 
-test('users reach the gateway over TCP by their tokens, and on its socket: each makes and drives boxes of its own, and an operator every box', async t => {
-  const {gateway, alice, bob} = await withUsers(t);
+test('users reach the gateway over TCP by their tokens, and on its socket: each makes and drives boxes of its own', async t => {
+  const {gateway, alice} = await withUsers(t);
   const admins = await gateway.fleet.create({labels: {who: 'admin'}});
   const alices = await alice.create({labels: {who: 'alice'}});
   assert.equal((await alices.info()).owner, 'alice');
@@ -791,15 +789,11 @@ test('users reach the gateway over TCP by their tokens, and on its socket: each 
     (await alice.list()).map(box => box.id),
     [alices.id],
   );
-  assert.deepEqual(
-    (await bob.list()).map(box => box.id),
-    [admins.id, alices.id],
-  );
   await alices.start();
   assert.equal(await alices.output(['sh', '-c', 'echo hi']), 'hi\n');
 });
 
-test("each user serves private services of its own, which its boxes reach by name; a public one, an operator's, reaches every box; each is told the box and its owner, or the client's user", async t => {
+test("each user serves private services of its own, which its boxes reach by name; a public one, the admin's, reaches every box; each is told the box and its owner, or the client's user", async t => {
   const {gateway, alice, bob, carol} = await withUsers(t);
   const {schema, Echo} = await echoSchema(gateway.dir);
   const echo = (server: string, name = 'echo', isPublic = false) => ({
@@ -810,7 +804,7 @@ test("each user serves private services of its own, which its boxes reach by nam
     routes: echoRoutes(Echo, server),
     public: isPublic,
   });
-  // Two users' own echo, by one name; and a public one, the operator's.
+  // Two users' own echo, by one name; and a public one, the admin's.
   await alice.serve(echo('alice'));
   await carol.serve(echo('carol'));
   await bob.serve(echo('bob', 'shout', true));
@@ -872,28 +866,20 @@ test("each user serves private services of its own, which its boxes reach by nam
     ['bob: hi', 'client of carol'],
   );
 
-  // A box's service is the one it was made with: alice's own shout, served
-  // since, is her boxes' made from then on, and her box made with the public
-  // one keeps it.
+  // A box's calls of a service go where its user's names resolve now:
+  // alice's own shout, served since, is her box's too.
   await alice.serve(echo('alice', 'shout'));
-  const newer = await alice.create({services: ['echo', 'shout']});
-  assert.deepEqual(await say(newer), [
-    'alice: hi',
-    `${newer.id} of alice`,
-    'alice: hi',
-    `${newer.id} of alice`,
-  ]);
   assert.deepEqual(await say(alices), [
     'alice: hi',
     `${alices.id} of alice`,
-    'bob: hi',
+    'alice: hi',
     `${alices.id} of alice`,
   ]);
 });
 
 /**
  * A gateway served on the loopback too, with users: alice and carol users,
- * bob an operator, each a client of it over TCP.
+ * bob the admin, each a client of it over TCP.
  */
 async function withUsers(t: {
   after: (fn: () => Promise<void>) => void;
@@ -905,7 +891,7 @@ async function withUsers(t: {
   return {
     gateway,
     alice: await gateway.client('alice', {address}),
-    bob: await gateway.client('bob', {grants: OPERATOR, address}),
+    bob: await gateway.client('bob', {admin: true, address}),
     carol: await gateway.client('carol', {address}),
   };
 }
@@ -914,18 +900,12 @@ test("the file's users are known by their tokens, each token by its hash alone, 
   const dir = await mkdtemp(join(tmpdir(), 'fleet-users-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
   const users = new FileUsers(join(dir, 'users.json'));
-  await users.setUser('alice', []);
+  await users.setUser('alice');
   const laptop = await users.createToken('alice', 'laptop');
   const phone = await users.createToken('alice', 'phone');
-  assert.deepEqual(await users.authenticate(laptop), {
-    id: 'alice',
-    grants: [],
-  });
-  await users.setUser('alice', OPERATOR);
-  assert.deepEqual(await users.authenticate(phone), {
-    id: 'alice',
-    grants: OPERATOR,
-  });
+  assert.deepEqual(await users.authenticate(laptop), {id: 'alice'});
+  await users.setUser('alice', true);
+  assert.equal(await users.admin(), 'alice');
   const file = await readFile(join(dir, 'users.json'), 'utf8');
   assert.equal(file.includes(laptop), false);
   const listed = async (): Promise<Array<[string, string[] | 'removed']>> =>
@@ -939,7 +919,7 @@ test("the file's users are known by their tokens, each token by its hash alone, 
   await users.removeToken('alice', 'laptop');
   assert.equal(await users.authenticate(laptop), undefined);
   assert.equal((await users.authenticate(phone))?.id, 'alice');
-  await users.setUser('bob', []);
+  await users.setUser('bob');
   await users.removeUser('bob');
   await Promise.all(
     ['a', 'b', 'c', 'd'].map(name =>

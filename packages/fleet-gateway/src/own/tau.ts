@@ -1,14 +1,12 @@
 /**
  * The gateway's own service, `tau` (docs/fleet-gateway/tau.md): tau's API,
  * `tau.v1.Agents` and `tau.v1.Runs`, served by tau's router in front of the
- * tau backends among the services the caller holds, each by its name, each
- * call carried on as from the caller, whom the gateway says in
- * `fleet-caller-bin`, as it does for any service's call. A tau backend is a
- * service whose spec says it serves both. No server may serve `tau`; its spec
- * is the gateway's own (./index.ts), its package tau's, its client, so a box
- * made with it has the `tau` command and tau's SDK, which call agents through
- * tau's fleet adaptor; it holds, granted none, the router and the tau
- * backends its maker holds (docs/fleet-gateway/caps.md).
+ * tau backends the caller reaches, each by its name, each call carried on as
+ * from the caller, whom the gateway says in `fleet-caller-bin`, as it does for
+ * any service's call. A tau backend is a service whose spec says it serves
+ * both. No server may serve `tau`; its spec is the gateway's own (./index.ts),
+ * its package tau's, its client, so a box made with it has the `tau` command
+ * and tau's SDK, which call agents through tau's fleet adaptor.
  * @module @sleepymug/fleet-gateway/own/tau
  */
 
@@ -33,12 +31,11 @@ import {
 } from '@sleepymug/fleet-protocol/gateway';
 import {connectTransport} from '@sleepymug/fleet-protocol/net';
 import {HEADERS} from '@sleepymug/fleet-protocol/wire';
-import type {Access} from '../caps/access.ts';
 import type {Registration} from '../services/registrations.ts';
 
 /** What the service is, for whoever lists the services, and a box's README. */
 const DESCRIPTION =
-  'Calls agents: those of the tau backends among the services the caller holds, each by its name, each run on the backend of its agent, its id `<backend>/<id>`.';
+  'Calls agents: those of the tau backends the caller reaches, each by its name, each run on the backend of its agent, its id `<backend>/<id>`.';
 
 /** tau's package, as installed beside the gateway: the service's client. */
 export const TAU_PACKAGE: string = dirname(
@@ -58,20 +55,6 @@ export function tauServiceRequest(pkg: string): StageServiceRequest {
     client: FLEET_BOX_CLIENT.client,
     public: true,
   });
-}
-
-/**
- * What a box made with the service is granted by default: the router, and
- * each tau backend its maker holds, whose agents it calls.
- */
-export function tauGrants(maker: Access): string[] {
-  return [
-    'tau',
-    ...maker
-      .services()
-      .filter(({spec}) => isTauBackend(spec.services))
-      .map(({spec}) => `service:${spec.name}`),
-  ];
 }
 
 /**

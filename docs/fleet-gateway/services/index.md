@@ -34,22 +34,20 @@ in one of two **modes**, which its spec says:
 
 | | private, by default | public |
 |---|---|---|
-| Who serves it | any user, holding `services.serve` | an operator, holding `services.public` too |
+| Who serves it | any user | the gateway's admin |
 | Its name | its user's: each user serves a service by a name of its own, a `notes` of each | the gateway's: one server a name |
-| Boxes made with it | its user's | anyone's |
+| Boxes that call it | its user's | anyone's |
 | Clients that call it | its user | anyone |
 
-A box calls the services it holds alone (docs/fleet-gateway/caps.md). Either
-is told who each call is from, the same in both modes: a box, its id, its
-labels, its owner, the user that made it, and its lineage, the boxes it was
-made under; or a client, and the user whose token it said.
+Either is told who each call is from, the same in both modes: a box, its
+id, its labels, its owner, the user that made it, and its lineage; or a
+client, and the user whose token it said.
 
 A name resolves for a user to its own private service, else the public
-one: a box made by a user with a service by a name has the user's own, if it serves one, else the public one, and a client's call goes the same way. A
-box keeps the one it was made with: its calls go to that one alone, never
-to another of the name, so a box made with the public one keeps it once its
-user serves its own, and one made with its user's own fails its calls,
-`NO_SERVICE`, while that one's server is away, as any service gone does.
+one: a box made by a user with a service by a name has the client of the
+user's own, if it serves one, else of the public one, and a call, a box's
+as its owner's, or a client's, goes the same way, as the name resolves
+then.
 
 ## Provides
 
@@ -71,7 +69,7 @@ const registration = await fleet.serve({
   env: { NOTES_STYLE: 'terse' },                         // optional: for every process in a box made with it
   commands: { notes: 'Keeps a note: `notes <text>`.' },   // optional: what each command does, in a sentence, for the box README
   // client: '`notebook()` keeps …',                     // optional: how programs use its client, its package, or, without one, another's, for the box README
-  // public: true,                                       // optional: held by every user, told the user; an operator's to serve
+  // public: true,                                       // optional: reached from every box, told the user; the admin's to serve
   routes: router => router.service(Notes, {
     add: (req, ctx) => notebooks.add(boxOf(ctx).id, req.text, req.tags),
     tagged: (req, ctx) => ({ notes: notebooks.tagged(boxOf(ctx).id, req.tag) }),
@@ -131,18 +129,17 @@ with its request as JSON:
 - **The calls.** A box's programs call the service on the box's own
   socket, their address of the gateway, on which the gateway knows the box; the gateway
   carries a call on, at the service's path less its prefix,
-  over the service's tunnel, if the box holds the service, and
-  says who calls in `fleet-caller-bin`, a `fleet.gateway.v1.Caller`, `from`
-  one of: `box`, the box's `id`, `labels`, `owner` and `parents`, its
-  lineage, nearest first, as the gateway knows them; or `client`, the
-  `user` whose token it said. The fleet SDK's
+  over the tunnel of the service the name resolves to for the box's owner,
+  and says who calls in `fleet-caller-bin`, a `fleet.gateway.v1.Caller`,
+  `from` one of: `box`, the box's `id`, `labels`, `owner` and `parents`, its
+  lineage, nearest first, as the gateway knows them; or `client`, the `user` whose token it said. The fleet SDK's
   `callerOf(ctx)`, `boxOf(ctx)` and `userOf(ctx)` read it. The caller is said beside the call, never in it, so a
   service's schema is its own, the same in either mode, and what the
   gateway says no caller can say for it. A client of the gateway calls a
   service at `/services/<name>/` on the clients' socket, as the fleet SDK's
   `client(name, Service)` does.
-- **A box's services are fixed when it is made**, each with its spec as it
-  was then; its client is that spec's, whichever spec the service's server
+- **A box's services' clients are fixed when it is made**, each with its
+  spec as it was then; its client is that spec's, whichever spec the service's server
   serves since, so a server keeps its schema compatible, as protobuf has
   it, while boxes made with an older one run.
 - **A package that is its client** is linked in the box's `node_modules`

@@ -109,9 +109,9 @@ export interface BoxLayout {
   readonly boxDir: string;
   /**
    * The box's own socket, the gateway's, which knows the box by it: its
-   * programs' address of the gateway, on which they reach every service the
-   * box has, and, for a box made with the gateway's own service `fleet`, the
-   * gateway's API: `/run/fleet/box/fleet.sock`.
+   * programs' address of the gateway, on which they reach it, its API and
+   * services, as its clients do, for the box's owner:
+   * `/run/fleet/box/fleet.sock`.
    */
   readonly socket: string;
   /**

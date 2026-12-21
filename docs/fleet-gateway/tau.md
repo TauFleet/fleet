@@ -1,7 +1,7 @@
 # fleet/tau
 
 The gateway's own service, `tau` (docs/fleet-gateway/index.md), which calls
-agents: those of the **tau backends** the caller holds, the services that
+agents: those of the **tau backends** the caller reaches, the services that
 serve tau's API, `tau.v1.Agents` and `tau.v1.Runs`
 (https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md), each run carried
 to the backend its agent is of. tau's router does it
@@ -14,18 +14,17 @@ itself.
 
 The service `tau`, at `/services/tau/` on the clients' socket and each
 box's own, served by the gateway, which no server may serve, a public
-service of the gateway's own, for a caller that holds `tau`
-(docs/fleet-gateway/caps.md): tau's `Agents` and `Runs`, as tau's spec
+service of the gateway's own: tau's `Agents` and `Runs`, as tau's spec
 says, each request checked as tau's routes check one from a client they do
 not trust, and served by tau's router.
 
 | Method | What the gateway does |
 |---|---|
-| `Agents.List` | Lists the agents of every tau backend the caller holds, by name. |
+| `Agents.List` | Lists the agents of every tau backend the caller reaches, by name. |
 | `Agents.Describe` | Describes the agent of the name, asking each backend. |
 | `Runs.Submit` | Starts a run of the agent of the name on its backend, its id `<backend>/<id>`. |
 | `Runs.Status`, `Result`, `Trace`, `Release` | Carries the call to the backend the run's id names. |
-| `Runs.List` | Lists the runs of every tau backend the caller holds. |
+| `Runs.List` | Lists the runs of every tau backend the caller reaches. |
 
 A service is a tau backend when its spec says it serves both
 `tau.v1.Agents` and `tau.v1.Runs` (docs/fleet-gateway/services/index.md):
@@ -33,10 +32,9 @@ its schema and routes tau's, `descriptors()` and `routes(backendOf)` of
 `@sleepymug/tau/rpc`, whose `TAU_API` names both and whose
 `isTauBackend(services)` says whether a service serves them
 (https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md). It is a service as any other besides: its calls reach
-it at its own path too, from the boxes that hold it.
+it at its own path too.
 
-A box made with `tau` holds, granted nothing named, `tau` and each tau
-backend its maker holds, and has tau's package, `@sleepymug/tau`, as installed
+A box made with `tau` has tau's package, `@sleepymug/tau`, as installed
 beside the gateway, its client, as a client of the gateway has it: the
 `tau` command, and tau's SDK, whose default client calls agents through
 tau's fleet adaptor, `$TAU_ADAPTOR` being `fleet` in the box; what the box's
@@ -51,11 +49,10 @@ README says of them is tau's, `FLEET_BOX_CLIENT` of `@sleepymug/tau/fleet`
   lineage, or a client, its user: each upstream's transport, over
   the backend's tunnel, adds the header to every call the router makes on
   it. A backend decides what the caller may do, as any service does.
-- **The backends a caller holds** are the tau backends among the services
-  it holds (docs/fleet-gateway/caps.md): a user's, those its names resolve
-  to, its own, else the public one; a box's, those it was granted, each the
-  one it was pinned to as it was made. They are found again for each call:
-  the gateway keeps nothing of them, nor of runs.
+- **The backends a caller reaches** are those its names resolve to, as a
+  service's name resolves (docs/fleet-gateway/services/index.md): its user's
+  own, else the public one; a box's user is its owner. They are found again
+  for each call: the gateway keeps nothing of them, nor of runs.
 - **The router's semantics** are tau's (one catalog by name, a name two
   backends give calling neither, a run's id `<backend>/<id>`, what a backend
   sends checked, archives carried as they come), and its failures go to the
