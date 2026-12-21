@@ -14,6 +14,9 @@ message Caller {
     // A client of the gateway's, such as a harness, or another service.
     ClientCaller client = 2;
   }
+  // The caps the caller holds of the service called (caps.proto), each
+  // without the service's name: `<class>` or `<class>/<param>`.
+  repeated string caps = 4;
 }
 
 message BoxCaller {
@@ -23,8 +26,8 @@ message BoxCaller {
   map<string, string> labels = 2;
   // The user that made the box, by its id.
   string owner = 3;
-  // Its lineage, for a box a box's program made: the box that made it, then
-  // that box's lineage, on up, each by its id; none for one a client made.
+  // Its lineage, for a box made for a box: that box, its maker, then that
+  // box's lineage, on up, each by its id; none for one made for its user.
   repeated string parents = 4;
 }
 

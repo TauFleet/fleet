@@ -12,8 +12,8 @@ knows pi-ai's API and wire, through its package, and nothing more.
 ## Provides
 
 - **`POST /models/messages`**, on the clients' socket and the TCP port,
-  and on the own socket of a box made with the gateway's own service
-  `fleet`, as the box, for its owner (docs/fleet-gateway/fleet.md): a call
+  and on the own socket of a box holding `fleet:call`, as the box, for its
+  owner (docs/fleet-gateway/fleet.md), each caller holding it: a call
   of a model, in pi-messages, exactly as pi-ai's pi-messages client speaks
   it, so that one calls the gateway's models as any pi-messages backend's,
   its models' `baseUrl` the gateway's origin and `/models`, its key the
@@ -52,8 +52,8 @@ knows pi-ai's API and wire, through its package, and nothing more.
   |---|---|
   | `List {}` | The models the caller can use now, those of each provider it has a credential for, its own or the public one, as pi-ai has them available with it: each its id, `<provider>/<model>`, and pi-ai's description of it, its `Model`, as JSON, without the headers its provider is called with. |
   | `Providers {}` | Every provider the gateway offers, by name: what pi-ai calls it, its ways of having a credential as pi-ai has them, an API key, OAuth, each with pi-ai's name and label for it and whether one logs in by it, and whose credential the caller's calls of it use, `OWN`, `PUBLIC` or `NONE`; no secrets. |
-  | `Login`, a stream each way | pi-ai's login of a provider, relayed: the first request names the provider, the way, `API_KEY` or `OAUTH`, and whether the credential is the public one, which only the admin sets, `permission_denied` to a user; the gateway runs pi-ai's login with an interaction of its own, sending the client each event the login tells, a note with its links, a page to open, a device code, or progress, and each prompt it asks, text, a secret, a choice or a pasted code, with an id the client's answer names; a prompt the login no longer waits on is withdrawn, by its id; and the call ends with the credential stored, its provider, way and scope, or fails as the login does. Cancelling the call cancels the login. |
-  | `Logout { provider, public }` | Drop the caller's own credential for the provider, or the public one, the admin's to drop; a credential the gateway's environment gives stays. |
+  | `Login`, a stream each way | pi-ai's login of a provider, relayed: the first request names the provider, the way, `API_KEY` or `OAUTH`, and whether the credential is the public one, which only a holder of `fleet:credentials.public` sets (docs/fleet-gateway/caps.md), `permission_denied` to another; the gateway runs pi-ai's login with an interaction of its own, sending the client each event the login tells, a note with its links, a page to open, a device code, or progress, and each prompt it asks, text, a secret, a choice or a pasted code, with an id the client's answer names; a prompt the login no longer waits on is withdrawn, by its id; and the call ends with the credential stored, its provider, way and scope, or fails as the login does. Cancelling the call cancels the login. |
+  | `Logout { provider, public }` | Drop the caller's own credential for the provider, or the public one, a holder's of `fleet:credentials.public` to drop; a credential the gateway's environment gives stays. |
 
   A login that needs a browser runs where the gateway is: pi-ai's OAuth
   flows that wait on a callback at a port of the gateway's machine also ask,
@@ -72,8 +72,8 @@ knows pi-ai's API and wire, through its package, and nothing more.
   environment, as pi-ai's ambient auth, its variables and files; a user's
   sees none of it.
 - **Credentials.** A user's calls of a provider use its own credential for
-  it, if it has one, else the public one, if there is one: the admin's,
-  logged in with `public`, or what the gateway's environment gives, as
+  it, if it has one, else the public one, if there is one: one a holder of
+  `fleet:credentials.public` logged in with `public`, or what the gateway's environment gives, as
   `ANTHROPIC_API_KEY`, or a custom provider's key in the config. A call goes
   to the scope of the credential it uses, where pi-ai resolves it, refreshing
   an OAuth token as needed and keeping the one it refreshed. Each scope's

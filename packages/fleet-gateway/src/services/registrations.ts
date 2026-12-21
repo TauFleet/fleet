@@ -3,9 +3,9 @@
  * tunnel the server opened naming it, for as long as the tunnel lasts. A
  * public service's name is the gateway's, one server a name; a private
  * one's is its user's, one server a name of each user's, so that each user
- * serves a `notes` of its own. A name resolves for a user, as a client or as
- * it makes a box, to its own private service, else the public one; a box's
- * calls go to the one it was made with alone.
+ * serves a `notes` of its own. A name resolves for a user, as a client, as
+ * it makes a box, or as its box calls, to its own private service, else the
+ * public one.
  * @module @sleepymug/fleet-gateway/services/registrations
  */
 
@@ -30,13 +30,12 @@ export class Registrations {
   private readonly live = new Map<string, Registration>();
 
   /**
-   * @param onChange - told each service registered, or gone, and whose.
+   * @param onChange - told each service registered, `live`, or gone.
    */
   constructor(
     private readonly onChange: (
-      name: string,
-      owner: string,
-      registration: Registration | undefined,
+      registration: Registration,
+      live: boolean,
     ) => void = () => {},
   ) {}
 
@@ -50,11 +49,11 @@ export class Registrations {
       upstream: tunnel.upstream,
     };
     this.live.set(key, registration);
-    this.onChange(spec.name, owner, registration);
+    this.onChange(registration, true);
     void tunnel.closed.then(() => {
       if (this.live.get(key) !== registration) return;
       this.live.delete(key);
-      this.onChange(spec.name, owner, undefined);
+      this.onChange(registration, false);
     });
     return registration;
   }
@@ -89,7 +88,7 @@ export class Registrations {
   }
 
   /** The services user `owner` reaches, its own and the public, by name. */
-  list(owner: string): Registration[] {
+  private list(owner: string): Registration[] {
     return [...this.live.values()]
       .filter(({spec, owner: of}) => spec.public || of === owner)
       .sort((a, b) =>

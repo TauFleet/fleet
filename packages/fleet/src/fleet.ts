@@ -2,8 +2,8 @@
  * The gateway's client: one HTTP/2 connection to the gateway's address,
  * dialed again as a call needs it once it is lost, as after the gateway
  * restarts, which carries every call the client makes: of the gateway's
- * own API, of its boxes' (./box.ts), of its services, and of its models
- * (./models.ts). A service's
+ * own API, its caps among it, of its boxes' (./box.ts), of its services, and
+ * of its models (./models.ts). A service's
  * server serves it through the client too (./serve.ts), over a tunnel of
  * its own. What the client holds, its watches and services, it lets
  * go as it closes.
@@ -20,6 +20,7 @@ import {
 import {
   type Box,
   Boxes,
+  Caps,
   type CreateBoxRequestSchema,
   type Image,
   Images,
@@ -95,6 +96,12 @@ export class Fleet {
   /** The images the gateway admitted, as its API has them. */
   readonly images: Client<typeof Images>;
   /**
+   * The caps, as its API has them: those held, a box's granted and revoked,
+   * and a service's instances created and destroyed by its server
+   * (docs/fleet-gateway/caps.md).
+   */
+  readonly caps: Client<typeof Caps>;
+  /**
    * The gateway's models: those the caller can use, the providers, logging in
    * and out of them, and where a pi-ai pi-messages client calls them.
    */
@@ -112,6 +119,7 @@ export class Fleet {
     this.boxes = createClient(Boxes, transport);
     this.services = createClient(Services, transport);
     this.images = createClient(Images, transport);
+    this.caps = createClient(Caps, transport);
     this.models = new FleetModels(createClient(Models, transport), {
       baseUrl: `${upstream.authority}${MODELS_PATH}`,
       // pi-ai says a key on every call; a client without a token, as in a
@@ -147,8 +155,10 @@ export class Fleet {
   }
 
   /**
-   * Make a box, stopped, with the services it names, each as registered now,
-   * and give it to ask of.
+   * Make a box, stopped, for its maker, `maker`, a box this client manages, or
+   * this client's box, or user, its caps its defaults of what its maker holds,
+   * those `grant` names, less those `revoke` does, its services' clients those
+   * whose `call` it holds, and give it to ask of.
    */
   async create(
     spec: MessageInitShape<typeof CreateBoxRequestSchema> = {},

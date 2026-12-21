@@ -7,17 +7,19 @@
  * the compatibility check, the helper, staged here, copied into each box;
  * the services (./services/), each a
  * spec staged and a server's tunnel naming it, whose clients and packages
- * it puts in the boxes made with them; its own services (./own/), `tau`,
+ * it puts in the boxes holding their `call`; its own services (./own/), `tau`,
  * which calls the agents of the services that are tau backends, with tau's
  * router, and `fleet`, its API, for a box's programs; and the models it
  * calls for its users, with pi-ai (./models/), and the credentials it calls
- * them with. Each box is its maker's user's, and each call is a user's, as
- * the surface found it (./auth/principal.ts), a client's or one of its
- * boxes', which reaches what is its user's alone; a service is public, or a
- * user's private one. It knows nothing else of what
- * its services do: a box is its id, its labels, its owner and its services;
- * a service is its name, its schema and its server. Its HTTP/2
- * surface is ./http/; this is what that surface asks of it.
+ * them with; and the caps (./caps/), what each holder may do, a user or one
+ * of its boxes, each cap a service's, its own among them. Each box is its
+ * maker's user's, and each call is a user's, as the surface found it
+ * (./auth/principal.ts), a client's or one of its boxes', which does what its
+ * caps let it, of what is its user's alone; a service is public, or a user's
+ * private one. It knows nothing else of what its services do: a box is its
+ * id, its labels, its owner, its caps and the services whose clients it has;
+ * a service is its name, its schema, its classes of caps and its server. Its
+ * HTTP/2 surface is ./http/; this is what that surface asks of it.
  * @module @sleepymug/fleet-gateway/gateway
  */
 
@@ -38,25 +40,40 @@ import {
   type StageServiceRequest,
 } from '@sleepymug/fleet-protocol/gateway';
 import {BOX_SOCKET} from '@sleepymug/fleet-protocol/layout';
-import {encodeCaller} from '@sleepymug/fleet-protocol/wire';
+import {
+  CALL_CAP,
+  type CapName,
+  encodeCaller,
+  FLEET_SERVICE,
+} from '@sleepymug/fleet-protocol/wire';
 import {stageModules, stagePackage} from '@sleepymug/fleet-protocol/pack';
 import type {AcceptedTunnel} from '@sleepymug/fleet-protocol/net';
-import type {Backend} from '@sleepymug/tau/rpc';
+import {type Backend, isTauBackend} from '@sleepymug/tau/rpc';
+import {FLEET_TAU_SERVICE as TAU_SERVICE} from '@sleepymug/tau/fleet';
+import {Caps, type Space} from './caps/caps.ts';
 import {isOwn, OwnServices} from './own/index.ts';
-import {tauFor} from './own/tau.ts';
-import type {Principal, User} from './auth/principal.ts';
+import {FLEET_CAPS} from './own/fleet.ts';
+import {TAU_CAPS, tauFor} from './own/tau.ts';
+import type {Principal} from './auth/principal.ts';
 import {contentsOf, type Contents} from './boxes/contents.ts';
 import type {BoxDriver, DriverTerminal, TerminalSpec} from './boxes/driver.ts';
 import {helperLink} from './boxes/link.ts';
 import {ManagedBox} from './boxes/managed.ts';
-import {Registry, type BoxRecord} from './boxes/registry.ts';
-import {noBox, noPackage, noService, unknownSpec} from './failure.ts';
+import {byCreation, Registry, type BoxRecord} from './boxes/registry.ts';
+import {
+  nameTaken,
+  noBox,
+  noPackage,
+  noService,
+  unknownSpec,
+} from './failure.ts';
 import type {FleetPaths} from './home.ts';
 import {Images} from './images/images.ts';
 import {GatewayModels, type ModelsOptions} from './models/models.ts';
 import type {Platform} from './platform.ts';
 import {Registrations, type Registration} from './services/registrations.ts';
 import {Specs, type Spec} from './services/specs.ts';
+import {capClasses} from './own/caps.ts';
 import {Store} from './store.ts';
 import {messageOf} from './util/error.ts';
 import {hashOf} from './util/hash.ts';
@@ -100,6 +117,49 @@ export interface BoxSockets {
  */
 export type BoxListener = (state: BoxState | 'removed') => void;
 
+/** A box, as the gateway keeps it. */
+interface Kept {
+  readonly managed: ManagedBox;
+  record: BoxRecord;
+}
+
+/** The gateway's own singular `fleet` caps it checks, by what each is for. */
+type OwnCap = 'call' | 'images' | 'publicServices' | 'publicCredentials';
+
+const FLEET: Readonly<Record<OwnCap, CapName>> = {
+  call: {service: FLEET_SERVICE, class: CALL_CAP},
+  images: {service: FLEET_SERVICE, class: 'images.admin'},
+  publicServices: {service: FLEET_SERVICE, class: 'services.public'},
+  publicCredentials: {service: FLEET_SERVICE, class: 'credentials.public'},
+};
+
+/** The caps of the gateway's own services, `fleet` and `tau`. */
+const OWN_SPACES: ReadonlyMap<string, Space> = new Map([
+  [FLEET_SERVICE, {service: FLEET_SERVICE, classes: FLEET_CAPS}],
+  [TAU_SERVICE, {service: TAU_SERVICE, classes: TAU_CAPS}],
+]);
+
+/** A box's `fleet:box/<id>`. */
+function boxCap(id: string): CapName {
+  return {service: FLEET_SERVICE, class: 'box', param: id};
+}
+
+/** A service's `call`. */
+function callOf(service: string): CapName {
+  return {service, class: CALL_CAP};
+}
+
+/** The caps of a service registered, as the caps know them. */
+function spaceOf({spec, owner}: Pick<Registration, 'spec' | 'owner'>): Space {
+  return {
+    service: spec.name,
+    ...(spec.public ? {} : {user: owner}),
+    server: owner,
+    spec: spec.digest,
+    classes: spec.caps,
+  };
+}
+
 /** The gateway, as its HTTP/2 surface asks of it. */
 export class FleetGateway {
   readonly store: Store;
@@ -107,6 +167,8 @@ export class FleetGateway {
   readonly registrations: Registrations;
   readonly images: Images;
   readonly models: GatewayModels;
+  /** What each holder holds. */
+  readonly caps: Caps;
   private readonly registry: Registry;
   /** The helper, staged in the store, by its digest. */
   private helper: Promise<string> | undefined;
@@ -114,10 +176,7 @@ export class FleetGateway {
   private readonly own: OwnServices;
   /** What serves the boxes' own sockets, once the surface serves them. */
   private sockets: BoxSockets | undefined;
-  private readonly boxes = new Map<
-    string,
-    {managed: ManagedBox; record: BoxRecord}
-  >();
+  private readonly boxes = new Map<string, Kept>();
   /** Each box's id, by the hash of its token. */
   private readonly tokens = new Map<string, string>();
   private readonly listeners = new Map<string, Set<BoxListener>>();
@@ -125,7 +184,30 @@ export class FleetGateway {
   private constructor(
     private readonly deps: GatewayDeps,
     private readonly runtime: string,
+    kept: Awaited<ReturnType<typeof Caps.read>>,
+    records: readonly BoxRecord[],
   ) {
+    this.caps = new Caps(
+      {
+        file: deps.paths.caps,
+        resolve: (service, user) => {
+          const own = OWN_SPACES.get(service);
+          if (own !== undefined) return own;
+          const registration = this.registrations.resolve(service, user);
+          return registration === undefined ? undefined : spaceOf(registration);
+        },
+        served: (service, server) => {
+          const registration =
+            this.registrations.findPrivate(service, server) ??
+            this.registrations.findPublic(service);
+          return registration?.owner === server
+            ? spaceOf(registration)
+            : undefined;
+        },
+      },
+      kept,
+      records,
+    );
     this.store = new Store(deps.paths.store);
     this.specs = new Specs(deps.paths.specs, this.store);
     this.registry = new Registry(deps.paths.boxes);
@@ -141,11 +223,12 @@ export class FleetGateway {
       defaultRef: deps.image,
       helper: async () => this.store.path(await this.stagedHelper()),
     });
-    this.registrations = new Registrations((name, owner, registration) => {
+    this.registrations = new Registrations((registration, live) => {
+      const {spec, owner} = registration;
       deps.platform.log(
-        registration === undefined
-          ? `the service ${name} of ${owner} is gone`
-          : `registered the ${registration.spec.public ? 'public' : 'private'} service ${name} of ${owner}, its spec ${registration.spec.digest.slice(0, 12)}`,
+        live
+          ? `registered the ${spec.public ? 'public' : 'private'} service ${spec.name} of ${owner}, its spec ${spec.digest.slice(0, 12)}`
+          : `the service ${spec.name} of ${owner} is gone`,
       );
     });
     this.models = new GatewayModels(
@@ -167,9 +250,18 @@ export class FleetGateway {
     const store = new Store(deps.paths.store);
     const roots = await runtimeRoots();
     const runtime = await store.make(dir => stageModules(roots, dir));
-    const gateway = new FleetGateway(deps, runtime);
-    for (const record of await gateway.registry.list()) {
+    const records = await new Registry(deps.paths.boxes).list();
+    const gateway = new FleetGateway(
+      deps,
+      runtime,
+      await Caps.read(deps.paths.caps),
+      records,
+    );
+    for (const record of records) {
       gateway.keep(record);
+    }
+    for (const space of OWN_SPACES.values()) {
+      await gateway.caps.declare(space);
     }
     // Admitted now, if it can be, so that a gateway whose own image is not
     // compatible says so as it starts; a box that needs it asks again.
@@ -184,75 +276,60 @@ export class FleetGateway {
   // The boxes.
 
   /**
-   * Make a box, stopped, owned by `by`'s user, with the services it names,
-   * each as registered now: the user's own by the name, else the public one,
-   * which the box's calls go to from then on; `tau` and `fleet`, the
-   * gateway's own. One a box's program makes is that box's child, its
-   * lineage the box's and the box.
+   * Make a box, stopped, owned by `by`'s user, for its maker: the box the
+   * request names, which `by` manages, else `by`'s box, for a box's program,
+   * else `by`'s user; its lineage the maker's and the maker. It is granted its
+   * caps (./caps/caps.ts): each default its maker holds, of every service its
+   * user reaches, those `grant` names, less those `revoke` does; and its
+   * maker's line is granted its `fleet:box/<id>`. Its environment is that of
+   * each service whose `call` it holds now, and its own.
    */
   async createBox(request: CreateBoxRequest, by: Principal): Promise<Box> {
+    const maker =
+      request.maker !== '' ? this.reached(request.maker, by).record : undefined;
+    const from =
+      maker ?? (by.box === undefined ? undefined : this.find(by.box).record);
     const parents =
-      by.box === undefined
-        ? undefined
-        : [by.box, ...(this.find(by.box).record.parents ?? [])];
+      from === undefined ? undefined : [from.id, ...(from.parents ?? [])];
     const image = await this.images.resolve(request.image);
-    const specs = await Promise.all(
-      request.services.map(async name => {
-        if (isOwn(name)) return await this.own.spec(name);
-        const registration = this.registrations.resolve(name, by.id);
-        if (registration === undefined) {
-          throw noService(`no service ${name} is registered`);
-        }
-        return registration.spec;
-      }),
-    );
-    if (new Set(request.services).size !== request.services.length) {
-      throw new ConnectError(
-        'fleet: a box names each of its services once',
-        Code.InvalidArgument,
-      );
-    }
-    const commands = new Map<string, string>();
-    const env: Record<string, string> = {};
-    for (const spec of specs) {
-      for (const command of Object.keys(await this.specs.bin(spec))) {
-        const other = commands.get(command);
-        if (other !== undefined) {
-          throw new ConnectError(
-            `fleet: ${other} and ${spec.name} both have the command ${command}`,
-            Code.InvalidArgument,
-          );
-        }
-        commands.set(command, spec.name);
-      }
-      Object.assign(env, spec.env);
-    }
-    Object.assign(env, request.env);
     const helper = await this.stagedHelper();
     const token = this.deps.platform.newToken();
-    const record: BoxRecord = {
-      id: `box-${this.deps.platform.newId()}`,
-      image: image.name,
-      imageId: image.id,
-      imageRef: image.ref,
-      imageDescription: image.description,
-      node: image.node,
-      nodeVersion: image.nodeVersion,
-      helper,
-      labels: {...request.labels},
-      env,
-      services: specs.map(spec => ({
-        name: spec.name,
-        spec: spec.digest,
-      })),
-      token: hashOf(token),
-      createdAt: this.deps.platform.now().toISOString(),
-      owner: by.id,
-      ...(parents === undefined ? {} : {parents}),
-    };
-    // The record first, so a gateway that dies before the container is made
-    // leaves a box gone, never a container nothing knows.
-    await this.registry.put(record);
+    const id = `box-${this.deps.platform.newId()}`;
+    await this.caps.made(
+      {id, owner: by.id, ...(parents === undefined ? {} : {parents})},
+      by,
+      {grant: request.grant, revoke: request.revoke},
+    );
+    let record: BoxRecord;
+    try {
+      const env: Record<string, string> = {};
+      for (const spec of await this.heldSpecs({id: by.id, box: id})) {
+        Object.assign(env, spec.env);
+      }
+      Object.assign(env, request.env);
+      record = {
+        id,
+        image: image.name,
+        imageId: image.id,
+        imageRef: image.ref,
+        imageDescription: image.description,
+        node: image.node,
+        nodeVersion: image.nodeVersion,
+        helper,
+        labels: {...request.labels},
+        env,
+        token: hashOf(token),
+        createdAt: this.deps.platform.now().toISOString(),
+        owner: by.id,
+        ...(parents === undefined ? {} : {parents}),
+      };
+      // The record first, so a gateway that dies before the container is
+      // made leaves a box gone, never a container nothing knows.
+      await this.registry.put(record);
+    } catch (error) {
+      await this.caps.gone(id);
+      throw error;
+    }
     try {
       // Its socket served before its container is made, which mounts its
       // folder.
@@ -271,10 +348,11 @@ export class FleetGateway {
       await this.deps.driver.remove(record.id).catch(() => {});
       await this.closeSocket(record.id).catch(() => {});
       await this.registry.delete(record.id);
+      await this.caps.gone(id);
       throw error;
     }
     this.deps.platform.log(
-      `created ${record.id} for ${record.owner}${by.box === undefined ? '' : ` from ${by.box}`}${Object.entries(
+      `created ${record.id} for ${record.owner}${parents === undefined ? '' : `, made for ${parents[0]}`}${Object.entries(
         record.labels,
       )
         .map(([key, value]) => ` ${key}=${value}`)
@@ -284,25 +362,46 @@ export class FleetGateway {
   }
 
   /**
-   * Every box `by` reaches, oldest first, or those whose labels hold each of
-   * `labels`.
+   * The services whose `call` `holder` holds, registered now or before: the
+   * gateway's own, then its user's private ones, then the public ones, each
+   * by name, a command of a service's left out of a box's tree for one before
+   * it that has it.
+   */
+  private heldOf(holder: Principal): string[] {
+    return this.caps.callsOf(holder).map(({service}) => service);
+  }
+
+  /**
+   * The specs of the services whose `call` `holder` holds, one not registered
+   * now as it was registered last.
+   */
+  private async heldSpecs(holder: Principal): Promise<Spec[]> {
+    const specs = await Promise.all(
+      this.caps
+        .callsOf(holder)
+        .map(async ({service, spec}) =>
+          spec === undefined
+            ? await this.own.spec(service)
+            : await this.specs.get(spec),
+        ),
+    );
+    return specs.filter(spec => spec !== undefined);
+  }
+
+  /**
+   * Every box `by` manages, holding its `fleet:box/<id>`, oldest first, or
+   * those whose labels hold each of `labels`.
    */
   listBoxes(labels: Readonly<Record<string, string>>, by: Principal): Box[] {
     return [...this.boxes.values()]
       .filter(
         ({record}) =>
-          record.owner === by.id &&
+          this.caps.holds(by, boxCap(record.id)) &&
           Object.entries(labels).every(
             ([key, value]) => record.labels[key] === value,
           ),
       )
-      .sort((a, b) =>
-        a.record.createdAt < b.record.createdAt
-          ? -1
-          : a.record.createdAt > b.record.createdAt
-            ? 1
-            : 0,
-      )
+      .sort((a, b) => byCreation(a.record, b.record))
       .map(kept => this.infoOf(kept));
   }
 
@@ -330,25 +429,27 @@ export class FleetGateway {
     }
   }
 
-  /**
-   * Who calls on box `id`'s own socket: the box, acting for its owner, as the
-   * user does, the admin's the admin's, whom `admin` names.
-   */
-  principalOfBox(id: string, admin: string | undefined): Principal {
-    const {owner} = this.find(id).record;
-    return {id: owner, box: id, admin: owner === admin};
+  /** Who calls on box `id`'s own socket: the box, of its owner's. */
+  principalOfBox(id: string): Principal {
+    return {id: this.find(id).record.owner, box: id};
   }
 
   /**
    * Who a service is told calls, as `fleet-caller-bin` says it: a box, its
-   * id, labels, owner and lineage, or a client, its user.
+   * id, labels, owner and lineage, or a client, its user; and the caps it
+   * holds of the service, `space`.
    */
-  callerFor(by: Principal): string {
+  callerFor(by: Principal, space: Space): string {
+    const caps = this.caps.heldOf(by, space);
     if (by.box === undefined) {
-      return encodeCaller({from: {case: 'client', value: {user: by.id}}});
+      return encodeCaller({
+        from: {case: 'client', value: {user: by.id}},
+        caps,
+      });
     }
     const {record} = this.find(by.box);
     return encodeCaller({
+      caps,
       from: {
         case: 'box',
         value: {
@@ -369,13 +470,7 @@ export class FleetGateway {
     const kept = this.reached(id, by);
     const made = [...this.boxes.values()]
       .filter(({record}) => record.parents?.includes(id) === true)
-      .sort((a, b) =>
-        a.record.createdAt > b.record.createdAt
-          ? -1
-          : a.record.createdAt < b.record.createdAt
-            ? 1
-            : 0,
-      );
+      .sort((a, b) => byCreation(b.record, a.record));
     for (const child of made) {
       // One removed meanwhile is gone already.
       if (this.boxes.get(child.record.id) === child) await this.remove(child);
@@ -383,16 +478,14 @@ export class FleetGateway {
     await this.remove(kept);
   }
 
-  /** Remove a box, its container, its socket and its record. */
-  private async remove(kept: {
-    managed: ManagedBox;
-    record: BoxRecord;
-  }): Promise<void> {
+  /** Remove a box, its container, its socket, its record and its caps. */
+  private async remove(kept: Kept): Promise<void> {
     const id = kept.record.id;
     await kept.managed.remove(async () => {
       await this.registry.delete(id);
       this.boxes.delete(id);
       this.tokens.delete(kept.record.token);
+      await this.caps.gone(id);
       await this.closeSocket(id);
     });
     this.deps.platform.log(`removed ${id}`);
@@ -486,10 +579,10 @@ export class FleetGateway {
    * The services registered now that `by` reaches: its own and the public, and
    * the gateway's own, `tau` and `fleet`, by name.
    */
-  async services(by: User): Promise<Service[]> {
+  async services(by: Principal): Promise<Service[]> {
     const specs = [
       ...(await this.own.all()),
-      ...this.registrations.list(by.id).map(({spec}) => spec),
+      ...this.registrations.resolved(by.id).map(({spec}) => spec),
     ].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     return await Promise.all(
       specs.map(async spec =>
@@ -506,6 +599,7 @@ export class FleetGateway {
           env: {...spec.env},
           spec: spec.digest,
           public: spec.public,
+          caps: capClasses(spec.caps),
         }),
       ),
     );
@@ -513,23 +607,84 @@ export class FleetGateway {
 
   /**
    * The gateway's service `tau` for a call from `by`: its agents those of the
-   * tau backends of its user, as its names resolve, each call carried on as
-   * from the caller.
+   * tau backends its user's names resolve to whose `call` it holds, each call
+   * carried on as from the caller, told the caps it holds of the backend.
    */
   tauFor(by: Principal): Backend {
-    return tauFor(() => this.registrations.resolved(by.id), this.callerFor(by));
+    this.caps.need(by, callOf(TAU_SERVICE), 'calling tau');
+    return tauFor(() =>
+      this.registrations
+        .resolved(by.id)
+        .filter(
+          ({spec}) =>
+            isTauBackend(spec.services) &&
+            this.caps.holds(by, callOf(spec.name)),
+        )
+        .map(registration => ({
+          registration,
+          caller: this.callerFor(by, spaceOf(registration)),
+        })),
+    );
   }
 
   /**
-   * Where a call to service `name` goes, from `by`: its user's own, else the
-   * public one.
+   * Where a call to service `name` goes, from `by`, which must hold its
+   * `call`: its user's own, else the public one; and who calls, as the
+   * service is told.
    */
-  serviceFor(name: string, by: Principal): Registration {
+  serviceFor(
+    name: string,
+    by: Principal,
+  ): {registration: Registration; caller: string} {
     const registration = this.registrations.resolve(name, by.id);
     if (registration === undefined) {
       throw noService(`no service ${name} is registered now`);
     }
+    this.caps.need(by, callOf(name), `calling ${name}`);
+    return {registration, caller: this.callerFor(by, spaceOf(registration))};
+  }
+
+  /** Refuse, unless `by` holds `fleet:<cap>`; `what` says what needs it. */
+  needOwn(by: Principal, cap: OwnCap, what: string): void {
+    this.caps.need(by, FLEET[cap], what);
+  }
+
+  /**
+   * Register `spec`, served by `owner`, for as long as the tunnel `accept`
+   * takes lasts, unless another server of its user's serves the name now, and
+   * declare its caps.
+   */
+  async register(
+    spec: Spec,
+    owner: string,
+    accept: () => AcceptedTunnel,
+  ): Promise<Registration> {
+    if (this.registrations.taken(spec, owner)) throw nameTaken(spec.name);
+    const tunnel = accept();
+    const registration = this.registrations.register(spec, owner, tunnel);
+    // Its caps are held from now on; their grants kept, as they are written.
+    await this.caps.declare(spaceOf(registration)).catch((error: unknown) => {
+      this.deps.platform.log(
+        `could not keep the caps of ${spec.name}: ${messageOf(error)}`,
+      );
+      tunnel.close();
+    });
     return registration;
+  }
+
+  /** The holder `holder` names, a box's of its owner's, which must be there. */
+  holderOf(
+    holder: {case: 'user' | 'box'; value: string} | {case: undefined},
+    by: Principal,
+  ): Principal {
+    switch (holder.case) {
+      case 'user':
+        return {id: holder.value};
+      case 'box':
+        return {id: this.find(holder.value).record.owner, box: holder.value};
+      default:
+        return by;
+    }
   }
 
   /**
@@ -567,20 +722,13 @@ export class FleetGateway {
     await rm(this.socketDirOf(id), {recursive: true, force: true});
   }
 
-  private keep(record: BoxRecord): {managed: ManagedBox; record: BoxRecord} {
+  private keep(record: BoxRecord): Kept {
     this.tokens.set(record.token, record.id);
-    let contents: Promise<Contents> | undefined;
     const managed = new ManagedBox({
       id: record.id,
       driver: this.deps.driver,
       platform: this.deps.platform,
-      contents: () => {
-        contents ??= this.contentsOf(record).catch((error: unknown) => {
-          contents = undefined;
-          throw error;
-        });
-        return contents;
-      },
+      contents: () => this.contentsOf(kept.record),
       installed: () => kept.record.tree,
       keepInstalled: async tree => {
         const next: BoxRecord = {...kept.record};
@@ -598,24 +746,17 @@ export class FleetGateway {
         }
       },
     });
-    const kept: {managed: ManagedBox; record: BoxRecord} = {managed, record};
+    const kept: Kept = {managed, record};
     this.boxes.set(record.id, kept);
     return kept;
   }
 
+  /**
+   * A box's tree, as it starts: the clients of the services whose `call` it
+   * holds, each as registered now, or last.
+   */
   private async contentsOf(record: BoxRecord): Promise<Contents> {
-    const specs = await Promise.all(
-      record.services.map(async ({name, spec: digest}) => {
-        const spec = await this.specs.get(digest);
-        if (spec === undefined) {
-          throw new ConnectError(
-            `fleet: the spec of ${record.id}'s service ${name} is gone from the gateway's home`,
-            Code.DataLoss,
-          );
-        }
-        return spec;
-      }),
-    );
+    const specs = await this.heldSpecs({id: record.owner, box: record.id});
     const image = {
       name: record.image,
       ref: record.imageRef,
@@ -630,38 +771,29 @@ export class FleetGateway {
     });
   }
 
-  private find(id: string): {managed: ManagedBox; record: BoxRecord} {
+  private find(id: string): Kept {
     const kept = this.boxes.get(id);
     if (kept === undefined) throw noBox(id);
     return kept;
   }
 
   /**
-   * Box `id`, which `by` must reach, one its user's; one it does not refused
-   * as a box not known.
+   * Box `id`, which `by` must manage, holding its `fleet:box/<id>`; one it
+   * does not refused as a box not known.
    */
-  private reached(
-    id: string,
-    by: Principal,
-  ): {managed: ManagedBox; record: BoxRecord} {
+  private reached(id: string, by: Principal): Kept {
     const kept = this.find(id);
-    if (kept.record.owner !== by.id) throw noBox(id);
+    if (!this.caps.holds(by, boxCap(id))) throw noBox(id);
     return kept;
   }
 
-  private infoOf({
-    managed,
-    record,
-  }: {
-    managed: ManagedBox;
-    record: BoxRecord;
-  }): Box {
+  private infoOf({managed, record}: Kept): Box {
     return create(BoxSchema, {
       id: record.id,
       image: record.image,
       labels: record.labels,
       env: record.env,
-      services: record.services.map(service => service.name),
+      services: this.heldOf({id: record.owner, box: record.id}).sort(),
       createdAt: timestampFromDate(new Date(record.createdAt)),
       state: managed.state,
       owner: record.owner,

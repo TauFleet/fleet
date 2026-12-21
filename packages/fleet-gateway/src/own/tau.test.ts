@@ -210,14 +210,19 @@ test("the gateway's service tau calls the agents of the tau backends a user reac
   assert.deepEqual(users(bobs), ['bob']);
 });
 
-test("a box made with tau has tau's command and SDK, which call the agents of its owner through tau's fleet adaptor, each backend told the box", async t => {
+test("a box holding tau's call has tau's command and SDK, which call the agents of its owner's backends whose call it holds, through tau's fleet adaptor, each backend told the box and its caps", async t => {
   const {gateway, userOf} = await opened(t);
   const alice = await userOf('alice');
   const alpha = new FakeBackend(agents({hello: 'Say hello.'}));
   await serveBackend(alice.fleet, 'alpha', alpha);
+  await serveBackend(
+    alice.fleet,
+    'beta',
+    new FakeBackend(agents({bye: 'Say bye.'})),
+  );
   const box = await alice.fleet.create({
     labels: {who: 'test'},
-    services: ['tau'],
+    revoke: ['beta:call'],
   });
   await box.start();
   const program = join(
@@ -246,6 +251,7 @@ test("a box made with tau has tau's command and SDK, which call the agents of it
     [from.value.id, from.value.owner, from.value.labels],
     [box.id, 'alice', {who: 'test'}],
   );
+  assert.deepEqual(alpha.callers.at(-1)?.caps, ['call']);
 });
 
 test("tau and fleet are the gateway's own services, which no server serves, listed with their packages' commands", async t => {

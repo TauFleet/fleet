@@ -1,0 +1,163 @@
+# fleet-gateway/caps
+
+What a call of the gateway may do (docs/fleet-gateway/index.md): what its
+principal holds, its **caps**, of what is its user's, and nothing more.
+Each cap is a service's, one of the **classes** its spec declares, the
+gateway's own services, `fleet` and `tau`, among them; the gateway checks
+those of its own and a service's `call`, and tells a service what its caller
+holds of the rest, which the service checks itself. Users are kept apart
+first: no cap reaches another user's boxes or private services.
+
+## Provides
+
+A **holder** is a user, as its clients call, or one of its boxes, as the
+box's programs do (`caps/caps.ts`). A cap is named `<service>:<class>`, a
+**singular** one, or `<service>:<class>/<param>`, an **instance** of a
+**parameterized** class, such as `fleet:box/box-0123456789abcdef`, its param
+any text without whitespace, `/` too; its service by its name as the
+holder's user's names resolve, its own private service, else the public one
+(docs/fleet-gateway/services/index.md).
+
+| Class | Declared by | Whom it is granted as made: admin, user, a box its user makes, a box made for a box | What it lets its holder do |
+|---|---|---|---|
+| `fleet:call` | the gateway | ✓ ✓ ✗ ✗ | Call the gateway's API, its models, and the box API and terminals of the boxes it manages; in a box, the fleet SDK and the command `fleet` (docs/fleet-gateway/fleet.md). |
+| `fleet:box/<id>` | the gateway | to the line of the box's maker, as the box is made | Manage box `<id>`: get, list, watch, start, stop and remove it, call its API and terminals, and grant it caps and revoke them. |
+| `fleet:images.admin` | the gateway | ✓ ✗ ✓ ✓ | Check, admit and forget images. |
+| `fleet:services.public` | the gateway | ✓ ✗ ✓ ✓ | Serve a public service. |
+| `fleet:credentials.public` | the gateway | ✓ ✗ ✓ ✓ | Set and drop the public credentials (docs/fleet-gateway/models.md). |
+| `tau:call` | the gateway | ✓ ✓ ✓ ✓ | Call agents through the gateway's `tau`, those of the tau backends whose `call` it holds; in a box, tau's command and SDK (docs/fleet-gateway/tau.md). |
+| `<service>:call` | every spec; the fleet SDK's `DEFAULT_CALL` unless its definition says another | ✓ ✓ ✓ ✓ by default | Call the service, at `/services/<name>/`; in a box, its client, its package and its commands. |
+| `<service>:<class>` | the service's spec | as it says | What the service says, which it checks. |
+
+What a holder holds is what was **granted** it, each grant written as it is
+made, never worked out as it is asked:
+
+- **A user**, the first time the gateway authenticates it, is granted each
+  singular cap whose class grants its kind: the admin's, for the gateway's
+  admin (docs/fleet-gateway/index.md#users), else a user's. A user that
+  becomes the admin is granted the admin's; one that no longer is loses,
+  with its boxes, each cap of a class that grants the admin and no user,
+  and is granted a user's.
+- **A box**, as it is made, is granted each singular cap whose class grants
+  a box made so, a box its user's client makes, or one made for a box, that
+  its **maker** holds then; then those its request grants, `grant`, each
+  held by its maker and its caller; less those it revokes, `revoke`. Its
+  maker is the box `CreateBoxRequest.maker` names, which its caller
+  manages, else the calling box, for a box's program, else its user; its
+  lineage, `Box.parent` first, is its maker and the maker's lineage. Its
+  maker's **line**, the maker, the boxes it was made for, on up, and its
+  user, is granted its `fleet:box/<id>`.
+- **A class a service declares first** is granted, by its defaults, to each
+  holder there is of the users it serves, as if each were made now, boxes
+  in the order they were made. One declared again, as its server registers
+  again, is granted no more, so what was revoked stays revoked; one its
+  spec no longer declares, or declares of the other kind, is gone, its
+  grants and instances with it. The gateway keeps every class declared, with
+  its defaults, so a user known or a box made while its service is down is
+  granted them too, held once the service is back: a cap counts only while
+  its service is registered.
+- **An instance** is created by its service's server, granted to a holder's
+  line, and destroyed by it, none holding it after; a box removed holds
+  nothing, and its `fleet:box/<id>` is gone.
+
+Who changes what is held:
+
+| Who | May |
+|---|---|
+| A box's manager, holding its `fleet:box/<id>`, its user among them | Grant it a cap the manager holds; revoke any of its; list what it holds. |
+| A service's server, a client of the user whose registration it is | Create and destroy the instances of the service it serves, its own private one by the name, else the public one it serves; grant and revoke that service's caps, of any holder of the users it serves, its own for a private service, every user's for a public one, an instance only to holders of the instance's user. |
+| A user | List its own caps, and those of the boxes it manages. |
+| No one | Change a user's caps but its services' servers, or the gateway, as above. |
+
+A box's clients are worked out as it starts: those of the services whose
+`call` it holds then, each as registered then, or last
+(docs/fleet-gateway/services/index.md), so a `call` granted or revoked takes
+effect at its next start, and a box made before a service first registers
+has its client once it starts after; a service's environment comes only with
+boxes made holding its `call` while it is registered, as it is the
+container's. The gateway refuses a call of a service, `tau` among them, its
+caller does not hold the `call` of, `permission_denied`, and a box it does not
+manage, in its API and the caps', as one not known, `NO_BOX`. A cap revoked
+of a service not registered now is revoked as its service was declared. A
+service is told what its caller
+holds of it, each cap without its service's name, in `Caller.caps`, which the
+fleet SDK's `holds(ctx, cap)` and `needCap(ctx, cap, what)` read; its server
+creates an instance for its caller with `holderOf(ctx)`
+(docs/fleet-gateway/services/index.md).
+
+`fleet.gateway.v1.Caps`, on the gateway's API (packages/fleet-protocol/proto/fleet/gateway/v1/caps.proto):
+
+| Method | What it does |
+|---|---|
+| `Caps.List { holder }` | The caps a holder holds, the caller's own, or a box's it manages, by name, each with what its class lets it do. |
+| `Caps.Grant { holder, cap }`, `Caps.Revoke { holder, cap }` | A cap granted or revoked, as above. |
+| `Caps.Create { cap, holder }`, `Caps.Destroy { cap }` | An instance created, granted to the holder's line, one there already granted to it too; or destroyed. |
+
+```sh
+fleet caps                                  # what one holds
+fleet box create --grant fleet:call         # a box that drives the gateway
+fleet box create --revoke notes:call        # a box without notes' client
+fleet caps grant box-… notes:call           # notes' client from its next start
+fleet caps --box box-…                      # what a box one manages holds
+```
+
+The caps are kept in the fleet home's `caps.json`, mode 0600: each holder's
+grants, each instance and its user, each service declared and its classes
+as last declared, the users the gateway knows, and the admin as last known.
+What it holds of a box with no record, as one removed while the gateway was
+down, is dropped as the gateway opens.
+
+## Design
+
+- **A box is the model's.** Whatever runs in a box may be steered by a
+  prompt, so a box holds what its maker meant it to, and a box made for a
+  box no more than that box: a harness that makes a run's box names the box
+  that submitted the run as its maker, so a run never holds more than its
+  submitter (https://github.com/TauFleet/tau/blob/dev/docs/spec/protocol.md#a-runs-life).
+  A user's own clients are no such risk, and within a user nothing else is
+  refused.
+- **Granted as made, not worked out as asked.** Each default applies at an
+  event, a user known, a box made, a class declared, and is a grant from
+  then on, as any other; so a server that registers again, as its tunnel
+  comes back, undoes no revoke, and what a box holds is what is written,
+  whatever its maker holds later.
+- **Each cap is its service's.** A service declares its classes, its server
+  creates its instances and grants them, and it checks them, told its
+  caller's; the gateway checks its own alone, and every service's `call`.
+  A run's caps are its tau backend's, `<backend>:run/<id>`, as its run's id
+  says, not the gateway's `tau`'s, which carries calls on as from their
+  caller (docs/fleet-gateway/tau.md).
+- **One lineage.** A box made for a box is its child: its maker bounds what
+  it is granted, manages it, and takes it along as it is removed, and a
+  service is told it, `BoxCaller.parents`.
+- **A line holds what is made under it.** An instance is granted to its
+  holder's line, so a box's maker, on up, and its user hold what the box
+  made, and keep it once the box is gone; a box manages the boxes made for
+  it, and theirs, on down.
+- **A grant is its granter's to judge.** A box's manager grants it what it
+  holds, whatever the box's maker holds: it manages every box between. Only
+  as a box is made is what it is granted bounded by its maker, which a
+  harness makes it for.
+- **`call` is a service's client.** Holding a service's `call` is calling
+  it and having its client, so a box's clients are what it may call; by
+  default every box holds every service's `call` but `fleet`'s, unless its
+  maker revokes it.
+
+## Not yet
+
+- A harness says what its run's box holds by granting and revoking as it
+  makes it; hooks of a harness's over a service's defaults wait.
+- A service's environment is the container's, fixed when its box is made,
+  so a `call` granted later brings no environment.
+- An instance whose service never registers again is kept.
+- A box from before the gateway kept caps holds none, its `fleet:box/<id>`
+  among them, so none reaches it: it is not taken in, but removed by hand, its
+  container and its record, `boxes/<id>.json` in the home.
+
+## Built on
+
+- The users and their admin, as the authenticator finds them
+  (docs/fleet-gateway/index.md#users); the boxes' records, with their
+  lineage (`boxes/registry.ts`); the services registered now, and their
+  specs, with their classes
+  (docs/fleet-gateway/services/index.md).

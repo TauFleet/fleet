@@ -1,8 +1,8 @@
 /**
  * The gateway's own service, `tau` (../own/tau.ts), at `/services/tau/`:
  * tau's `Agents` and `Runs`, served by tau's routes, each call checked as from
- * a client the gateway does not trust, then done for who calls, a box made
- * with the service or a client, its principal, as the surface found it.
+ * a client the gateway does not trust, then done for who calls, a box or a
+ * client holding `tau:call`, its principal, as the surface found it.
  * @module @sleepymug/fleet-gateway/api/tau
  */
 

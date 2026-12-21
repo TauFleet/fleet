@@ -6,24 +6,28 @@
  *   plain or TLS, as harnesses and services' servers reach it, each call's
  *   principal found first (../auth/principal.ts): the user its token is of,
  *   as the authenticator finds it, on either alike; a call without one
- *   refused. There: the gateway's own API, `fleet.gateway.v1.Boxes`,
- *   `Images` and `Services`; a box's API at `/boxes/<id>/`, carried to the
- *   helper of the box, which is started, but `Box.Terminal`, which the
- *   gateway serves itself (../api/terminal.ts), each of a box its principal
- *   reaches; a service at `/services/<name>/`, the principal's own, else the
- *   public one, carried to its server, which is told the call is a client's,
- *   and whose, but the gateway's own, `tau`, which it serves itself
- *   (../api/tau.ts); a call of a model, at `/models/messages`, in
- *   pi-messages, pi-ai's own wire (./messages.ts), which refuses a call
- *   without a principal as that wire has it; and a service's tunnel, served
- *   as its principal's, a public service the gateway's admin's.
+ *   refused. There, for a principal holding `fleet:call`
+ *   (../caps/caps.ts): the gateway's own API, `fleet.gateway.v1.Boxes`,
+ *   `Images`, `Services`, `Models` and `Caps`; a box's API at
+ *   `/boxes/<id>/`, carried to the helper of the box, which is started, but
+ *   `Box.Terminal`, which the gateway serves itself (../api/terminal.ts),
+ *   each of a box its principal manages; and a call of a model, at
+ *   `/models/messages`, in pi-messages, pi-ai's own wire (./messages.ts),
+ *   which refuses a call without a principal as that wire has it. A service
+ *   at `/services/<name>/`, the principal's own, else the public one, for
+ *   one holding its `call`, carried to its server, which is told the call
+ *   is a client's, and whose, and the caps it holds of the service, but the
+ *   gateway's own, `tau`, which it serves itself (../api/tau.ts), for one
+ *   holding `tau:call`; and a service's tunnel, served as its principal's,
+ *   registered first, then its caps declared, a public service a holder's
+ *   of `fleet:services.public`.
  * - Its boxes' helpers', in a folder every box mounts: a helper's tunnel,
  *   saying its box's token.
  * - Each box's own, in a folder that box alone mounts, the box's programs'
  *   address of the gateway, each call the box's, the one whose socket it came
- *   on, acting for its owner, as the user does: what the clients' socket
- *   takes but tunnels, a service's server told the box, its labels, its owner
- *   and its lineage as the gateway knows them (docs/fleet-gateway/fleet.md).
+ *   on, of its owner's, doing what it holds: what the clients' socket takes
+ *   but tunnels, a service's server told the box, its labels, its owner and
+ *   its lineage as the gateway knows them (docs/fleet-gateway/fleet.md).
  *
  * Nothing else is taken on either, and what a caller says of fleet's own,
  * in its `fleet-` headers, is said again by the gateway alone.
@@ -64,13 +68,9 @@ import {
 } from '@sleepymug/fleet-protocol/net';
 import {tauRoutes} from '../api/tau.ts';
 import type {Authenticator} from '../auth/authenticator.ts';
-import {
-  needAdmin,
-  PRINCIPAL,
-  type Principal,
-  type User,
-} from '../auth/principal.ts';
+import {PRINCIPAL, type Principal, type User} from '../auth/principal.ts';
 import {boxesRoutes} from '../api/boxes.ts';
+import {capsRoutes} from '../api/caps.ts';
 import {imagesRoutes} from '../api/images.ts';
 import {modelsRoutes} from '../api/models.ts';
 import {servicesRoutes} from '../api/services.ts';
@@ -148,6 +148,7 @@ export async function serve(
       imagesRoutes(gateway)(router);
       servicesRoutes(gateway)(router);
       modelsRoutes(gateway)(router);
+      capsRoutes(gateway)(router);
     },
   });
   // A terminal's box, from its call's path, which the adapter is given
@@ -169,13 +170,35 @@ export async function serve(
       createContextValues().set(PRINCIPAL, principals.get(req as Request)),
   });
   /**
-   * A call of `principal`'s, routed: a service's, as the box's for a box; and,
-   * for a client, or a box made with `fleet`, the models, a terminal, the
-   * gateway's API, or a box's.
+   * A call of `principal`'s, routed: a service's, which needs its `call`, as
+   * the box's for a box; and, for one holding `fleet:call`, the models, a
+   * terminal, the gateway's API, or a box's.
    */
   const route = (principal: Principal, req: Request, res: Response): void => {
     const to = routeOf(req.url ?? '');
     principals.set(req, principal);
+    if (to !== undefined && to.kind !== 'service') {
+      try {
+        gateway.needOwn(principal, 'call', "calling the gateway's API");
+      } catch (error) {
+        if (to.kind === 'models') {
+          // Refused as the models' wire has it.
+          messages(
+            gateway,
+            () => {
+              throw error;
+            },
+            to.path,
+            req,
+            res,
+            log,
+          );
+        } else {
+          refuse(req, res, ConnectError.from(error));
+        }
+        return;
+      }
+    }
     if (to?.kind === 'service') {
       if (to.name === TAU_SERVICE) {
         req.url = to.path;
@@ -222,9 +245,9 @@ export async function serve(
   ): Promise<Principal | undefined> => {
     try {
       const user = await principalFor(authenticator, authorization);
-      return user === undefined
-        ? undefined
-        : {id: user.id, admin: (await authenticator.admin()) === user.id};
+      if (user === undefined) return undefined;
+      await gateway.caps.know(user.id, await authenticator.admin());
+      return {id: user.id};
     } catch (error) {
       log(`could not authenticate: ${messageOf(error)}`);
       throw new ConnectError(
@@ -268,31 +291,14 @@ export async function serve(
    * the socket says the box.
    */
   const fromBox = (id: string, req: Request, res: Response): void => {
-    void (async () => {
-      let admin: string | undefined;
-      try {
-        admin = await authenticator.admin();
-      } catch (error) {
-        log(`could not find the admin: ${messageOf(error)}`);
-        refuse(
-          req,
-          res,
-          new ConnectError(
-            "fleet: the gateway could not find who the call's user is",
-            Code.Internal,
-          ),
-        );
-        return;
-      }
-      let principal: Principal;
-      try {
-        principal = gateway.principalOfBox(id, admin);
-      } catch (error) {
-        refuse(req, res, ConnectError.from(error));
-        return;
-      }
-      route(principal, req, res);
-    })();
+    let principal: Principal;
+    try {
+      principal = gateway.principalOfBox(id);
+    } catch (error) {
+      refuse(req, res, ConnectError.from(error));
+      return;
+    }
+    route(principal, req, res);
   };
   /** A service's server's tunnel, as its principal's. */
   const tunnelOf = (request: TunnelRequest): void => {
@@ -439,9 +445,9 @@ function unauthenticated(): ConnectError {
 }
 
 /**
- * A call of service `name`, at `path` in it, as `principal`'s: from a box, the
- * one the box was made with; from a client, its user's own, else the public
- * one; carried to its server, told who calls.
+ * A call of service `name`, at `path` in it, as `principal`'s, which holds its
+ * `call`: its user's own, else the public one; carried to its server, told
+ * who calls, and the caps it holds of the service.
  */
 function toService(
   gateway: FleetGateway,
@@ -452,12 +458,12 @@ function toService(
   res: Response,
 ): void {
   try {
-    const registration = gateway.serviceFor(name, principal);
+    const {registration, caller} = gateway.serviceFor(name, principal);
     // A token the call says is no server's to see.
     forward(req, res, registration.upstream, {
       path,
       drop: name => fleets(name) || name === 'authorization',
-      headers: {[HEADERS.caller]: gateway.callerFor(principal)},
+      headers: {[HEADERS.caller]: caller},
     });
   } catch (error) {
     refuse(req, res, ConnectError.from(error));
@@ -489,7 +495,8 @@ function toBox(
 /**
  * A service's server's tunnel, on the clients' socket, or over TCP, naming
  * the service and its spec: served as its principal's, a private service's
- * name its user's alone; a public service, an admin's.
+ * name its user's alone; a public service, a holder's of
+ * `fleet:services.public`.
  */
 async function serviceTunnel(
   gateway: FleetGateway,
@@ -510,19 +517,10 @@ async function serviceTunnel(
       name,
       String(request.headers[HEADERS.spec] ?? ''),
     );
-    if (spec.public) needAdmin(principal, 'serving a public service');
-    const owner = principal.id;
-    // Checked again now that the spec is found, so that two servers of one name
-    // cannot both be taken.
-    if (gateway.registrations.taken(spec, owner)) {
-      request.refuse(409, `fleet: another server serves ${name} now`, {
-        [HEADERS.reason]: Reason[Reason.NAME_TAKEN],
-      });
-      return;
+    if (spec.public) {
+      gateway.needOwn(principal, 'publicServices', 'serving a public service');
     }
-    gateway.registrations.register(
-      spec,
-      owner,
+    await gateway.register(spec, principal.id, () =>
       request.accept(TUNNEL_PROTOCOL),
     );
   } catch (error) {

@@ -19,11 +19,14 @@ import type {FileDescriptorSet} from '@bufbuild/protobuf/wkt';
 import type {Client, ConnectRouter} from '@connectrpc/connect';
 import {connectNodeAdapter} from '@connectrpc/connect-node';
 import {
+  type CapClass,
+  CapClassSchema,
   Reason,
   type Services,
   UploadPackageRequestSchema,
 } from '@sleepymug/fleet-protocol/gateway';
 import {
+  CALL_CAP,
   HEADERS,
   TUNNEL_PATH,
   TUNNEL_PROTOCOL,
@@ -34,6 +37,41 @@ import {
   TunnelRefused,
 } from '@sleepymug/fleet-protocol/net';
 import {digestOf, packTree, stagePackage} from '@sleepymug/fleet-protocol/pack';
+
+/**
+ * A class of a service's caps (docs/fleet-gateway/caps.md): singular, one
+ * cap, granted as its `defaults` say, each holder they leave out not, or
+ * `parameterized`, a cap of each param, which the service creates and
+ * destroys.
+ */
+export type CapClassDefinition =
+  | {
+      /** What holding it lets its holder do, in a sentence. */
+      readonly description: string;
+      readonly parameterized?: false;
+      /**
+       * Whom it is granted as made: the gateway's admin, as it becomes the
+       * admin; any other user, as the gateway first knows it; a box its
+       * user's client makes, if its user holds it; one made for a box, if
+       * that box holds it. Each is false unless said.
+       */
+      readonly defaults?: {
+        readonly admin?: boolean;
+        readonly user?: boolean;
+        readonly boxByUser?: boolean;
+        readonly boxByBox?: boolean;
+      };
+    }
+  | {readonly description: string; readonly parameterized: true};
+
+/**
+ * The class every service has unless its definition says its own: `call`,
+ * calling it, and its client in a box, granted to every holder.
+ */
+export const DEFAULT_CALL: CapClassDefinition = {
+  description: 'Calling the service, and its client in a box.',
+  defaults: {admin: true, user: true, boxByUser: true, boxByBox: true},
+};
 
 /** A service, as its server serves it. */
 export interface ServiceDefinition {
@@ -74,11 +112,17 @@ export interface ServiceDefinition {
   client?: string;
   /**
    * Whether it is public, reached from every box and told the user each call
-   * is of, the gateway's admin's to serve; else, by default, private: its
-   * server's user's alone, reached from the boxes that user made, and told
-   * the box.
+   * is of, a holder's of `fleet:services.public` to serve; else, by default,
+   * private: its server's user's alone, reached from that user's boxes, and
+   * told the box.
    */
   public?: boolean;
+  /**
+   * Its classes of caps, by name, which it checks, its calls' callers' told
+   * it (./caller.ts), and creates and grants with the client: `call`, the
+   * gateway's to check, {@link DEFAULT_CALL} unless given.
+   */
+  caps?: Readonly<Record<string, CapClassDefinition>>;
 }
 
 /** A service registered, for as long as its tunnel lasts. */
@@ -120,6 +164,7 @@ export async function serveService(
     commands: definition.commands ?? {},
     client: definition.client ?? '',
     public: definition.public ?? false,
+    caps: capClasses({[CALL_CAP]: DEFAULT_CALL, ...definition.caps}),
   };
   const register = async (): Promise<string> => {
     const {spec, upload} = await services.stage(request);
@@ -215,4 +260,30 @@ async function stage(
     await rm(dir, {recursive: true, force: true});
     throw error;
   }
+}
+
+/** A service's classes of caps, as its spec says them. */
+function capClasses(
+  classes: Readonly<Record<string, CapClassDefinition>>,
+): CapClass[] {
+  return Object.entries(classes)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([name, of]) =>
+      create(CapClassSchema, {
+        name,
+        description: of.description,
+        kind:
+          of.parameterized === true
+            ? {case: 'parameterized', value: {}}
+            : {
+                case: 'singular',
+                value: {
+                  admin: of.defaults?.admin ?? false,
+                  user: of.defaults?.user ?? false,
+                  boxByUser: of.defaults?.boxByUser ?? false,
+                  boxByBox: of.defaults?.boxByBox ?? false,
+                },
+              },
+      }),
+    );
 }

@@ -2,9 +2,10 @@
  * The gateway's models (docs/fleet-gateway/models.md): pi-ai, run in the
  * gateway, with pi-ai's own providers and the custom ones its config names
  * (./providers.ts), and the credentials it keeps (./credentials.ts), each
- * user's own and the public ones, which the admin sets, or which the gateway's
- * own environment gives, as pi-ai's ambient auth. Each scope, the public one
- * and each user's, is a pi-ai `Models` collection of its own, on its own
+ * user's own and the public ones, which a holder of `fleet:credentials.public`
+ * sets, or which the gateway's own environment gives, as pi-ai's ambient
+ * auth. Each scope, the public one and each user's, is a pi-ai `Models`
+ * collection of its own, on its own
  * credentials: the public one sees the gateway's environment, a user's none.
  * A call made by a user uses its own credential for the model's provider,
  * else the public one: it goes to the collection of the scope whose
@@ -276,7 +277,8 @@ export class GatewayModels {
   /**
    * Log `by` in to `provider` with pi-ai's login of it, `interaction` relaying
    * what it tells and asks, and keep the credential it gives: `by`'s own, or
-   * the public one, which only the admin is let set.
+   * the public one, which only a holder of `fleet:credentials.public` is let
+   * set, as its route checks.
    */
   async login(
     by: User,
@@ -318,7 +320,7 @@ export class GatewayModels {
 
   /**
    * Drop `by`'s own credential for `provider`, or the public one, which only
-   * the admin is let drop.
+   * a holder of `fleet:credentials.public` is let drop, as its route checks.
    */
   async logout(by: User, provider: string, isPublic: boolean): Promise<void> {
     const {models} = this.scope(isPublic ? undefined : by.id);
@@ -596,8 +598,8 @@ export class GatewayModels {
 
   /**
    * Whose credential `by`'s calls of `provider` use: its own, if it has one,
-   * else the public one, the admin's or the gateway's environment's, if there
-   * is one.
+   * else the public one, one set with `public` or the gateway's
+   * environment's, if there is one.
    */
   private async sourceOf(
     provider: string,

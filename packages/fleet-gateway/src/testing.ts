@@ -208,7 +208,8 @@ export class TestGateway {
 
   /**
    * A box made with `spec`, as `fleet.create` makes one, and started: with
-   * the services it names, which must be registered now.
+   * its default caps, those `spec.grant` names, less `spec.revoke`, and,
+   * as it starts, the client of each service whose `call` it holds then.
    */
   async box(
     spec: MessageInitShape<typeof CreateBoxRequestSchema> = {},

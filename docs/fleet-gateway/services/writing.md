@@ -73,12 +73,17 @@ messages; a call refused is a `ConnectError`. What fleet adds is who calls:
 - `userOf(ctx)`, the user every call is of, the box's owner or the
   client's user;
 - `callerOf(ctx)`, the caller whoever it is, a box or a client, as the
-  host's own commands are.
+  host's own commands are;
+- `holds(ctx, cap)` and `needCap(ctx, cap, what)`, whether the caller holds
+  a cap of the service's, `<class>` or `<class>/<param>`, and a refusal
+  unless it does; `holderOf(ctx)`, the caller as a holder, to create an
+  instance for (docs/fleet-gateway/caps.md).
 
 The model in a box controls everything in it, so a service checks what a
 box sends, and decides what a box may do by the box the gateway says it
-is: fleet-notes gives each box a notebook of its own, named by its id.
-Every box made with a service can call it.
+is, and the caps it holds of the service: fleet-notes gives each box a
+notebook of its own, named by its id. Every box holding a service's `call`
+(docs/fleet-gateway/caps.md) can call it.
 
 ```ts
 routes: router =>
@@ -105,6 +110,16 @@ export function notesService(notebooks: Notebooks): ServiceDefinition {
 }
 ```
 
+`caps` declares the service's classes of caps beside `call`, by name: a
+singular one, `{ description, defaults }`, granted to the holders its
+`defaults` say as each is made, `admin`, `user`, `boxByUser` and
+`boxByBox`, each false unless said; or a parameterized one, `{ description,
+parameterized: true }`, whose instances its server creates with the
+client's `fleet.caps.create({ cap: '<service>:<class>/<param>', holder:
+holderOf(ctx) })`, granted to the caller and its line, and destroys with
+`fleet.caps.destroy`. `call` is the SDK's `DEFAULT_CALL`, every holder's,
+unless `caps.call` says another (docs/fleet-gateway/caps.md).
+
 A service with programs of its own for a box gives `package`, a node
 package installed where the server runs, which the gateway copies into
 each box at `/fleet/services/<name>`, its `bin` on the PATH:
@@ -120,7 +135,9 @@ tau backend (docs/fleet-gateway/tau.md): its `services` include
 `Agents` and `Runs` of `@sleepymug/tau/rpc`, its schema and routes tau's,
 `descriptors()` and `routes(backendOf)`, or a schema and routes of its own
 that hold them. Its `backendOf` reads who calls with `callerOf(ctx)`, as any
-service's routes do.
+service's routes do, and the runs a caller reaches by the caps it holds,
+`run/<id>`, as tau has a run its submitter's
+(https://github.com/TauFleet/tau/blob/dev/docs/spec/protocol.md#a-runs-life).
 
 ## The server
 
@@ -144,14 +161,14 @@ gateway's socket.
 
 `src/notes.test.ts` (https://github.com/TauFleet/notes/blob/main/src/notes.test.ts): a gateway of the
 test's own, `TestGateway` (docs/fleet-gateway/index.md), serves the service as its
-server does, and a box made with it runs a program that imports its
-client, as an agent's would.
+server does, and a box, holding its `call` as every box does, runs a
+program that imports its client, as an agent's would.
 
 ```ts
 const gateway = await TestGateway.open()
 t.after(() => gateway.close())
 await gateway.fleet.serve(notesService(new Notebooks()))
-const box = await gateway.box({ services: ['notes'] })
+const box = await gateway.box()
 assert.equal(await box.run("import { notes } from '@fleet/notes'; console.log((await notes.add({ text: 'hi' })).id)"), '1\n')
 ```
 
@@ -161,11 +178,11 @@ the test's user.
 ## Running it
 
 With the gateway running, `fleet-gateway`, and the server, `my-notes`, a box
-made with the service has its client:
+made then holds its `call`, and has its client:
 
 ```
 $ fleet service list
-$ fleet box create --service notes
+$ fleet box create
 $ fleet box sh <box>
 # cat /fleet/README.md
 ```
@@ -175,11 +192,11 @@ $ fleet box sh <box>
 - **A service keeps its state where it chooses**: fleet gives it no place,
   the gateway's home being the gateway's own. fleet-notes, a demo, keeps
   its notebooks in memory.
-- **A box's services are fixed when it is made**, each with its spec then:
-  a schema changed reaches the boxes made after its server serves it, and
-  a box made before calls the server with the client it has. Keep the
-  schema compatible, as protobuf has it, `buf breaking` against the last
-  release.
+- **A box's clients are its services' as it starts**
+  (docs/fleet-gateway/services/index.md): a schema changed reaches the boxes
+  started after its server serves it, and a box started before calls the
+  server with the client it has. Keep the schema compatible, as protobuf
+  has it, `buf breaking` against the last release.
 - **One server a name.** A second server of a name another serves is
   refused, `NAME_TAKEN`; a server under work serves to a gateway of its
   own: `fleet-gateway` with `$FLEET_HOME` a folder of its own, and the server

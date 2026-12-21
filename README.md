@@ -9,7 +9,10 @@ service, `tau`: those of the services that serve tau's API
 ([docs/fleet-gateway/tau.md](docs/fleet-gateway/tau.md)); and models, for
 its users, with pi-ai, which it runs, and the credentials it keeps, each
 user's own and the public ones, over pi-ai's own wire, pi-messages
-([docs/fleet-gateway/models.md](docs/fleet-gateway/models.md)).
+([docs/fleet-gateway/models.md](docs/fleet-gateway/models.md)). What each
+call may do is what its caller holds, its caps, each a service's, which a
+box is granted as it is made
+([docs/fleet-gateway/caps.md](docs/fleet-gateway/caps.md)).
 
 | Package | What it is | Docs |
 |---|---|---|

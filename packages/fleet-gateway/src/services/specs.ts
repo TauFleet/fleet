@@ -19,9 +19,13 @@ import {toBinary} from '@bufbuild/protobuf';
 import {FileDescriptorSetSchema} from '@bufbuild/protobuf/wkt';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {generateClient, GENERATOR, SchemaError} from '../codegen/index.ts';
-import type {StageServiceRequest} from '@sleepymug/fleet-protocol/gateway';
+import type {
+  CapClass,
+  StageServiceRequest,
+} from '@sleepymug/fleet-protocol/gateway';
 import {boxLayout, clientPackage} from '@sleepymug/fleet-protocol/layout';
-import {SERVICE_NAME} from '@sleepymug/fleet-protocol/wire';
+import {CALL_CAP, SERVICE_NAME} from '@sleepymug/fleet-protocol/wire';
+import {checkClasses, type CapClassSpec} from '../caps/caps.ts';
 import type {Store} from '../store.ts';
 
 /** A spec, as the gateway keeps it. */
@@ -55,6 +59,8 @@ export interface Spec {
    * is of; else private, its server's user's alone.
    */
   readonly public: boolean;
+  /** Its classes of caps, each once, by name, as declared. */
+  readonly caps: readonly CapClassSpec[];
 }
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
@@ -87,6 +93,13 @@ export class Specs {
       client,
       public: isPublic,
     } = request;
+    const caps = request.caps.map(classOf);
+    checkClasses(caps);
+    if (caps.find(({name}) => name === CALL_CAP)?.defaults === undefined) {
+      throw invalid(
+        `${name} declares no singular class of caps ${CALL_CAP}, which the gateway checks, as the fleet SDK declares it`,
+      );
+    }
     if (!SERVICE_NAME.test(name)) {
       throw invalid(
         `${JSON.stringify(name)} is no service's name: lowercase letters, digits and hyphens, a letter first`,
@@ -127,6 +140,7 @@ export class Specs {
           commands: sortedCommands,
           client,
           public: isPublic,
+          caps,
           generator: GENERATOR,
         }),
       )
@@ -167,6 +181,7 @@ export class Specs {
       client,
       generated,
       public: isPublic,
+      caps,
     };
     await mkdir(this.dir, {recursive: true, mode: 0o700});
     await writeFile(join(this.dir, `${digest}.binpb`), schemaBytes);
@@ -275,4 +290,20 @@ function sorted(
 
 function invalid(message: string): ConnectError {
   return new ConnectError(`fleet: ${message}`, Code.InvalidArgument);
+}
+
+/** A class of caps, as a spec declares it in protobuf. */
+function classOf({name, description, kind}: CapClass): CapClassSpec {
+  switch (kind.case) {
+    case 'singular': {
+      const {admin, user, boxByUser, boxByBox} = kind.value;
+      return {name, description, defaults: {admin, user, boxByUser, boxByBox}};
+    }
+    case 'parameterized':
+      return {name, description};
+    default:
+      throw invalid(
+        `the class of caps ${name} says neither singular nor parameterized`,
+      );
+  }
 }

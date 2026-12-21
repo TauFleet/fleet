@@ -12,8 +12,8 @@ export interface Authenticator {
   /** The user `token` is of, or undefined if it is none's. */
   authenticate(token: string): Promise<User | undefined>;
   /**
-   * The gateway's admin, by its id, the one user that changes what every user
-   * shares; undefined for none.
+   * The gateway's admin, by its id, the one user granted the admin's caps,
+   * those that change what every user shares; undefined for none.
    */
   admin(): Promise<string | undefined>;
 }

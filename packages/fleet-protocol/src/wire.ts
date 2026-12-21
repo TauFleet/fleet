@@ -87,12 +87,58 @@ export function tokenOf(authorization: string | undefined): string {
 export const SERVICE_NAME: RegExp = /^[a-z][a-z0-9-]*$/u;
 
 /**
- * The gateway's own service `fleet`, which no server serves: a box made with
- * it has the fleet SDK and the command `fleet`, and its programs call the
- * gateway's API, its models and the box API of the boxes the box made, on the
- * box's own socket, as the box.
+ * The gateway's own service `fleet`, which no server serves: a box holding
+ * its `call` has the fleet SDK and the command `fleet`, and its programs call
+ * the gateway's API, its models and the box API of the boxes the box manages,
+ * on the box's own socket, as the box.
  */
 export const FLEET_SERVICE = 'fleet';
+
+/**
+ * A class of caps' name in its service: lowercase letters, digits, `.`, `_`
+ * and `-`, a letter first.
+ */
+export const CAP_CLASS: RegExp = /^[a-z][a-z0-9._-]{0,63}$/u;
+
+/** A service's own class `call`: calling it, and its client in a box. */
+export const CALL_CAP = 'call';
+
+/** A cap, by its parts: its service, its class, and its param, if any. */
+export interface CapName {
+  readonly service: string;
+  readonly class: string;
+  readonly param?: string;
+}
+
+/**
+ * The cap `name` names, `<service>:<class>` or `<service>:<class>/<param>`,
+ * its param not empty, any text without whitespace, `/` too; undefined for a
+ * name of none.
+ */
+export function parseCap(name: string): CapName | undefined {
+  const colon = name.indexOf(':');
+  if (colon < 0) return undefined;
+  const service = name.slice(0, colon);
+  const rest = name.slice(colon + 1);
+  const slash = rest.indexOf('/');
+  const of = slash < 0 ? rest : rest.slice(0, slash);
+  const param = slash < 0 ? undefined : rest.slice(slash + 1);
+  if (
+    !SERVICE_NAME.test(service) ||
+    !CAP_CLASS.test(of) ||
+    (param !== undefined && !/^\S+$/u.test(param))
+  ) {
+    return undefined;
+  }
+  return param === undefined
+    ? {service, class: of}
+    : {service, class: of, param};
+}
+
+/** A cap's name, as {@link parseCap} reads it. */
+export function capName({service, class: of, param}: CapName): string {
+  return param === undefined ? `${service}:${of}` : `${service}:${of}/${param}`;
+}
 
 /** A box's id: `box-` and 16 hex digits. */
 export const BOX_ID: RegExp = /^box-[0-9a-f]{16}$/u;

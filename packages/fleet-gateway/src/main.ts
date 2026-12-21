@@ -71,9 +71,10 @@ says a user's token.
 
 --auth names the authenticator, which finds the user a token is of: file,
 the users in users.json in the home, or in the file it names. Each user
-reaches its own boxes, services and credentials alone, its boxes acting as
-it; the admin, one user, alone admits images and serves and sets what every
-user shares, the public services and credentials. init makes <user>, this
+reaches its own boxes, services and credentials alone, each call doing what
+its caller holds, its caps; the admin, one user, is granted the admin's,
+admitting images and serving and setting what every user shares, the
+public services and credentials, as are its boxes. init makes <user>, this
 machine's user's name unless given, the admin, unless another is, and a
 token of its, and writes the client config, $FLEET_CONFIG or
 ~/.config/fleet/config.yaml, saying fleet.sock and that token, so that
