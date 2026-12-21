@@ -4,20 +4,24 @@
 // configs alike, so that nothing of this machine's own, ~/.fleet or
 // ~/.config, is read or written: its boxes Docker's, unless --driver says
 // local. What each step of a case took is printed as it ends, then a table of
-// them all, and, with --json, written to a file, with the commit and the
-// driver, to compare one run with another.
+// them all, and, with --json, written to a file, with what the run measured
+// and the driver, to compare one run with another.
 //
-//   pnpm perf [<case> …] [--driver docker|local] [--json <file>] [--keep]
+//   pnpm perf [<case> …] [--target checkout|installed|<dir>]
+//             [--driver docker|local] [--json <file>] [--keep]
 //             [--profile <dir>] [--box-env <k>=<v> …] [--image <image>]
 //             [<a case's options> …]
 //
-// Every case without one named; --keep leaves the home, and the gateway's log
+// Every case without one named, each this checkout's; --target is what they
+// measure, the gateway, its helper and the SDK alike, this checkout's unless
+// it says the installed commands or a folder (./target.mjs); --keep leaves the home, and the gateway's log
 // in it, once the run ends; --profile writes CPU profiles of the client, the
 // gateway and the boxes' helpers to a folder, the local driver's helpers
 // alone, which run on this machine (./profile.mjs); --box-env sets a
 // variable of each box's, its helper's too; --image admits an image, as the
 // compatibility check passes it, and makes the boxes from it in place of the
-// gateway's own. `pnpm build` makes what it runs.
+// gateway's own. `pnpm build` makes what this checkout runs; another target
+// runs as it was last built or installed.
 import {execFileSync, spawn} from 'node:child_process';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -25,14 +29,15 @@ import {join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import copy from './copy.mjs';
 import {profileClient, profileOptions, reportProfiles} from './profile.mjs';
+import {describeTarget, resolveTarget} from './target.mjs';
 
 /** The cases, by name: each a module's default export (./copy.mjs). */
 const CASES = Object.fromEntries([copy].map(c => [c.name, c]));
 
 const root = join(import.meta.dirname, '..', '..');
-const GATEWAY = join(root, 'packages/fleet-gateway/lib/main.js');
 
 const COMMON = {
+  target: {type: 'string', default: 'checkout'},
   driver: {type: 'string', default: 'docker'},
   json: {type: 'string'},
   keep: {type: 'boolean', default: false},
@@ -44,7 +49,7 @@ const COMMON = {
 
 function usage() {
   const lines = [
-    'usage: pnpm perf [<case> …] [--driver docker|local] [--json <file>] [--keep] [--profile <dir>] [--box-env <k>=<v> …] [--image <image>] [<option> …]',
+    'usage: pnpm perf [<case> …] [--target checkout|installed|<dir>] [--driver docker|local] [--json <file>] [--keep] [--profile <dir>] [--box-env <k>=<v> …] [--image <image>] [<option> …]',
     '',
     ...Object.values(CASES).flatMap(c => [
       `${c.name}: ${c.about}`,
@@ -105,8 +110,18 @@ Object.assign(process.env, {
 for (const name of ['FLEET_ADDRESS', 'FLEET_TOKEN']) delete process.env[name];
 const log = join(home, 'gateway.log');
 
+let target;
+try {
+  target = await resolveTarget(values.target, root);
+} catch (error) {
+  console.error(error.message);
+  await rm(home, {recursive: true, force: true});
+  process.exit(2);
+}
+const [gatewayCommand, ...gatewayArgs] = target.gateway;
+
 // The SDK, imported once the environment says the run's home.
-const {Fleet} = await import('@sleepymug/fleet');
+const {Fleet} = await import(target.sdk);
 
 /** The resident memory of a process, in bytes, as Linux says it now. */
 async function rssOf(pid) {
@@ -147,10 +162,10 @@ process.once('SIGINT', () => {
 
 /** The gateway, started in the run's home, once it answers. */
 async function startGateway() {
-  execFileSync(process.execPath, [GATEWAY, 'init'], {stdio: 'ignore'});
+  execFileSync(gatewayCommand, [...gatewayArgs, 'init'], {stdio: 'ignore'});
   const {openSync} = await import('node:fs');
   const out = openSync(log, 'a');
-  gateway = spawn(process.execPath, [GATEWAY, '--driver', values.driver], {
+  gateway = spawn(gatewayCommand, [...gatewayArgs, '--driver', values.driver], {
     stdio: ['ignore', out, out],
   });
   const deadline = Date.now() + 60_000;
@@ -263,6 +278,7 @@ let failed = false;
 let stopProfile;
 try {
   console.log(`== perf in ${home}, driver ${values.driver}`);
+  console.log(`== target ${values.target}: ${describeTarget(target)}`);
   if (profile !== undefined) {
     await mkdir(profile, {recursive: true});
     process.env.NODE_OPTIONS = profileOptions(profile);
@@ -291,14 +307,16 @@ try {
 } finally {
   if (results.length > 0) console.log(`\n${table()}`);
   if (values.json !== undefined && results.length > 0) {
-    const commit = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root})
+    // The cases' own commit, beside what they measured.
+    const cases = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root})
       .toString()
       .trim();
     await writeFile(
       values.json,
       `${JSON.stringify(
         {
-          commit,
+          target: {spec: target.spec, packages: target.packages},
+          cases,
           driver: values.driver,
           node: process.version,
           at: new Date().toISOString(),
