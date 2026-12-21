@@ -5,8 +5,7 @@
  * an archive unpacked into a folder, by the system's tar, which keeps what
  * the folder holds unless the archive replaces it. Unpacking never writes
  * outside the folder through an entry's name or a symlink the archive makes;
- * through one the folder already has, it writes when told to follow them, as
- * into a box's own folders, and otherwise does what the tar does, which is
+ * through one the folder already has, it does what the tar does, which is
  * left unsaid: one who cares unpacks into a folder of their own.
  * @module @sleepymug/fleet-protocol/pack/tree
  */
@@ -122,8 +121,8 @@ export interface UnpackOptions {
   /** What the archive is, as a refusal names it. */
   what?: string;
   /**
-   * Write through the symlinks the folder already has, to folders, as into a
-   * box's own folders; GNU tar's alone does.
+   * @deprecated Ignored: what unpacking does through the symlinks the folder
+   *     already has is the system's tar's, and left unsaid.
    */
   followLinks?: boolean;
 }
@@ -132,9 +131,10 @@ export interface UnpackOptions {
  * Unpack an archive into `dir`, made if it is missing, by the system's tar:
  * each entry in place of what is at its path, and what is there and not in
  * the archive kept. A file or a folder has its mode as the archive says, a
- * folder's set once everything in it is written, and no entry its owner.
- * @throws when the tar fails, as for an entry whose name leaves the folder,
- *     or an archive cut short, saying what it said.
+ * folder's set once everything in it is written, and no entry its owner,
+ * as GNU's, BSD's and busybox's tar alike take `-x -o -p`.
+ * @throws when the tar fails, as for an archive cut short, or a symlink the
+ *     archive makes and then writes through, saying what it said.
  */
 export async function unpackTree(
   bytes: AsyncIterable<Uint8Array>,
@@ -143,16 +143,7 @@ export async function unpackTree(
 ): Promise<void> {
   await mkdir(dir, {recursive: true});
   const tar = runTar(
-    [
-      '-x',
-      '-f',
-      '-',
-      '-C',
-      dir,
-      '--no-same-owner',
-      '-p',
-      ...(options.followLinks === true ? ['--keep-directory-symlink'] : []),
-    ],
+    ['-x', '-o', '-p', '-f', '-', '-C', dir],
     `unpacking ${options.what ?? 'an archive'} into ${dir}`,
   );
   const stdin = tar.child.stdin as Writable;

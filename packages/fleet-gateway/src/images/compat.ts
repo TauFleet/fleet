@@ -8,8 +8,8 @@
  * found as a box runs it, through the image's entrypoint. The gateway
  * copies the helper into each box, whose Node the image's is, as new as
  * fleet-box's `engines` asks; the driver's terminals need `sh` and `kill`
- * (../boxes/docker.ts); and the helper copies trees with GNU tar
- * (@sleepymug/fleet-protocol/pack).
+ * (../boxes/docker.ts); and the helper copies trees with `tar`, any of GNU's,
+ * BSD's or busybox's (@sleepymug/fleet-protocol/pack).
  * @module @sleepymug/fleet-gateway/images/compat
  */
 
@@ -128,17 +128,16 @@ const REQUIREMENTS: readonly Requirement[] = [
     },
   },
   {
-    // The helper copies trees with it, writing through the box's own
-    // symlinks as GNU tar's --keep-directory-symlink does.
+    // The helper copies trees with it.
     name: 'tar',
-    needs: () => 'GNU tar on the PATH',
+    needs: () => 'tar on the PATH',
     check: ({probe}) => {
       const fields = probe.ran ? fieldsOf(probe.stdout) : {};
       const tar = fields.tar ?? '';
       const version = fields.tarversion ?? '';
       if (tar === '') return {met: false, found: 'none'};
       return {
-        met: version.includes('GNU tar'),
+        met: true,
         found: `${version || 'no version'} at ${tar}`,
       };
     },

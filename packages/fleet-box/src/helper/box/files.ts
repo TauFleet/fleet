@@ -410,8 +410,8 @@ export async function move({from, to}: RenameRequest): Promise<object> {
 }
 
 /**
- * Unpack the archive the requests carry into the folder the first names,
- * through the box's own symlinks.
+ * Unpack the archive the requests carry into the folder the first names, by
+ * the image's tar.
  */
 export async function put(
   requests: AsyncIterable<PutRequest>,
@@ -438,7 +438,6 @@ export async function put(
   try {
     await unpackTree(chunks(), at, {
       what: `the archive put in ${at}`,
-      followLinks: true,
     });
     return {};
   } catch (error) {

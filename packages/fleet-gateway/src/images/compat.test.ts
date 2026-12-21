@@ -18,7 +18,7 @@ test("the oldest Node is fleet-box's engines' own", () => {
   assert.equal(NODE_FLOOR, '22.18');
 });
 
-test('an image with its platform, sh, kill, bash, GNU tar, a Node new enough and the helper running on it meets every requirement', () => {
+test('an image with its platform, sh, kill, bash, tar, a Node new enough and the helper running on it meets every requirement', () => {
   const probe = {
     ran: true as const,
     stdout:
@@ -55,7 +55,7 @@ test('an image with its platform, sh, kill, bash, GNU tar, a Node new enough and
       {
         name: 'tar',
         met: true,
-        needs: 'GNU tar on the PATH',
+        needs: 'tar on the PATH',
         found: 'tar (GNU tar) 1.35 at /usr/bin/tar',
       },
       {
@@ -109,7 +109,7 @@ test("an image's entrypoint that runs the helper as root, as its arguments, meet
   });
 });
 
-test('the check says what an image lacks: its platform, a Node new enough, kill, bash, GNU tar, sh itself, or a helper that runs as a box runs it', () => {
+test('the check says what an image lacks: its platform, a Node new enough, kill, bash, tar, sh itself, or a helper that runs as a box runs it', () => {
   const unmet = (facts: Parameters<typeof checkImage>[0]) =>
     checkImage(facts)
       .filter(requirement => !requirement.met)
@@ -120,8 +120,7 @@ test('the check says what an image lacks: its platform, a Node new enough, kill,
       image: {...IMAGE, arch: 'arm64'},
       probe: {
         ran: true,
-        stdout:
-          'node=/usr/bin/node\nkill=\nversion=v20.11.0\ntar=/bin/tar\ntarversion=tar (busybox) 1.36.1',
+        stdout: 'node=/usr/bin/node\nkill=\nversion=v20.11.0',
       },
       helper: {
         ran: false,
@@ -134,7 +133,7 @@ test('the check says what an image lacks: its platform, a Node new enough, kill,
       'platform: linux/arm64',
       'kill: none',
       'bash: none',
-      'tar: tar (busybox) 1.36.1 at /bin/tar',
+      'tar: none',
       'node: v20.11.0 at /usr/bin/node',
       'helper: failed: /usr/bin/node:1 ^ SyntaxError: Invalid or unexpected token Node.js v20.11.0',
     ],

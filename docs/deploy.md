@@ -15,7 +15,7 @@ users (docs/fleet-gateway/index.md); and its clients' command, `fleet`.
   socket, which its programs dial (docs/fleet-gateway/index.md), so Docker's
   server must be the host's own, not a remote one or Docker Desktop's VM.
 - Node 22.18 or later, and npm or pnpm.
-- `tar` on the PATH, GNU's or BSD's, as on every machine a client of the
+- `tar` on the PATH, GNU's, BSD's or busybox's, as on every machine a client of the
   gateway copies trees on, the gateway's packages coming in through it too
   (docs/fleet-protocol/pack.md).
 
@@ -78,7 +78,7 @@ users (docs/fleet-gateway/index.md); and its clients' command, `fleet`.
 
 ## Images
 
-Any image with `/bin/sh`, and `kill`, `bash`, GNU `tar` and Node 22.18 or
+Any image with `/bin/sh`, and `kill`, `bash`, `tar` and Node 22.18 or
 later on its PATH, for Docker's platform, may be admitted beside the gateway's own, by a
 name a box is made with (docs/fleet/cli/index.md), once the gateway runs, by
 an admin:
