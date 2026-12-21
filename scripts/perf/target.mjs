@@ -54,10 +54,16 @@ async function packageHolding(file, name) {
   throw new Error(`fleet perf: ${file} is in no package ${name}`);
 }
 
-/** Where `command` is on the PATH, as the shell would find it. */
+/**
+ * Where `command` is on the PATH, as the shell would find it, passing over a
+ * project's own node_modules/.bin, which a package manager's script puts
+ * first: what it has is that project's, not installed.
+ */
 async function onPath(command) {
   for (const dir of (process.env.PATH ?? '').split(delimiter)) {
-    if (dir === '') continue;
+    if (dir === '' || /(^|[/\\])node_modules[/\\]\.bin[/\\]?$/u.test(dir)) {
+      continue;
+    }
     const path = join(dir, command);
     try {
       await access(path, constants.X_OK);
@@ -82,7 +88,8 @@ async function commandTarget(path) {
       `fleet perf: ${path} is neither a symlink nor a pnpm shim, so its package is unknown`,
     );
   }
-  return realpath(target.trim());
+  // A target relative to the shim's own folder, as a project's local shim has.
+  return realpath(resolve(dirname(path), target.trim()));
 }
 
 /** The fleet checkout `dir` is, or a workspace's, its fleet/; none else. */
