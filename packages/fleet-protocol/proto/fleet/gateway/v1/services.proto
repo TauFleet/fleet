@@ -20,6 +20,11 @@ service Services {
   rpc Upload(stream UploadPackageRequest) returns (UploadPackageResponse);
   // The services registered now, by name.
   rpc List(ListServicesRequest) returns (ListServicesResponse);
+  // Forget a service that is not registered now, and every cap of it that
+  // anyone holds: the caller's own, private, by the name, else the public
+  // one, a holder's of `fleet:services.public` to forget. Registered again,
+  // it is a service the gateway has not known. A client's alone.
+  rpc Forget(ForgetServiceRequest) returns (ForgetServiceResponse);
 }
 
 message StageServiceRequest {
@@ -83,6 +88,12 @@ message ListServicesRequest {}
 message ListServicesResponse {
   repeated Service services = 1;
 }
+
+message ForgetServiceRequest {
+  string name = 1;
+}
+
+message ForgetServiceResponse {}
 
 // A service, as the gateway has it.
 message Service {

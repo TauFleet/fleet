@@ -612,25 +612,64 @@ export class FleetGateway {
   }
 
   /**
+   * Forget the service `name`, not registered now, as `by` asks, a client,
+   * with every cap of it held: its own private one by the name, else the
+   * public one, which a holder of `fleet:services.public` forgets.
+   */
+  async forget(by: Principal, name: string): Promise<void> {
+    if (by.box !== undefined) {
+      throw new ConnectError(
+        "fleet: a service is a client's to forget, as it is to serve, not a box's",
+        Code.PermissionDenied,
+      );
+    }
+    if (isOwn(name)) throw ownService(name);
+    const mine = {service: name, user: by.id};
+    const isMine = this.caps.knows(mine);
+    if (!isMine && !this.caps.knows({service: name})) {
+      throw noService(`no service ${name} is known`);
+    }
+    if (!isMine) {
+      this.needOwn(by, 'publicServices', 'forgetting a public service');
+    }
+    const registration = isMine
+      ? this.registrations.findPrivate(name, by.id)
+      : this.registrations.findPublic(name);
+    if (registration !== undefined) {
+      throw new ConnectError(
+        `fleet: ${name} is registered now; stop its server first`,
+        Code.FailedPrecondition,
+      );
+    }
+    await this.caps.forget(isMine ? mine : {service: name});
+    this.deps.platform.log(
+      `forgot ${name}, ${isMine ? `${by.id}'s own` : 'public'}`,
+    );
+  }
+
+  /**
    * The gateway's service `tau` for a call from `by`: its agents those of the
    * tau backends its user's names resolve to whose `call` it holds, each call
-   * carried on as from the caller, told the caps it holds of the backend.
+   * carried on as from the caller, told the caps it holds of the backend; one
+   * not registered now, a backend by its spec then, is there still, away.
    */
   tauFor(by: Principal): Backend {
     this.caps.need(by, callOf(TAU_SERVICE), 'calling tau');
-    return tauFor(() =>
-      this.registrations
-        .resolved(by.id)
-        .filter(
-          ({spec}) =>
-            isTauBackend(spec.services) &&
-            this.caps.holds(by, callOf(spec.name)),
-        )
-        .map(registration => ({
-          registration,
-          caller: this.callerFor(by, spaceOf(registration)),
-        })),
-    );
+    return tauFor(async () => {
+      const backends = await Promise.all(
+        this.caps.callsOf(by).map(async ({service: name, spec: digest}) => {
+          const registration = this.registrations.resolve(name, by.id);
+          const spec =
+            registration?.spec ??
+            (digest === undefined ? undefined : await this.specs.get(digest));
+          if (spec === undefined || !isTauBackend(spec.services)) return [];
+          if (registration === undefined) return [{name}];
+          const caller = this.callerFor(by, spaceOf(registration));
+          return [{name, there: {upstream: registration.upstream, caller}}];
+        }),
+      );
+      return backends.flat();
+    });
   }
 
   /**

@@ -21,11 +21,11 @@ not trust, and served by tau's router, for a caller holding `tau:call`
 
 | Method | What the gateway does |
 |---|---|
-| `Agents.List` | Lists the agents of every tau backend the caller reaches, by name. |
+| `Agents.List` | Lists the agents of every tau backend the caller reaches, by name, and what the list is missing, as a backend that is away. |
 | `Agents.Describe` | Describes the agent of the name, asking each backend. |
 | `Runs.Submit` | Starts a run of the agent of the name on its backend, its id `<backend>/<id>`. |
 | `Runs.Status`, `Result`, `Trace`, `Release` | Carries the call to the backend the run's id names. |
-| `Runs.List` | Lists the runs of every tau backend the caller reaches. |
+| `Runs.List` | Lists the runs of every tau backend the caller reaches, and what the list is missing. |
 
 A service is a tau backend when its spec says it serves both
 `tau.v1.Agents` and `tau.v1.Runs` (docs/fleet-gateway/services/index.md):
@@ -61,10 +61,14 @@ README says of them is tau's, `FLEET_BOX_CLIENT` of `@sleepymug/tau/fleet`
 - **The backends a caller reaches** are those its names resolve to, as a
   service's name resolves (docs/fleet-gateway/services/index.md): its user's
   own, else the public one, a box's user its owner, whose `call` it holds.
-  They are found again for each call: the gateway keeps nothing of them,
-  nor of runs. So a run whose backend is not registered now, as while its
-  server or the gateway restarts, is `unavailable`, not unknown, and tau's
-  client waits for it.
+  They are found again for each call, the gateway keeping nothing of runs.
+  One not registered now, as while its server or the gateway restarts, is
+  among them, by the caps and the spec the gateway keeps of it, and is
+  **away**: a run of its is `unavailable`, not unknown, so tau's client waits
+  for it, and the lists say they are missing it. A run of a backend the
+  caller does not reach, one never registered, one whose `call` the caller
+  does not hold, or one forgotten (docs/fleet-gateway/caps.md), is
+  `not_found`, and is waited for by none.
 - **The router's semantics** are tau's (one catalog by name, a name two
   backends give calling neither, a run's id `<backend>/<id>`, what a backend
   sends checked, archives carried as they come), and its failures go to the

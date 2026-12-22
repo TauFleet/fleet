@@ -298,6 +298,7 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
 | `Services.Stage { name, description, schema, services, package, env, public, caps }` | Stage a service's spec, private or public, a tau backend if it serves tau's API (docs/fleet-gateway/tau.md), with its classes of caps: check it, make its client, keep both; answer its digest, and whether the package is to be uploaded. `tau` and `fleet` are the gateway's own, which none stages. |
 | `Services.Upload`, a stream | Take in a package: its digest, then its tar archive. |
 | `Services.List {}` | The services registered now, the gateway's own `tau` and `fleet` among them. |
+| `Services.Forget { name }` | Forget a service not registered now, a client's own, else the public one, with every cap of it held (docs/fleet-gateway/caps.md). |
 | `Models.List {}`, `Models.Providers {}` | The models the caller can use now; every provider, and whose credential the caller's calls of it use (docs/fleet-gateway/models.md). |
 | `Models.Login`, a stream each way, `Models.Logout { provider, public }` | pi-ai's login of a provider, relayed, keeping the caller's own credential, or the public one, a holder's of `fleet:credentials.public`; a credential dropped. |
 | `Caps.List`, `Grant`, `Revoke`, `Create`, `Destroy` | The caps a holder holds, granted and revoked, and a service's instances created and destroyed (docs/fleet-gateway/caps.md). |

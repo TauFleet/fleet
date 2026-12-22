@@ -33,7 +33,7 @@ await fleet.close()                                      // what the client held
 | Member | What it does |
 |---|---|
 | `Fleet.connect({ address?, token?, log? })` | Connect to the gateway at its address, or at `address`, a socket's path or a URL, `http://host:port` or `https://host:port`, which must answer now, else `FleetUnreachable`; saying `token`, a user's, on every call and tunnel, or the token said with its address, none with `address` given ([Design](#design)); a refusal is the gateway's `ConnectError`, as `unauthenticated` for a token the gateway knows no user by; `log` is told what goes wrong outside a call, as a tunnel lost. |
-| `boxes`, `images`, `services`, `caps` | The gateway's own API, `fleet.gateway.v1.Boxes`, `Images`, `Services` and `Caps`, as Connect clients: `caps.list`, `grant`, `revoke`, `create` and `destroy` (docs/fleet-gateway/caps.md). |
+| `boxes`, `images`, `services`, `caps` | The gateway's own API, `fleet.gateway.v1.Boxes`, `Images`, `Services` and `Caps`, as Connect clients: `caps.list`, `grant`, `revoke`, `create` and `destroy` (docs/fleet-gateway/caps.md); `services.forget`, a service that will not be back. |
 | `models` | The gateway's models, a `FleetModels` ([Models](#models)). |
 | `create(spec)` | `Boxes.Create`: a box, stopped, for `spec.maker`, a box the client manages, else the client's box or user, with its default caps, those `spec.grant` names, less `spec.revoke`, as a `FleetBox`. |
 | `list(labels?)`, `imageList()`, `serviceList()` | `Boxes.List`, `Images.List` and `Services.List`. |

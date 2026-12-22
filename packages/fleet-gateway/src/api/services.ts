@@ -1,8 +1,8 @@
 /**
  * fleet.gateway.v1's `Services`, served from the gateway's services: a spec
  * staged, which only a holder of `fleet:services.public` serves as a public
- * service (../http/server.ts), a package uploaded, and the services
- * registered now that the caller's names resolve to.
+ * service (../http/server.ts), a package uploaded, the services registered
+ * now that the caller's names resolve to, and one not registered forgotten.
  * @module @sleepymug/fleet-gateway/api/services
  */
 
@@ -68,5 +68,9 @@ export function servicesRoutes(
       list: async (_req, ctx) => ({
         services: await gateway.services(principalOf(ctx)),
       }),
+      forget: async ({name}, ctx) => {
+        await gateway.forget(principalOf(ctx), name);
+        return {};
+      },
     });
 }

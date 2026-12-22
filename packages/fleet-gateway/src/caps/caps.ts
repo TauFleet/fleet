@@ -521,6 +521,34 @@ export class Caps {
     await this.save();
   }
 
+  /** Whether a service by the name `name` was declared. */
+  knows(name: Pick<Space, 'service' | 'user'>): boolean {
+    return this.last.has(nameKey(name));
+  }
+
+  /**
+   * Forget the services declared by the name `name`, of every id, none
+   * registered now: none holds a cap of theirs after, and one declared again
+   * is declared first.
+   */
+  async forget(name: Pick<Space, 'service' | 'user'>): Promise<void> {
+    for (const [key, space] of [...this.spaces]) {
+      if (nameKey(space) !== nameKey(name)) continue;
+      this.spaces.delete(key);
+      const isIts = (cap: string): boolean => cap.startsWith(`${key}:`);
+      for (const held of this.grants.values()) {
+        for (const cap of [...held].filter(isIts)) {
+          held.delete(cap);
+        }
+      }
+      for (const cap of [...this.instances.keys()].filter(isIts)) {
+        this.instances.delete(cap);
+      }
+    }
+    this.last.delete(nameKey(name));
+    await this.save();
+  }
+
   /** A box is gone: it holds nothing, and its `fleet:box/<id>` is gone. */
   async gone(id: string): Promise<void> {
     this.boxes.delete(id);

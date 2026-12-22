@@ -64,6 +64,12 @@ made, never worked out as it is asked:
   has none of the other's grants, nor its revokes. The other's are kept as
   they are, counting again once it is back. A server that gives no id serves
   the same service as every other by the name that gives none.
+- **A service forgotten**, `Services.Forget`, is one the gateway has not
+  known: what is kept of it, by its name, of every id, is dropped, its
+  classes, its grants, whoever holds them, and its instances; registered
+  again, its classes are declared first. A client forgets its own private
+  service by the name, else the public one, holding `fleet:services.public`,
+  and none that is registered now, whose server is there to declare it again.
 - **An instance** is created by its service's server, granted to a holder's
   line, and destroyed by it, none holding it after; a box removed holds
   nothing, and its `fleet:box/<id>` is gone.
@@ -106,6 +112,7 @@ fleet box create --grant fleet:call         # a box that drives the gateway
 fleet box create --revoke notes:call        # a box without notes' client
 fleet caps grant box-… notes:call           # notes' client from its next start
 fleet caps --box box-…                      # what a box one manages holds
+fleet service forget notes                  # notes, gone for good, and every cap of it
 ```
 
 The caps are kept in the fleet home's `caps.json`, mode 0600: each holder's
@@ -158,6 +165,9 @@ down, is dropped as the gateway opens.
   holds, whatever the box's maker holds: it manages every box between. Only
   as a box is made is what it is granted bounded by its maker, which a
   harness makes it for.
+- **Forgetting is a client's.** It drops what every holder holds of the
+  service, the revokes with it, so it is not for a box, which a prompt may
+  steer, whatever it holds.
 - **`call` is a service's client.** Holding a service's `call` is calling
   it and having its client, so a box's clients are what it may call; by
   default every box holds every service's `call` but `fleet`'s, unless its
@@ -169,7 +179,8 @@ down, is dropped as the gateway opens.
   makes it; hooks of a harness's over a service's defaults wait.
 - A service's environment is the container's, fixed when its box is made,
   so a `call` granted later brings no environment.
-- What is held of a service that never registers again is kept.
+- What is held of a service that never registers again is kept until a
+  client forgets it; nothing says one is gone for good.
 - A box from before the gateway kept caps holds none, its `fleet:box/<id>`
   among them, so none reaches it: it is not taken in, but removed by hand, its
   container and its record, `boxes/<id>.json` in the home.

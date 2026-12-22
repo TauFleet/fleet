@@ -39,8 +39,8 @@ class FakeBackend implements Backend {
 
   constructor(private readonly named: readonly Agent[]) {}
 
-  async agents(): Promise<readonly Agent[]> {
-    return this.named;
+  async agents(): Promise<{agents: readonly Agent[]}> {
+    return {agents: this.named};
   }
 
   async describe(name: string): Promise<Agent> {
@@ -82,12 +82,13 @@ class FakeBackend implements Backend {
     this.kept.delete(id);
   }
 
-  async runs(): Promise<readonly ListedRun[]> {
-    return [...this.kept].map(([id, agent]) => ({
+  async runs(): Promise<{runs: readonly ListedRun[]}> {
+    const runs = [...this.kept].map(([id, agent]): ListedRun => ({
       id,
       agent,
       status: {state: 'ended', result: 1, ok: true},
     }));
+    return {runs};
   }
 
   /** Its routes, each call's caller kept. */
@@ -179,7 +180,7 @@ test("the gateway's service tau calls the agents of the tau backends a user reac
   await serveBackend(alice.fleet, 'alpha', alpha);
   await serveBackend(gateway.fleet, 'shared', shared, {isPublic: true});
   const names = async (tau: Adaptor) =>
-    (await tau.agents()).map(({name}) => name);
+    (await tau.agents()).agents.map(({name}) => name);
   assert.deepEqual(await names(alice.tau), ['common', 'hello']);
   assert.deepEqual(await names(bob.tau), ['common']);
   // Bob's own shared is his by the name, in place of the public one.
@@ -203,11 +204,11 @@ test("the gateway's service tau calls the agents of the tau backends a user reac
     events: [{ran: 'hello'}],
   });
   assert.deepEqual(
-    (await alice.tau.runs()).map(run => run.id),
+    (await alice.tau.runs()).runs.map(run => run.id),
     ['alpha/run-1'],
   );
   await alice.tau.release(id);
-  assert.deepEqual(await alice.tau.runs(), []);
+  assert.deepEqual(await alice.tau.runs(), {runs: [], missing: []});
   const users = (backend: FakeBackend) => [
     ...new Set(
       backend.callers.map(({from}) =>
@@ -246,7 +247,7 @@ test("a box holding tau's call has tau's command and SDK, which call the agents 
       "import { defaultClient } from '@sleepymug/tau'",
       'const tau = await defaultClient()',
       'const listed = await tau.agents()',
-      'console.log(JSON.stringify([tau.adaptor, ...listed.map(({ name }) => name)]))',
+      'console.log(JSON.stringify([tau.adaptor, ...listed.agents.map(({ name }) => name)]))',
     ].join('\n'),
   );
   assert.deepEqual(JSON.parse(await box.output([process.execPath, program])), [
@@ -313,8 +314,12 @@ test("a run is waited for while the gateway restarts, and while its backend's se
     await delay(10);
   }
   assert.match(lost.at(-1) ?? '', /^the upstream alpha, .* not there now$/u);
+  assert.deepEqual(await alice.tau.runs(), {
+    runs: [],
+    missing: ['the runs of the upstream alpha: it is not there now'],
+  });
   alpha.running = false;
   await serveBackend(alice.fleet, 'alpha', alpha);
   assert.deepEqual(await waiting, {result: 1, ok: true, text: 'Say hello.'});
-  assert.deepEqual(await alice.tau.runs(), []);
+  assert.deepEqual(await alice.tau.runs(), {runs: [], missing: []});
 });

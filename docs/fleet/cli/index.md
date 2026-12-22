@@ -1,11 +1,13 @@
 # fleet/cli
 
-`fleet`, the gateway's clients' command (docs/fleet-gateway/index.md): it
-logs in to the gateway at an address, shows the gateway's boxes, images and services, makes, starts, stops and
-removes boxes, runs programs and shells in them, shows the caps one holds
-and grants and revokes a box's (docs/fleet-gateway/caps.md), checks, admits and
-forgets the images boxes run, and shows the models one can use and their
-providers, logging in to and out of them (docs/fleet-gateway/models.md).
+`fleet`, the gateway's clients' command (docs/fleet-gateway/index.md):
+it logs in to the gateway at an address, shows the gateway's boxes,
+images and services, forgets services, makes, starts, stops and removes
+boxes, runs programs and shells in them, shows the caps one holds and
+grants and revokes a box's (docs/fleet-gateway/caps.md), checks, admits
+and forgets the images boxes run, and shows the models one can use and
+their providers, logging in to and out of them
+(docs/fleet-gateway/models.md).
 
 ## Provides
 
@@ -46,6 +48,11 @@ fleet caps revoke <box> <cap>...
                               revoke caps of a box one manages
 fleet service list [--json]   list the services, one's own and the public:
                               name, mode, commands, what each is
+fleet service forget <name>...
+                              forget services whose servers are gone for
+                              good, one's own by the name, else the public
+                              one, for a holder of fleet:services.public:
+                              every cap of theirs held is dropped
 fleet image check <image>     check an image Docker has against what a box
                               needs, and exit 1 unless it has it all
 fleet image admit <name> <image> [--description <text>]
@@ -109,6 +116,11 @@ fleet models logout <provider> [--public]
   after, its service registered or not, a service's `call` its client from
   the box's next start on
   (docs/fleet-gateway/caps.md).
+- `service forget` is for a service that will not be back: one whose server
+  is away is still one's boxes' and one's own to hold caps of, waited for by
+  a run of its agents, and listed as missing, until it is forgotten
+  (docs/fleet-gateway/caps.md). `fleet caps` says which are not registered
+  now; one that is, is refused: its server is stopped first.
 - `image check` and `image admit` take an image as Docker names it, which
   Docker must have, since the gateway pulls none, and print the
   compatibility check's report, a requirement a line, as `image admit`

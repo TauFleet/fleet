@@ -26,10 +26,9 @@ import {
   type StageServiceRequest,
   StageServiceRequestSchema,
 } from '@sleepymug/fleet-protocol/gateway';
-import {connectTransport} from '@sleepymug/fleet-protocol/net';
+import {connectTransport, type Upstream} from '@sleepymug/fleet-protocol/net';
 import {CALL_CAP, HEADERS} from '@sleepymug/fleet-protocol/wire';
 import type {CapClassSpec} from '../caps/caps.ts';
-import type {Registration} from '../services/registrations.ts';
 import {capClasses} from './caps.ts';
 
 /** What the service is, for whoever lists the services, and a box's README. */
@@ -70,27 +69,36 @@ export function tauServiceRequest(pkg: string): StageServiceRequest {
   });
 }
 
-/** A tau backend a caller reaches, and how it is told who calls. */
+/** A tau backend a caller reaches, there now or away. */
 export interface TauUpstream {
-  readonly registration: Registration;
-  /** The caller, as `fleet-caller-bin` says it to this backend. */
-  readonly caller: string;
+  /** Its service's name. */
+  readonly name: string;
+  /** Where its calls go; none while it is not registered, away. */
+  readonly there?: {
+    readonly upstream: Upstream;
+    /** The caller, as `fleet-caller-bin` says it to this backend. */
+    readonly caller: string;
+  };
 }
 
 /**
  * The service for one caller: tau's router in front of the tau backends
  * `reached` gives, asked for each call, each upstream by its service's name,
- * each call to it saying its caller in `fleet-caller-bin`.
+ * each call to one there saying its caller in `fleet-caller-bin`.
  */
-export function tauFor(reached: () => readonly TauUpstream[]): Backend {
+export function tauFor(
+  reached: () => Promise<readonly TauUpstream[]>,
+): Backend {
   return router(async () =>
-    reached().map(({registration: {spec, upstream}, caller}) => {
+    (await reached()).map(({name, there}) => {
+      if (there === undefined) return {name};
+      const {upstream, caller} = there;
       const told: Interceptor = next => request => {
         request.header.set(HEADERS.caller, caller);
         return next(request);
       };
       return {
-        name: spec.name,
+        name,
         transport: connectTransport(upstream, '', [told]),
       };
     }),

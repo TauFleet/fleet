@@ -99,6 +99,39 @@ test('a service served again by its name with another id is another, whose caps 
   assert.deepEqual((await box.info()).services, ['tau']);
 });
 
+test('a service forgotten, once its server is gone, leaves no cap of its, and served again is one not known before', async t => {
+  const {dir, client} = await serving(t);
+  const {schema, Echo} = await echoSchema(dir);
+  const serve = () =>
+    client.serve({
+      name: 'echo',
+      id: 'one',
+      description: 'Says back.',
+      schema,
+      services: [Echo],
+      caps: {token: {description: 'A token.', parameterized: true}},
+      routes: router =>
+        router.service(Echo, {say: () => ({text: 'hi'})} as never),
+    });
+  const its = async (): Promise<string[]> =>
+    (await client.caps.list({})).caps
+      .map(({cap}) => cap)
+      .filter(cap => cap.startsWith('echo:'));
+  const registration = await serve();
+  const box = await client.create({revoke: ['echo:call']});
+  await client.caps.create({cap: 'echo:token/one'});
+  assert.deepEqual(await its(), ['echo:call', 'echo:token/one']);
+  registration.close();
+  while ((await client.serviceList()).some(({name}) => name === 'echo')) {
+    await delay(10);
+  }
+  await client.services.forget({name: 'echo'});
+  assert.deepEqual(await its(), []);
+  await serve();
+  assert.deepEqual(await its(), ['echo:call']);
+  assert.deepEqual((await box.info()).services, ['echo', 'tau']);
+});
+
 test("a box granted a service's call after it was made has the service's client from its next start", async t => {
   const {dir, client, driver} = await serving(t);
   const {schema, Echo} = await echoSchema(dir);

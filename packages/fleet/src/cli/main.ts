@@ -4,8 +4,8 @@
  * the gateway at an address, and list, make,
  * start, stop and remove boxes, run programs and shells in them, list the
  * caps held, and grant and revoke a box's, check, admit, list and forget the
- * images boxes run, list the services, and list the models and providers,
- * logging in to and out of them.
+ * images boxes run, list and forget the services, and list the models and
+ * providers, logging in to and out of them.
  * @module @sleepymug/fleet/cli/main
  */
 
@@ -62,6 +62,10 @@ Commands:
   caps revoke <box> <cap>...    revoke caps of a box one manages
   service list [--json]         list the services, one's own and the public:
                                 name, mode, commands, what each is
+  service forget <name>...      forget services whose servers are gone for
+                                good, one's own by the name, else the public
+                                one, for a holder of fleet:services.public:
+                                every cap of theirs held is dropped
   image check <image>           check an image Docker has against what a box
                                 needs, and exit 1 unless it has it all
   image admit <name> <image> [--description <text>]
@@ -312,10 +316,27 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
 
   async service(args) {
     const [verb, ...rest] = args;
+    if (verb === 'forget') {
+      const {positionals} = parseArgs({args: rest, allowPositionals: true});
+      if (positionals.length === 0) {
+        throw new UsageError('service forget takes the services to forget');
+      }
+      await withClient(async fleet => {
+        for (const name of positionals) {
+          try {
+            await fleet.services.forget({name});
+          } catch (error) {
+            process.stderr.write(`fleet: ${messageOf(error)}\n`);
+            process.exitCode = 1;
+          }
+        }
+      });
+      return;
+    }
     if (verb !== 'list') {
       throw new UsageError(
         verb === undefined
-          ? 'service takes list'
+          ? 'service takes list or forget'
           : `no command service ${verb}`,
       );
     }

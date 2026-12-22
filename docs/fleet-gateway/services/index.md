@@ -145,6 +145,9 @@ with its request as JSON:
 - **A tunnel lost is opened again**, after a pause, a tenth of a second at
   first, twice as long each time, up to two seconds, as when the gateway
   restarts; meanwhile the service's calls fail, `NO_SERVICE`.
+- **A service away is kept**, its spec and its caps, since the gateway cannot
+  tell a server that restarts from one gone for good; a client says which is,
+  `Services.Forget`, `fleet service forget` (docs/fleet-gateway/caps.md).
 - **The calls.** A box's programs call the service on the box's own
   socket, their address of the gateway, on which the gateway knows the box; the gateway
   carries a call on, at the service's path less its prefix,
