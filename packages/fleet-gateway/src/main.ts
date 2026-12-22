@@ -13,6 +13,7 @@ import {isIP} from 'node:net';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {parseArgs} from 'node:util';
+import {cleanupSessionResources} from '@earendil-works/pi-ai';
 import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
 import {clientConfigFile} from '@sleepymug/fleet-service-client/address';
 import {FileUsers} from './auth/file.ts';
@@ -205,13 +206,8 @@ async function run(args: string[]): Promise<void> {
       ...(tcp === undefined ? {} : {tcp}),
     },
   );
-  platform.log(
-    `serving on ${paths.socket}${served.tcp === undefined ? '' : ` and ${served.tcp}`}, and to its boxes on ${paths.gatewaySocket}`,
-  );
-  if (!driver.isolates) {
-    platform.log('its boxes are folders here, which nothing isolates');
-  }
-  await new Promise<void>(resolve => {
+  // Before it says it serves, so that whoever reads so may interrupt it.
+  const interrupted = new Promise<void>(resolve => {
     for (const signal of ['SIGINT', 'SIGTERM'] as const) {
       process.once(signal, () => {
         resolve();
@@ -219,10 +215,20 @@ async function run(args: string[]): Promise<void> {
     }
     stopServing = resolve;
   });
+  platform.log(
+    `serving on ${paths.socket}${served.tcp === undefined ? '' : ` and ${served.tcp}`}, and to its boxes on ${paths.gatewaySocket}`,
+  );
+  if (!driver.isolates) {
+    platform.log('its boxes are folders here, which nothing isolates');
+  }
+  await interrupted;
   await served.close();
   // Its boxes run on, and their helpers dial the next gateway, unless the
   // driver's cannot outlive it.
   await driver.close?.();
+  // The connections pi-ai keeps to providers for their next call, minutes
+  // after the last, which would keep the process as long.
+  cleanupSessionResources();
 }
 
 /** Whether `host` is this machine's loopback. */

@@ -105,7 +105,8 @@ fleet-gateway token rm <user> <name>
 - It runs the gateway, until SIGINT or SIGTERM, its home in `$FLEET_HOME`,
   or `~/.fleet`, serving its clients on `fleet.sock` there; its boxes run
   on, and their helpers dial the next gateway, but local ones, which it
-  stops. Every call says a user's token ([Users](#users)); one that starts
+  stops, and it closes the connections pi-ai keeps to providers for their
+  next call, so that it exits at once. Every call says a user's token ([Users](#users)); one that starts
   with no user that has a token says in its log that nobody can call yet,
   and how to make one.
 - `--listen` serves its clients on a TCP port too: `http://host:port`, or
