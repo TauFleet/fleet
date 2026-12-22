@@ -112,8 +112,8 @@ export function notesService(notebooks: Notebooks): ServiceDefinition {
 
 `caps` declares the service's classes of caps beside `call`, by name: a
 singular one, `{ description, defaults }`, granted to the holders its
-`defaults` say as each is made, `admin`, `user`, `boxByUser` and
-`boxByBox`, each false unless said; or a parameterized one, `{ description,
+`defaults` say as each is made, `admin`, `user` and `box`, a box whose maker
+holds it, each false unless said; or a parameterized one, `{ description,
 parameterized: true }`, whose instances its server creates with the
 client's `fleet.caps.create({ cap: '<service>:<class>/<param>', holder:
 holderOf(ctx) })`, granted to the caller and its line, and destroys with

@@ -78,7 +78,7 @@ const registration = await fleet.serve({
   // client: '`notebook()` keeps …',                     // optional: how programs use its client, its package, or, without one, another's, for the box README
   // public: true,                                       // optional: reached from every box, told the user; fleet:services.public's to serve
   caps: {                                                // optional: its classes of caps, beside call, DEFAULT_CALL unless given
-    tag: { description: 'Tagging notes.', defaults: { user: true, boxByUser: true } },
+    tag: { description: 'Tagging notes.', defaults: { user: true, box: true } },
     notebook: { description: 'A notebook, by its id.', parameterized: true },
   },
   routes: router => router.service(Notes, {

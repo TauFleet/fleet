@@ -296,8 +296,8 @@ function invalid(message: string): ConnectError {
 function classOf({name, description, kind}: CapClass): CapClassSpec {
   switch (kind.case) {
     case 'singular': {
-      const {admin, user, boxByUser, boxByBox} = kind.value;
-      return {name, description, defaults: {admin, user, boxByUser, boxByBox}};
+      const {admin, user, box} = kind.value;
+      return {name, description, defaults: {admin, user, box}};
     }
     case 'parameterized':
       return {name, description};

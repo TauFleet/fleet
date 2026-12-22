@@ -37,7 +37,7 @@ const DESCRIPTION =
   "the images and services they can be made with, the caps they hold, and the models it calls, with its owner's credentials.";
 
 /** Whom a cap of the admin's is granted: the admin, and its boxes. */
-const ADMINS = {admin: true, user: false, boxByUser: true, boxByBox: true};
+const ADMINS = {admin: true, user: false, box: true};
 
 /**
  * The service's classes of caps (docs/fleet-gateway/caps.md), the gateway's
@@ -48,7 +48,7 @@ export const FLEET_CAPS: readonly CapClassSpec[] = [
     name: CALL_CAP,
     description:
       "Calling the gateway's API, its models, and the box API and terminals of the boxes held; in a box, the fleet SDK and the command `fleet`.",
-    defaults: {admin: true, user: true, boxByUser: false, boxByBox: false},
+    defaults: {admin: true, user: true, box: false},
   },
   {
     name: 'box',

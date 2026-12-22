@@ -35,10 +35,8 @@ export interface CapDefaults {
   readonly admin: boolean;
   /** Any other user, as the gateway first knows it. */
   readonly user: boolean;
-  /** A box its user's client makes, if its user holds it. */
-  readonly boxByUser: boolean;
-  /** A box made for a box, if that box holds it. */
-  readonly boxByBox: boolean;
+  /** A box, if its maker holds it, the box it is made for, or its user. */
+  readonly box: boolean;
 }
 
 /** A class of caps, as a spec declares it. */
@@ -668,13 +666,9 @@ export class Caps {
     const maker = this.makerOf(box);
     for (const space of spaces) {
       for (const of of space.classes) {
-        if (of.defaults === undefined) continue;
+        if (of.defaults?.box !== true) continue;
         const key = capKey(space, of.name);
-        const meant =
-          maker.box === undefined
-            ? of.defaults.boxByUser
-            : of.defaults.boxByBox;
-        if (meant && this.grants.get(holderKey(maker))?.has(key) === true) {
+        if (this.grants.get(holderKey(maker))?.has(key) === true) {
           this.add(holder, key);
         }
       }

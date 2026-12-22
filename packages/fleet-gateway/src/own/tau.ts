@@ -45,7 +45,7 @@ export const TAU_CAPS: readonly CapClassSpec[] = [
     name: CALL_CAP,
     description:
       "Calling agents through the gateway's tau, those of the tau backends whose call is held; in a box, the command `tau` and tau's SDK.",
-    defaults: {admin: true, user: true, boxByUser: true, boxByBox: true},
+    defaults: {admin: true, user: true, box: true},
   },
 ];
 

@@ -52,15 +52,14 @@ export type CapClassDefinition =
       readonly parameterized?: false;
       /**
        * Whom it is granted as made: the gateway's admin, as it becomes the
-       * admin; any other user, as the gateway first knows it; a box its
-       * user's client makes, if its user holds it; one made for a box, if
-       * that box holds it. Each is false unless said.
+       * admin; any other user, as the gateway first knows it; a box, if its
+       * maker holds it, the box it is made for, or its user. Each is false
+       * unless said.
        */
       readonly defaults?: {
         readonly admin?: boolean;
         readonly user?: boolean;
-        readonly boxByUser?: boolean;
-        readonly boxByBox?: boolean;
+        readonly box?: boolean;
       };
     }
   | {readonly description: string; readonly parameterized: true};
@@ -71,7 +70,7 @@ export type CapClassDefinition =
  */
 export const DEFAULT_CALL: CapClassDefinition = {
   description: 'Calling the service, and its client in a box.',
-  defaults: {admin: true, user: true, boxByUser: true, boxByBox: true},
+  defaults: {admin: true, user: true, box: true},
 };
 
 /** A service, as its server serves it. */
@@ -296,8 +295,7 @@ function capClasses(
                 value: {
                   admin: of.defaults?.admin ?? false,
                   user: of.defaults?.user ?? false,
-                  boxByUser: of.defaults?.boxByUser ?? false,
-                  boxByBox: of.defaults?.boxByBox ?? false,
+                  box: of.defaults?.box ?? false,
                 },
               },
       }),

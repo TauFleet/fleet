@@ -7,9 +7,9 @@ import {parseCap} from '@sleepymug/fleet-protocol/wire';
 import type {Principal} from '../auth/principal.ts';
 import {type CapBox, type CapClassSpec, Caps, type Space} from './caps.ts';
 
-const EVERYONE = {admin: true, user: true, boxByUser: true, boxByBox: true};
-const ADMINS = {admin: true, user: false, boxByUser: true, boxByBox: true};
-const NONE = {admin: false, user: false, boxByUser: false, boxByBox: false};
+const EVERYONE = {admin: true, user: true, box: true};
+const ADMINS = {admin: true, user: false, box: true};
+const NONE = {admin: false, user: false, box: false};
 
 /** The gateway's own classes, as a test's gateway declares them. */
 const FLEET: Space = {
@@ -18,7 +18,7 @@ const FLEET: Space = {
     {
       name: 'call',
       description: 'the API',
-      defaults: {admin: true, user: true, boxByUser: false, boxByBox: false},
+      defaults: {admin: true, user: true, box: false},
     },
     {name: 'box', description: 'a box'},
     {name: 'images.admin', description: 'images', defaults: ADMINS},

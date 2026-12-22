@@ -22,15 +22,15 @@ is of the service its name resolved to as it was granted, whatever the name
 resolves to after: of its name, its user for a private one, and its **id**,
 which its server gives as it registers.
 
-| Class | Declared by | Whom it is granted as made: admin, user, a box its user makes, a box made for a box | What it lets its holder do |
+| Class | Declared by | Whom it is granted as made: admin, user, a box whose maker holds it | What it lets its holder do |
 |---|---|---|---|
-| `fleet:call` | the gateway | ✓ ✓ ✗ ✗ | Call the gateway's API, its models, and the box API and terminals of the boxes it manages; in a box, the fleet SDK and the command `fleet` (docs/fleet-gateway/fleet.md). |
+| `fleet:call` | the gateway | ✓ ✓ ✗ | Call the gateway's API, its models, and the box API and terminals of the boxes it manages; in a box, the fleet SDK and the command `fleet` (docs/fleet-gateway/fleet.md). |
 | `fleet:box/<id>` | the gateway | to the line of the box's maker, as the box is made | Manage box `<id>`: get, list, watch, start, stop and remove it, call its API and terminals, and grant it caps and revoke them. |
-| `fleet:images.admin` | the gateway | ✓ ✗ ✓ ✓ | Check, admit and forget images. |
-| `fleet:services.public` | the gateway | ✓ ✗ ✓ ✓ | Serve a public service. |
-| `fleet:credentials.public` | the gateway | ✓ ✗ ✓ ✓ | Set and drop the public credentials (docs/fleet-gateway/models.md). |
-| `tau:call` | the gateway | ✓ ✓ ✓ ✓ | Call agents through the gateway's `tau`, those of the tau backends whose `call` it holds; in a box, tau's command and SDK (docs/fleet-gateway/tau.md). |
-| `<service>:call` | every spec; the fleet SDK's `DEFAULT_CALL` unless its definition says another | ✓ ✓ ✓ ✓ by default | Call the service, at `/services/<name>/`; in a box, its client, its package and its commands. |
+| `fleet:images.admin` | the gateway | ✓ ✗ ✓ | Check, admit and forget images. |
+| `fleet:services.public` | the gateway | ✓ ✗ ✓ | Serve a public service. |
+| `fleet:credentials.public` | the gateway | ✓ ✗ ✓ | Set and drop the public credentials (docs/fleet-gateway/models.md). |
+| `tau:call` | the gateway | ✓ ✓ ✓ | Call agents through the gateway's `tau`, those of the tau backends whose `call` it holds; in a box, tau's command and SDK (docs/fleet-gateway/tau.md). |
+| `<service>:call` | every spec; the fleet SDK's `DEFAULT_CALL` unless its definition says another | ✓ ✓ ✓ by default | Call the service, at `/services/<name>/`; in a box, its client, its package and its commands. |
 | `<service>:<class>` | the service's spec | as it says | What the service says, which it checks. |
 
 What a holder holds is what was **granted** it, each grant written as it is
@@ -43,10 +43,9 @@ made, never worked out as it is asked:
   with its boxes, each cap of a class that grants the admin and no user,
   and is granted a user's.
 - **A box**, as it is made, is granted each singular cap whose class grants
-  a box made so, a box its user's client makes, or one made for a box, that
-  its **maker** holds then; then those its request grants, `grant`, each
-  held by its maker and its caller; less those it revokes, `revoke`. Its
-  maker is the box `CreateBoxRequest.maker` names, which its caller
+  a box and which its **maker** holds then; then those its request grants,
+  `grant`, each held by its maker and its caller; less those it revokes,
+  `revoke`. Its maker is the box `CreateBoxRequest.maker` names, which its caller
   manages, else the calling box, for a box's program, else its user; its
   lineage, `Box.parent` first, is its maker and the maker's lineage. Its
   maker's **line**, the maker, the boxes it was made for, on up, and its

@@ -72,10 +72,8 @@ message SingularCap {
   bool admin = 1;
   // Any other user, as the gateway first knows it.
   bool user = 2;
-  // A box its user's client makes, if its user holds it.
-  bool box_by_user = 3;
-  // A box made for a box, if that box holds it.
-  bool box_by_box = 4;
+  // A box, if its maker holds it, the box it is made for, or its user.
+  bool box = 3;
 }
 
 message ParameterizedCap {}
