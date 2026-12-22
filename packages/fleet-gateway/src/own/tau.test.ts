@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 import {Code, ConnectError, type HandlerContext} from '@connectrpc/connect';
 import type {Agent, ListedRun, Status} from '@sleepymug/tau/api';
+import {createClient} from '@sleepymug/tau';
 import type {Adaptor} from '@sleepymug/tau/adaptor';
 import {
   Agents,
@@ -14,7 +16,7 @@ import {
   Runs,
 } from '@sleepymug/tau/rpc';
 import {packResult} from '@sleepymug/tau/wire-tar';
-import {callerOf, Fleet} from '@sleepymug/fleet';
+import {callerOf, Fleet, type Registration} from '@sleepymug/fleet';
 import type {Caller} from '@sleepymug/fleet-protocol/gateway';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
 import {MemoryUsers} from '../auth/memory.ts';
@@ -28,6 +30,10 @@ import {TestGateway} from '../testing.ts';
 class FakeBackend implements Backend {
   /** Who each call it took was from, as the gateway said. */
   readonly callers: Caller[] = [];
+  /** Whether its runs are running still. */
+  running = false;
+  /** How many times a run's status was asked. */
+  asked = 0;
   private readonly kept = new Map<string, string>();
   private next = 0;
 
@@ -56,7 +62,10 @@ class FakeBackend implements Backend {
 
   async status(id: string): Promise<Status> {
     this.runOf(id);
-    return {state: 'ended', result: 1, ok: true};
+    this.asked++;
+    return this.running
+      ? {state: 'running'}
+      : {state: 'ended', result: 1, ok: true};
   }
 
   async result(id: string): ReturnType<Backend['result']> {
@@ -121,8 +130,8 @@ async function serveBackend(
   name: string,
   backend: FakeBackend,
   {isPublic = false}: {isPublic?: boolean} = {},
-): Promise<void> {
-  await fleet.serve({
+): Promise<Registration> {
+  return await fleet.serve({
     name,
     description: `The agents of ${name}.`,
     schema: descriptors(),
@@ -274,4 +283,38 @@ test("tau and fleet are the gateway's own services, which no server serves, list
       ['tau', true, ['tau'], {TAU_ADAPTOR: 'fleet'}],
     ],
   );
+});
+
+test("a run is waited for while the gateway restarts, and while its backend's server is away", async t => {
+  const {gateway, userOf} = await opened(t);
+  const alice = await userOf('alice');
+  const alpha = new FakeBackend(agents({hello: 'Say hello.'}));
+  alpha.running = true;
+  const server = await serveBackend(alice.fleet, 'alpha', alpha);
+  const lost: string[] = [];
+  const waiting = createClient({adaptors: {fleet: alice.tau}}).run(
+    'hello',
+    {files: {}, args: {}},
+    {unreachable: ({message}) => lost.push(message)},
+  );
+  const asked = async (): Promise<void> => {
+    const before = alpha.asked;
+    while (alpha.asked < before + 2) {
+      await delay(10);
+    }
+  };
+  await asked();
+  await gateway.restart();
+  // Asked again, once its server registered again.
+  await asked();
+  await server.close();
+  const away = lost.length;
+  while (lost.length === away) {
+    await delay(10);
+  }
+  assert.match(lost.at(-1) ?? '', /^the upstream alpha, .* not there now$/u);
+  alpha.running = false;
+  await serveBackend(alice.fleet, 'alpha', alpha);
+  assert.deepEqual(await waiting, {result: 1, ok: true, text: 'Say hello.'});
+  assert.deepEqual(await alice.tau.runs(), []);
 });

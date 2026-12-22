@@ -62,7 +62,9 @@ README says of them is tau's, `FLEET_BOX_CLIENT` of `@sleepymug/tau/fleet`
   service's name resolves (docs/fleet-gateway/services/index.md): its user's
   own, else the public one, a box's user its owner, whose `call` it holds.
   They are found again for each call: the gateway keeps nothing of them,
-  nor of runs.
+  nor of runs. So a run whose backend is not registered now, as while its
+  server or the gateway restarts, is `unavailable`, not unknown, and tau's
+  client waits for it.
 - **The router's semantics** are tau's (one catalog by name, a name two
   backends give calling neither, a run's id `<backend>/<id>`, what a backend
   sends checked, archives carried as they come), and its failures go to the
