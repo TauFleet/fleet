@@ -53,7 +53,9 @@ Commands:
                                 a terminal in a box, started first if it is
                                 not, its shell by default
   caps [--box <box>] [--json]   list the caps one holds, or a box one manages
-                                does: cap, what it lets its holder do
+                                does: cap, what it lets its holder do, and
+                                whether its service is not registered now, the
+                                cap counting for nothing until it is
   caps grant <box> <cap>...     grant caps one holds to a box one manages; a
                                 service's call gives it the client from its
                                 next start
@@ -392,7 +394,11 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
       if (values.json === true) {
         process.stdout.write(
           `${JSON.stringify(
-            caps.map(({cap, description}) => ({cap, description})),
+            caps.map(({cap, description, registered}) => ({
+              cap,
+              description,
+              registered,
+            })),
             null,
             2,
           )}\n`,
@@ -401,7 +407,10 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
       }
       table([
         ['CAP', 'WHAT IT LETS ITS HOLDER DO'],
-        ...caps.map(({cap, description}) => [cap, description]),
+        ...caps.map(({cap, description, registered}) => [
+          cap,
+          registered ? description : `(not registered now) ${description}`,
+        ]),
       ]);
     });
   },

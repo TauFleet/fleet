@@ -9,7 +9,9 @@
  * instance as it is created, to its creator's line, the holder, the boxes it
  * was made for, on up, and its user. The gateway asks whether a call's
  * principal holds a cap, and tells a service the caps its caller holds of
- * it.
+ * it. What is held changes whether the cap's service is registered or not,
+ * and is used only while it is; a cap is of one service, by the id its server
+ * gives, whatever its name resolves to after.
  * @module @sleepymug/fleet-gateway/caps/caps
  */
 
@@ -66,6 +68,11 @@ export interface CapBox {
 export interface Space {
   /** Its service's name. */
   readonly service: string;
+  /**
+   * The id its server gives it, another by its name with another id being
+   * another service; none for one that gives none, and the gateway's own.
+   */
+  readonly id?: string;
   /** The user whose private service it is; none for a public one. */
   readonly user?: string;
   /**
@@ -79,6 +86,16 @@ export interface Space {
    */
   readonly spec?: string;
   readonly classes: readonly CapClassSpec[];
+}
+
+/** A cap a holder holds, as it is listed. */
+export interface HeldCap {
+  /** Its name. */
+  readonly cap: string;
+  /** What its class lets its holder do. */
+  readonly description: string;
+  /** Whether its service is registered now, so that it counts. */
+  readonly registered: boolean;
 }
 
 /** What the caps are built on: the services registered now. */
@@ -102,15 +119,23 @@ export interface CapsFile {
   readonly instances: Readonly<Record<string, string>>;
   /** Each service declared so far, by its key, with its classes then. */
   readonly spaces: Readonly<Record<string, Space>>;
+  /** The key of the service declared last by each name, by the name's key. */
+  readonly last: Readonly<Record<string, string>>;
   /** The users known so far. */
   readonly users: readonly string[];
   /** The gateway's admin, as it was last known. */
   readonly admin?: string;
 }
 
-/** The key of a space. */
-function spaceKey({service, user}: Pick<Space, 'service' | 'user'>): string {
+/** The key of a service's name, a private one's its user's. */
+function nameKey({service, user}: Pick<Space, 'service' | 'user'>): string {
   return user === undefined ? service : `${user}/${service}`;
+}
+
+/** The key of a space: its service's name and id. */
+function spaceKey(space: Pick<Space, 'service' | 'user' | 'id'>): string {
+  const name = nameKey(space);
+  return space.id === undefined ? name : `${name}#${space.id}`;
 }
 
 /** The key of a holder. */
@@ -142,6 +167,8 @@ export class Caps {
   private readonly grants = new Map<string, Set<string>>();
   private readonly instances = new Map<string, string>();
   private readonly spaces = new Map<string, Space>();
+  /** The key of the space declared last by each name, by the name's key. */
+  private readonly last = new Map<string, string>();
   private readonly users = new Set<string>();
   private readonly boxes = new Map<string, CapBox>();
   private admin: string | undefined;
@@ -179,6 +206,9 @@ export class Caps {
     }
     for (const [key, space] of Object.entries(kept.spaces)) {
       this.spaces.set(key, space);
+    }
+    for (const [name, key] of Object.entries(kept.last)) {
+      this.last.set(name, key);
     }
     for (const user of kept.users) {
       this.users.add(user);
@@ -229,41 +259,32 @@ export class Caps {
   }
 
   /**
-   * The caps `holder` holds, of the services its user's names resolve to now,
-   * by name, each with what its class lets it do.
+   * The caps `holder` holds, of the services its user's names resolve to
+   * ({@link named}), by name, each with what its class lets it do.
    */
-  list(holder: Principal): Array<{cap: string; description: string}> {
-    const listed: Array<{cap: string; description: string}> = [];
-    for (const known of this.spacesOf(holder.id)) {
-      const space = this.deps.resolve(known.service, holder.id);
-      if (space === undefined || spaceKey(space) !== spaceKey(known)) continue;
-      for (const name of this.heldOf(holder, space)) {
-        listed.push({
+  list(holder: Principal): HeldCap[] {
+    return this.reached(holder.id)
+      .flatMap(space => {
+        const registered =
+          this.deps.resolve(space.service, holder.id) !== undefined;
+        return this.heldOf(holder, space).map(name => ({
           cap: `${space.service}:${name}`,
           description:
             classOf(space, name.split('/')[0] ?? '')?.description ?? '',
-        });
-      }
-    }
-    return listed.sort((a, b) => (a.cap < b.cap ? -1 : a.cap > b.cap ? 1 : 0));
+          registered,
+        }));
+      })
+      .sort((a, b) => (a.cap < b.cap ? -1 : a.cap > b.cap ? 1 : 0));
   }
 
   /**
-   * The services whose `call` `holder` holds, of those declared so far: each
-   * as its user's names resolve now, or, one not registered now, as it was
-   * declared last, its user's own private one, else the public one; the
-   * gateway's own first, then its user's, then the public ones, each by name.
+   * The services whose `call` `holder` holds, of those its user's names
+   * resolve to ({@link named}): the gateway's own first, then its user's, then
+   * the public ones, each by name.
    */
   callsOf(holder: Principal): Space[] {
     const held = this.grants.get(holderKey(holder));
-    const names = [...new Set(this.spacesOf(holder.id).map(s => s.service))];
-    return names
-      .map(
-        name =>
-          this.deps.resolve(name, holder.id) ??
-          this.spaces.get(spaceKey({service: name, user: holder.id})) ??
-          (this.spaces.get(spaceKey({service: name})) as Space),
-      )
+    return this.reached(holder.id)
       .filter(
         space =>
           classOf(space, 'call') !== undefined &&
@@ -281,17 +302,18 @@ export class Caps {
   /**
    * Grant `cap` to `to`, as `by` asks: a box `by` manages, holding
    * `fleet:box/<id>`, a cap `by` holds; or, by `cap`'s service's server, any
-   * holder of the users it serves, an instance of the holder's user's.
+   * holder of the users it serves, an instance of the holder's user's. Its
+   * service need not be registered.
    */
   async grant(by: Principal, to: Principal, name: string): Promise<void> {
-    const {space, cap} = this.named(by, to, name);
+    const {space, cap} = this.capOf(by, to, name);
     const key = capKey(space, cap.class, cap.param);
     if (cap.param !== undefined && this.instances.get(key) !== to.id) {
       throw new ConnectError(`fleet: no cap ${name} is there`, Code.NotFound);
     }
     if (!this.serves(by, space, to)) {
       this.needManages(by, to);
-      this.need(by, cap, `granting ${name}`);
+      this.needGranted(by, key, name, `granting ${name}`);
     }
     this.add(to, key);
     await this.save();
@@ -302,7 +324,7 @@ export class Caps {
    * service's server, any holder of the users it serves.
    */
   async revoke(by: Principal, to: Principal, name: string): Promise<void> {
-    const {space, cap} = this.named(by, to, name, true);
+    const {space, cap} = this.capOf(by, to, name);
     if (!this.serves(by, space, to)) this.needManages(by, to);
     this.grants.get(holderKey(to))?.delete(capKey(space, cap.class, cap.param));
     await this.save();
@@ -413,7 +435,8 @@ export class Caps {
    * Declare a service's caps, as it registers: a class declared first is
    * granted, by its defaults, to each holder there is, as if made now; one
    * its spec no longer declares, or declares of another kind, is gone, its
-   * grants and instances with it.
+   * grants and instances with it. A service of another id by its name is
+   * another, whose own are kept as they are.
    */
   async declare(space: Space): Promise<void> {
     const known = this.spaces.get(spaceKey(space))?.classes ?? [];
@@ -440,6 +463,7 @@ export class Caps {
       }
     }
     this.spaces.set(spaceKey(space), space);
+    this.last.set(nameKey(space), spaceKey(space));
     const fresh = [{...space, classes: space.classes.filter(of => !kept(of))}];
     for (const user of this.users) {
       if (space.user === undefined || space.user === user) {
@@ -471,21 +495,20 @@ export class Caps {
       throw noBox(maker.box);
     }
     const explicit = grant.map(name => {
-      const {space, cap} = this.named(by, maker, name);
+      const {space, cap} = this.capOf(by, maker, name);
       if (cap.param !== undefined) {
         throw new ConnectError(
           `fleet: a box is made with singular caps alone, not ${name}`,
           Code.InvalidArgument,
         );
       }
-      this.need(by, cap, `making a box with ${name}`);
-      if (!this.holds(maker, cap)) {
-        throw noCap(maker, name, `making a box with ${name} for it`);
-      }
-      return capKey(space, cap.class);
+      const key = capKey(space, cap.class);
+      this.needGranted(by, key, name, `making a box with ${name}`);
+      this.needGranted(maker, key, name, `making a box with ${name} for it`);
+      return key;
     });
     const without = revoke.map(name => {
-      const {space, cap} = this.named(by, maker, name, true);
+      const {space, cap} = this.capOf(by, maker, name);
       return capKey(space, cap.class, cap.param);
     });
     this.boxes.set(box.id, box);
@@ -511,27 +534,56 @@ export class Caps {
   // Within.
 
   /**
-   * The cap `name`, of a service `by`'s server serves, or else of the one
-   * `to`'s user's names resolve to now; or, for a cap revoked, `known`, as the
-   * service was declared, while it is not registered.
+   * The service `service` user `user`'s names resolve to: the one registered
+   * now, or, with none, the one declared last by the name, the user's own
+   * private one, else the public one.
    */
-  private named(
+  private named(service: string, user: string): Space | undefined {
+    const last = (name: Pick<Space, 'service' | 'user'>): Space | undefined =>
+      this.spaces.get(this.last.get(nameKey(name)) ?? '');
+    return (
+      this.deps.resolve(service, user) ??
+      last({service, user}) ??
+      last({service})
+    );
+  }
+
+  /** The services `user`'s names resolve to ({@link named}), one a name. */
+  private reached(user: string): Space[] {
+    const names = new Set(this.spacesOf(user).map(({service}) => service));
+    return [...names].flatMap(name => this.named(name, user) ?? []);
+  }
+
+  /**
+   * The cap `name`, of a service `by`'s server serves, or else of the one
+   * `to`'s user's names resolve to ({@link named}).
+   */
+  private capOf(
     by: Principal,
     to: Principal,
     name: string,
-    known = false,
   ): {space: Space; cap: CapName} {
     const cap = parseName(name);
     const space =
       (by.box === undefined
         ? this.deps.served(cap.service, by.id)
-        : undefined) ??
-      this.deps.resolve(cap.service, to.id) ??
-      (known
-        ? (this.spaces.get(spaceKey({service: cap.service, user: to.id})) ??
-          this.spaces.get(spaceKey({service: cap.service})))
-        : undefined);
+        : undefined) ?? this.named(cap.service, to.id);
     return {space: checked(space, cap, name), cap};
+  }
+
+  /**
+   * Refuse, unless `holder` was granted the cap of key `key`, `name`, its
+   * service registered or not; `what` says what needs it.
+   */
+  private needGranted(
+    holder: Principal,
+    key: string,
+    name: string,
+    what: string,
+  ): void {
+    if (this.grants.get(holderKey(holder))?.has(key) !== true) {
+      throw noCap(holder, name, what);
+    }
   }
 
   /** The cap `name`, of a service `by`'s server serves now. */
@@ -548,7 +600,10 @@ export class Caps {
     return {space: checked(space, cap, name), cap};
   }
 
-  /** Whether `by` is `space`'s server, which serves `to`'s user. */
+  /**
+   * Whether `by` is `space`'s server, now, or as it was registered last, which
+   * serves `to`'s user.
+   */
   private serves(by: Principal, space: Space, to: Principal): boolean {
     return (
       by.box === undefined &&
@@ -662,6 +717,7 @@ export class Caps {
       ),
       instances: Object.fromEntries(this.instances),
       spaces: Object.fromEntries(this.spaces),
+      last: Object.fromEntries(this.last),
       users: [...this.users].sort(),
       ...(this.admin === undefined ? {} : {admin: this.admin}),
     };
@@ -702,7 +758,7 @@ function checked(space: Space | undefined, cap: CapName, name: string): Space {
   const of = space === undefined ? undefined : classOf(space, cap.class);
   if (space === undefined || of === undefined) {
     throw new ConnectError(
-      `fleet: no service registered now declares ${capName({service: cap.service, class: cap.class})}`,
+      `fleet: no service known here declares ${capName({service: cap.service, class: cap.class})}`,
       Code.NotFound,
     );
   }

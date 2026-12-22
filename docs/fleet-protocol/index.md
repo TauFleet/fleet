@@ -67,6 +67,7 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
 |---|---|---|
 | `fleet-tunnel` | a tunnel's opening | Its kind: `service` or `box`. |
 | `fleet-service`, `fleet-spec` | a service's tunnel | The service's name, and the digest of the spec it serves. |
+| `fleet-service-id` | a service's tunnel, optional | The service's id, `SERVICE_ID` (docs/fleet-gateway/caps.md). |
 | `fleet-helper-protocol` | a box's tunnel | `HELPER_PROTOCOL`. |
 | `fleet-caller-bin` | a call the gateway carries to a service | A `Caller`, binary, base64. |
 | `fleet-run` | a call of a model, at `/models/messages` | The tau run it is for, `<service>/<id>`, as the gateway's service `tau` names it. |

@@ -35,7 +35,9 @@ fleet box sh <box> [-- <program> [<arg>...]]
                               not, its shell by default
 fleet caps [--box <box>] [--json]
                               list the caps one holds, or a box one manages
-                              does: cap, what it lets its holder do
+                              does: cap, what it lets its holder do, and
+                              whether its service is not registered now, the
+                              cap counting for nothing until it is
 fleet caps grant <box> <cap>...
                               grant caps one holds to a box one manages; a
                               service's call gives it the client from its
@@ -104,7 +106,8 @@ fleet models logout <provider> [--public]
   of what its maker holds, `--grant` more, each held by its maker, and
   `--revoke` less; as it starts, it has the client of each service whose
   `call` it holds then. `caps grant` and `caps revoke` change a box's
-  after, a service's `call` its client from the box's next start on
+  after, its service registered or not, a service's `call` its client from
+  the box's next start on
   (docs/fleet-gateway/caps.md).
 - `image check` and `image admit` take an image as Docker names it, which
   Docker must have, since the gateway pulls none, and print the

@@ -86,7 +86,8 @@ refusal, `permission_denied`, unless it does; and `holderOf(ctx)`, the caller
 as a `Holder`, which `fleet.caps.create` grants an instance to
 (docs/fleet-gateway/services/index.md). A definition's `caps` declares its
 classes of caps beside `call`, `DEFAULT_CALL` unless given, a
-`CapClassDefinition` each (docs/fleet-gateway/caps.md).
+`CapClassDefinition` each, and its `id` which service by its name it is, whose
+caps they are (docs/fleet-gateway/caps.md).
 `BOX_CLIENT` says, for the README of a box holding the gateway's own
 `fleet:call` (docs/fleet-gateway/fleet.md), what the package's commands
 do and how a program in the box uses it: its `commands`, each a sentence

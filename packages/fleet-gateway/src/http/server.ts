@@ -494,8 +494,8 @@ function toBox(
 
 /**
  * A service's server's tunnel, on the clients' socket, or over TCP, naming
- * the service and its spec: served as its principal's, a private service's
- * name its user's alone; a public service, a holder's of
+ * the service, its spec and its id, if it has one: served as its principal's,
+ * a private service's name its user's alone; a public service, a holder's of
  * `fleet:services.public`.
  */
 async function serviceTunnel(
@@ -520,8 +520,12 @@ async function serviceTunnel(
     if (spec.public) {
       gateway.needOwn(principal, 'publicServices', 'serving a public service');
     }
-    await gateway.register(spec, principal.id, () =>
-      request.accept(TUNNEL_PROTOCOL),
+    const id = request.headers[HEADERS.serviceId];
+    await gateway.register(
+      spec,
+      id === undefined ? undefined : String(id),
+      principal.id,
+      () => request.accept(TUNNEL_PROTOCOL),
     );
   } catch (error) {
     const reason = reasonOf(error);

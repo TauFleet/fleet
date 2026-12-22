@@ -28,6 +28,7 @@ import {
 import {
   CALL_CAP,
   HEADERS,
+  SERVICE_ID,
   TUNNEL_PATH,
   TUNNEL_PROTOCOL,
 } from '@sleepymug/fleet-protocol/wire';
@@ -77,6 +78,14 @@ export const DEFAULT_CALL: CapClassDefinition = {
 export interface ServiceDefinition {
   /** Its name: lowercase letters, digits and hyphens, a letter first. */
   name: string;
+  /**
+   * Which service it is, of those served by its name: the same id for as long
+   * as it is the same service, so kept with what it keeps, as in its folder,
+   * and never made anew as it starts. The caps held of it are held of this id
+   * alone, revokes with them (docs/fleet-gateway/caps.md). Without one, every
+   * server of the name's is the same service.
+   */
+  id?: string;
   /** What it is, and how a box's programs use it, in a sentence. */
   description: string;
   /**
@@ -148,6 +157,12 @@ export async function serveService(
   definition: ServiceDefinition,
   {address, token, services, log}: ServeDeps,
 ): Promise<Registration> {
+  const {id} = definition;
+  if (id !== undefined && !SERVICE_ID.test(id)) {
+    throw new Error(
+      `fleet: ${JSON.stringify(id)} is no service's id: letters, digits, ., _ and -`,
+    );
+  }
   const staged =
     definition.package === undefined
       ? undefined
@@ -198,6 +213,7 @@ export async function serveService(
           [HEADERS.tunnel]: 'service',
           [HEADERS.service]: definition.name,
           [HEADERS.spec]: spec,
+          ...(id === undefined ? {} : {[HEADERS.serviceId]: id}),
         },
         server,
       }),

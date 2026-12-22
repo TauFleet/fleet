@@ -16,6 +16,8 @@ import type {Spec} from './specs.ts';
 /** A service registered. */
 export interface Registration {
   readonly spec: Spec;
+  /** The id its server gives it, by which its caps are its; none without. */
+  readonly id?: string;
   /**
    * The user its server is, by its id. A private service's calls are its
    * user's alone.
@@ -39,12 +41,21 @@ export class Registrations {
     ) => void = () => {},
   ) {}
 
-  /** Register `spec`, served by user `owner`, for as long as `tunnel` lasts. */
-  register(spec: Spec, owner: string, tunnel: AcceptedTunnel): Registration {
+  /**
+   * Register `spec`, of the service `id`, served by user `owner`, for as long
+   * as `tunnel` lasts.
+   */
+  register(
+    spec: Spec,
+    id: string | undefined,
+    owner: string,
+    tunnel: AcceptedTunnel,
+  ): Registration {
     const key = keyOf(spec, owner);
     if (this.live.has(key)) throw nameTaken(spec.name);
     const registration: Registration = {
       spec,
+      ...(id === undefined ? {} : {id}),
       owner,
       upstream: tunnel.upstream,
     };

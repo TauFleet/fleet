@@ -16,7 +16,11 @@ box's programs do (`caps/caps.ts`). A cap is named `<service>:<class>`, a
 **parameterized** class, such as `fleet:box/box-0123456789abcdef`, its param
 any text without whitespace, `/` too; its service by its name as the
 holder's user's names resolve, its own private service, else the public one
-(docs/fleet-gateway/services/index.md).
+(docs/fleet-gateway/services/index.md), or, with none registered now, the
+one registered last by it, its own private one, else the public one. A cap
+is of the service its name resolved to as it was granted, whatever the name
+resolves to after: of its name, its user for a private one, and its **id**,
+which its server gives as it registers.
 
 | Class | Declared by | Whom it is granted as made: admin, user, a box its user makes, a box made for a box | What it lets its holder do |
 |---|---|---|---|
@@ -55,7 +59,12 @@ made, never worked out as it is asked:
   grants and instances with it. The gateway keeps every class declared, with
   its defaults, so a user known or a box made while its service is down is
   granted them too, held once the service is back: a cap counts only while
-  its service is registered.
+  its service is registered, and is granted and revoked whether it is or not.
+- **A service of another id**, registered by a name another was, is another
+  service: its classes are declared first, granted by their defaults, and it
+  has none of the other's grants, nor its revokes. The other's are kept as
+  they are, counting again once it is back. A server that gives no id serves
+  the same service as every other by the name that gives none.
 - **An instance** is created by its service's server, granted to a holder's
   line, and destroyed by it, none holding it after; a box removed holds
   nothing, and its `fleet:box/<id>` is gone.
@@ -77,8 +86,7 @@ has its client once it starts after; a service's environment comes only with
 boxes made holding its `call` while it is registered, as it is the
 container's. The gateway refuses a call of a service, `tau` among them, its
 caller does not hold the `call` of, `permission_denied`, and a box it does not
-manage, in its API and the caps', as one not known, `NO_BOX`. A cap revoked
-of a service not registered now is revoked as its service was declared. A
+manage, in its API and the caps', as one not known, `NO_BOX`. A
 service is told what its caller
 holds of it, each cap without its service's name, in `Caller.caps`, which the
 fleet SDK's `holds(ctx, cap)` and `needCap(ctx, cap, what)` read; its server
@@ -89,7 +97,7 @@ creates an instance for its caller with `holderOf(ctx)`
 
 | Method | What it does |
 |---|---|
-| `Caps.List { holder }` | The caps a holder holds, the caller's own, or a box's it manages, by name, each with what its class lets it do. |
+| `Caps.List { holder }` | The caps a holder holds, the caller's own, or a box's it manages, by name, each with what its class lets it do, and whether its service is registered now. |
 | `Caps.Grant { holder, cap }`, `Caps.Revoke { holder, cap }` | A cap granted or revoked, as above. |
 | `Caps.Create { cap, holder }`, `Caps.Destroy { cap }` | An instance created, granted to the holder's line, one there already granted to it too; or destroyed. |
 
@@ -102,8 +110,9 @@ fleet caps --box box-…                      # what a box one manages holds
 ```
 
 The caps are kept in the fleet home's `caps.json`, mode 0600: each holder's
-grants, each instance and its user, each service declared and its classes
-as last declared, the users the gateway knows, and the admin as last known.
+grants, each instance and its user, each service declared, by its name and
+id, and its classes as last declared, which was declared last by each name,
+the users the gateway knows, and the admin as last known.
 What it holds of a box with no record, as one removed while the gateway was
 down, is dropped as the gateway opens.
 
@@ -121,6 +130,18 @@ down, is dropped as the gateway opens.
   then on, as any other; so a server that registers again, as its tunnel
   comes back, undoes no revoke, and what a box holds is what is written,
   whatever its maker holds later.
+- **Changed by what is written, used by what is registered.** Whether a cap
+  may be passed on is whether it was granted, which a service being away does
+  not change; so a default, a grant and a revoke all go by what is written,
+  and only a call, which needs the service there, goes by what is registered.
+- **A service is its name and its id.** A cap granted of a service that is
+  away must be of that one, not of whatever takes its name next, and an
+  instance, such as a run's, means something only to the server that keeps
+  what it names. So a server's id is kept with what it keeps, and the same
+  for as long as that is: one made anew at each start would undo every
+  revoke at each. It is no secret and proves nothing, serving a name being
+  its user's to do, or a holder's of `fleet:services.public`; no caller, box
+  or client is told it.
 - **Each cap is its service's.** A service declares its classes, its server
   creates its instances and grants them, and it checks them, told its
   caller's; the gateway checks its own alone, and every service's `call`.
@@ -149,7 +170,7 @@ down, is dropped as the gateway opens.
   makes it; hooks of a harness's over a service's defaults wait.
 - A service's environment is the container's, fixed when its box is made,
   so a `call` granted later brings no environment.
-- An instance whose service never registers again is kept.
+- What is held of a service that never registers again is kept.
 - A box from before the gateway kept caps holds none, its `fleet:box/<id>`
   among them, so none reaches it: it is not taken in, but removed by hand, its
   container and its record, `boxes/<id>.json` in the home.

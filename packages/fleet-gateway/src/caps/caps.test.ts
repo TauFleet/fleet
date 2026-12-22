@@ -190,6 +190,51 @@ test('a user known, or a box made, while a service is down is granted its defaul
   assert.ok(holds(caps, made, 'notes:call'));
 });
 
+test('a cap is granted and revoked while its service is down, as a box is made and after, and counts once it is back', async t => {
+  const {caps, register, drop, box, reopen} = await opened(t);
+  const notes = alices('notes', [
+    {name: 'call', description: 'notes', defaults: EVERYONE},
+    {name: 'edit', description: 'edits', defaults: {...NONE, user: true}},
+  ]);
+  await register(notes);
+  await caps.know('alice', undefined);
+  const first = await box('box-1', 'alice');
+  drop(notes);
+  const second = await box('box-2', 'alice', {grant: ['notes:edit']});
+  await caps.grant({id: 'alice'}, first, 'notes:edit');
+  await caps.revoke({id: 'alice'}, first, 'notes:call');
+  assert.deepEqual(caps.list(first), [
+    {cap: 'notes:edit', description: 'edits', registered: false},
+  ]);
+  const again = await reopen();
+  await register(notes);
+  assert.deepEqual(again.list(first), [
+    {cap: 'notes:edit', description: 'edits', registered: true},
+  ]);
+  assert.deepEqual(held(again, second), ['notes:call', 'notes:edit']);
+});
+
+test('a cap is of the service its name resolved to as it was granted, by its id: another by the name starts afresh, and the first, back, has its own', async t => {
+  const {caps, register, drop, box} = await opened(t);
+  const classes = [
+    {name: 'call', description: 'notes', defaults: EVERYONE},
+    {name: 'edit', description: 'edits', defaults: {...NONE, user: true}},
+  ];
+  const one = {...alices('notes', classes), id: 'one'};
+  const two = {...alices('notes', classes), id: 'two'};
+  await register(one);
+  await caps.know('alice', undefined);
+  const made = await box('box-1', 'alice', {revoke: ['notes:call']});
+  drop(one);
+  // The one registered last by the name, though none is now.
+  await caps.grant({id: 'alice'}, made, 'notes:edit');
+  await register(two);
+  assert.deepEqual(held(caps, made), ['notes:call']);
+  drop(two);
+  await register(one);
+  assert.deepEqual(held(caps, made), ['notes:edit']);
+});
+
 test('a class its spec no longer declares is gone, and declared again is granted afresh', async t => {
   const {caps, register} = await opened(t);
   await caps.know('alice', undefined);

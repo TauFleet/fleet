@@ -50,6 +50,8 @@ export const HEADERS = {
   service: 'fleet-service',
   /** A service's tunnel: the digest of the spec it serves, as staged. */
   spec: 'fleet-spec',
+  /** A service's tunnel: the service's id, {@link SERVICE_ID}; none without. */
+  serviceId: 'fleet-service-id',
   /** A box's tunnel: {@link HELPER_PROTOCOL}. */
   helperProtocol: 'fleet-helper-protocol',
   /**
@@ -85,6 +87,12 @@ export function tokenOf(authorization: string | undefined): string {
 
 /** A service's name: lowercase letters, digits and hyphens, a letter first. */
 export const SERVICE_NAME: RegExp = /^[a-z][a-z0-9-]*$/u;
+
+/**
+ * A service's id, which its server gives, the same for as long as it is the
+ * same service: letters, digits, `.`, `_` and `-`.
+ */
+export const SERVICE_ID: RegExp = /^[A-Za-z0-9._-]+$/u;
 
 /**
  * The gateway's own service `fleet`, which no server serves: a box holding

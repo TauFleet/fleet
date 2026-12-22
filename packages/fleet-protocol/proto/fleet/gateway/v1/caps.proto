@@ -15,13 +15,17 @@ package fleet.gateway.v1;
 // made: a singular cap by its class's defaults, as its holder is made, or
 // the class is first declared, and by those that grant it after; an
 // instance as it is created, to its creator's line, the holder, the boxes it
-// was made for, on up, and its user. A cap counts while its service is
-// registered. A box is made for its maker, a box, or its user, and is
+// was made for, on up, and its user. A cap is of the service its name
+// resolved to as it was granted, by the id its server gives, whatever the
+// name resolves to after: another service by the name, of another id, has
+// none of it. A cap counts while its service is registered; it is granted
+// and revoked whether it is or not, a name of none registered now that of the
+// service registered by it last. A box is made for its maker, a box, or its user, and is
 // granted, as it is made, no more than its maker holds. Holding
 // `fleet:box/<id>` manages that box: granting it what its manager holds, and
 // revoking any cap of its.
 service Caps {
-  // The caps a holder holds now, by name, with what each lets it do: the
+  // The caps a holder holds, by name, with what each lets it do: the
   // caller's own, or a box's it manages, one it does not refused as a box
   // not known, NO_BOX.
   rpc List(ListCapsRequest) returns (ListCapsResponse);
@@ -92,6 +96,9 @@ message HeldCap {
   string cap = 1;
   // What its class lets its holder do.
   string description = 2;
+  // Whether its service is registered now; until it is, the cap counts for
+  // nothing.
+  bool registered = 3;
 }
 
 message ListCapsRequest {

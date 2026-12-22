@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {access} from 'node:fs/promises';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 import type {HandlerContext} from '@connectrpc/connect';
 import {callerOf, holderOf} from '@sleepymug/fleet';
 import {echoSchema, serving} from '../test.util.ts';
@@ -62,6 +63,40 @@ test("a service declares its caps, is told those its caller holds of it, and cre
   assert.ok(
     (await client.caps.list({})).caps.some(({cap}) => cap === 'echo:token/one'),
   );
+});
+
+test('a service served again by its name with another id is another, whose caps are its own', async t => {
+  const {dir, client} = await serving(t);
+  const {schema, Echo} = await echoSchema(dir);
+  const serve = async (id: string): Promise<() => Promise<void>> => {
+    const registration = await client.serve({
+      name: 'echo',
+      id,
+      description: 'Says back.',
+      schema,
+      services: [Echo],
+      routes: router =>
+        router.service(Echo, {say: () => ({text: 'hi'})} as never),
+    });
+    return async () => {
+      registration.close();
+      while (
+        (await client.services.list({})).services.some(
+          ({name}) => name === 'echo',
+        )
+      ) {
+        await delay(10);
+      }
+    };
+  };
+  const stop = await serve('one');
+  const box = await client.create({revoke: ['echo:call']});
+  await stop();
+  const stopOther = await serve('two');
+  assert.deepEqual((await box.info()).services, ['echo', 'tau']);
+  await stopOther();
+  await serve('one');
+  assert.deepEqual((await box.info()).services, ['tau']);
 });
 
 test("a box granted a service's call after it was made has the service's client from its next start", async t => {

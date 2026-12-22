@@ -120,6 +120,12 @@ holderOf(ctx) })`, granted to the caller and its line, and destroys with
 `fleet.caps.destroy`. `call` is the SDK's `DEFAULT_CALL`, every holder's,
 unless `caps.call` says another (docs/fleet-gateway/caps.md).
 
+`id` says which service it is, of those served by its name, and the caps held
+of it are that id's. A service that keeps what its instances name on disk
+makes an id once and keeps it there too, so that another folder's service by
+the name has none of its caps. It is never made anew at each start, which
+would undo every revoke; a service that keeps nothing, as notes, gives none.
+
 A service with programs of its own for a box gives `package`, a node
 package installed where the server runs, which the gateway copies into
 each box at `/fleet/services/<name>`, its `bin` on the PATH:

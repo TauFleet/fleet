@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file fleet/gateway/v1/caps.proto.
  */
 export const file_fleet_gateway_v1_caps: GenFile = /*@__PURE__*/
-  fileDesc("ChtmbGVldC9nYXRld2F5L3YxL2NhcHMucHJvdG8SEGZsZWV0LmdhdGV3YXkudjEipQEKCENhcENsYXNzEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSMQoIc2luZ3VsYXIYAyABKAsyHS5mbGVldC5nYXRld2F5LnYxLlNpbmd1bGFyQ2FwSAASOwoNcGFyYW1ldGVyaXplZBgEIAEoCzIiLmZsZWV0LmdhdGV3YXkudjEuUGFyYW1ldGVyaXplZENhcEgAQgYKBGtpbmQiUwoLU2luZ3VsYXJDYXASDQoFYWRtaW4YASABKAgSDAoEdXNlchgCIAEoCBITCgtib3hfYnlfdXNlchgDIAEoCBISCgpib3hfYnlfYm94GAQgASgIIhIKEFBhcmFtZXRlcml6ZWRDYXAiLQoGSG9sZGVyEg4KBHVzZXIYASABKAlIABINCgNib3gYAiABKAlIAEIECgJvZiIrCgdIZWxkQ2FwEgsKA2NhcBgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCSI7Cg9MaXN0Q2Fwc1JlcXVlc3QSKAoGaG9sZGVyGAEgASgLMhguZmxlZXQuZ2F0ZXdheS52MS5Ib2xkZXIiOwoQTGlzdENhcHNSZXNwb25zZRInCgRjYXBzGAEgAygLMhkuZmxlZXQuZ2F0ZXdheS52MS5IZWxkQ2FwIkgKD0dyYW50Q2FwUmVxdWVzdBIoCgZob2xkZXIYASABKAsyGC5mbGVldC5nYXRld2F5LnYxLkhvbGRlchILCgNjYXAYAiABKAkiEgoQR3JhbnRDYXBSZXNwb25zZSJJChBSZXZva2VDYXBSZXF1ZXN0EigKBmhvbGRlchgBIAEoCzIYLmZsZWV0LmdhdGV3YXkudjEuSG9sZGVyEgsKA2NhcBgCIAEoCSITChFSZXZva2VDYXBSZXNwb25zZSJJChBDcmVhdGVDYXBSZXF1ZXN0EgsKA2NhcBgBIAEoCRIoCgZob2xkZXIYAiABKAsyGC5mbGVldC5nYXRld2F5LnYxLkhvbGRlciITChFDcmVhdGVDYXBSZXNwb25zZSIgChFEZXN0cm95Q2FwUmVxdWVzdBILCgNjYXAYASABKAkiFAoSRGVzdHJveUNhcFJlc3BvbnNlMqEDCgRDYXBzEk0KBExpc3QSIS5mbGVldC5nYXRld2F5LnYxLkxpc3RDYXBzUmVxdWVzdBoiLmZsZWV0LmdhdGV3YXkudjEuTGlzdENhcHNSZXNwb25zZRJOCgVHcmFudBIhLmZsZWV0LmdhdGV3YXkudjEuR3JhbnRDYXBSZXF1ZXN0GiIuZmxlZXQuZ2F0ZXdheS52MS5HcmFudENhcFJlc3BvbnNlElEKBlJldm9rZRIiLmZsZWV0LmdhdGV3YXkudjEuUmV2b2tlQ2FwUmVxdWVzdBojLmZsZWV0LmdhdGV3YXkudjEuUmV2b2tlQ2FwUmVzcG9uc2USUQoGQ3JlYXRlEiIuZmxlZXQuZ2F0ZXdheS52MS5DcmVhdGVDYXBSZXF1ZXN0GiMuZmxlZXQuZ2F0ZXdheS52MS5DcmVhdGVDYXBSZXNwb25zZRJUCgdEZXN0cm95EiMuZmxlZXQuZ2F0ZXdheS52MS5EZXN0cm95Q2FwUmVxdWVzdBokLmZsZWV0LmdhdGV3YXkudjEuRGVzdHJveUNhcFJlc3BvbnNlYgZwcm90bzM");
+  fileDesc("ChtmbGVldC9nYXRld2F5L3YxL2NhcHMucHJvdG8SEGZsZWV0LmdhdGV3YXkudjEipQEKCENhcENsYXNzEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSMQoIc2luZ3VsYXIYAyABKAsyHS5mbGVldC5nYXRld2F5LnYxLlNpbmd1bGFyQ2FwSAASOwoNcGFyYW1ldGVyaXplZBgEIAEoCzIiLmZsZWV0LmdhdGV3YXkudjEuUGFyYW1ldGVyaXplZENhcEgAQgYKBGtpbmQiUwoLU2luZ3VsYXJDYXASDQoFYWRtaW4YASABKAgSDAoEdXNlchgCIAEoCBITCgtib3hfYnlfdXNlchgDIAEoCBISCgpib3hfYnlfYm94GAQgASgIIhIKEFBhcmFtZXRlcml6ZWRDYXAiLQoGSG9sZGVyEg4KBHVzZXIYASABKAlIABINCgNib3gYAiABKAlIAEIECgJvZiI/CgdIZWxkQ2FwEgsKA2NhcBgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRISCgpyZWdpc3RlcmVkGAMgASgIIjsKD0xpc3RDYXBzUmVxdWVzdBIoCgZob2xkZXIYASABKAsyGC5mbGVldC5nYXRld2F5LnYxLkhvbGRlciI7ChBMaXN0Q2Fwc1Jlc3BvbnNlEicKBGNhcHMYASADKAsyGS5mbGVldC5nYXRld2F5LnYxLkhlbGRDYXAiSAoPR3JhbnRDYXBSZXF1ZXN0EigKBmhvbGRlchgBIAEoCzIYLmZsZWV0LmdhdGV3YXkudjEuSG9sZGVyEgsKA2NhcBgCIAEoCSISChBHcmFudENhcFJlc3BvbnNlIkkKEFJldm9rZUNhcFJlcXVlc3QSKAoGaG9sZGVyGAEgASgLMhguZmxlZXQuZ2F0ZXdheS52MS5Ib2xkZXISCwoDY2FwGAIgASgJIhMKEVJldm9rZUNhcFJlc3BvbnNlIkkKEENyZWF0ZUNhcFJlcXVlc3QSCwoDY2FwGAEgASgJEigKBmhvbGRlchgCIAEoCzIYLmZsZWV0LmdhdGV3YXkudjEuSG9sZGVyIhMKEUNyZWF0ZUNhcFJlc3BvbnNlIiAKEURlc3Ryb3lDYXBSZXF1ZXN0EgsKA2NhcBgBIAEoCSIUChJEZXN0cm95Q2FwUmVzcG9uc2UyoQMKBENhcHMSTQoETGlzdBIhLmZsZWV0LmdhdGV3YXkudjEuTGlzdENhcHNSZXF1ZXN0GiIuZmxlZXQuZ2F0ZXdheS52MS5MaXN0Q2Fwc1Jlc3BvbnNlEk4KBUdyYW50EiEuZmxlZXQuZ2F0ZXdheS52MS5HcmFudENhcFJlcXVlc3QaIi5mbGVldC5nYXRld2F5LnYxLkdyYW50Q2FwUmVzcG9uc2USUQoGUmV2b2tlEiIuZmxlZXQuZ2F0ZXdheS52MS5SZXZva2VDYXBSZXF1ZXN0GiMuZmxlZXQuZ2F0ZXdheS52MS5SZXZva2VDYXBSZXNwb25zZRJRCgZDcmVhdGUSIi5mbGVldC5nYXRld2F5LnYxLkNyZWF0ZUNhcFJlcXVlc3QaIy5mbGVldC5nYXRld2F5LnYxLkNyZWF0ZUNhcFJlc3BvbnNlElQKB0Rlc3Ryb3kSIy5mbGVldC5nYXRld2F5LnYxLkRlc3Ryb3lDYXBSZXF1ZXN0GiQuZmxlZXQuZ2F0ZXdheS52MS5EZXN0cm95Q2FwUmVzcG9uc2ViBnByb3RvMw");
 
 /**
  * A class of caps, as a service's spec declares it.
@@ -173,6 +173,14 @@ export type HeldCap = Message<"fleet.gateway.v1.HeldCap"> & {
    * @generated from field: string description = 2;
    */
   description: string;
+
+  /**
+   * Whether its service is registered now; until it is, the cap counts for
+   * nothing.
+   *
+   * @generated from field: bool registered = 3;
+   */
+  registered: boolean;
 };
 
 /**
@@ -371,8 +379,12 @@ export const DestroyCapResponseSchema: GenMessage<DestroyCapResponse> = /*@__PUR
  * made: a singular cap by its class's defaults, as its holder is made, or
  * the class is first declared, and by those that grant it after; an
  * instance as it is created, to its creator's line, the holder, the boxes it
- * was made for, on up, and its user. A cap counts while its service is
- * registered. A box is made for its maker, a box, or its user, and is
+ * was made for, on up, and its user. A cap is of the service its name
+ * resolved to as it was granted, by the id its server gives, whatever the
+ * name resolves to after: another service by the name, of another id, has
+ * none of it. A cap counts while its service is registered; it is granted
+ * and revoked whether it is or not, a name of none registered now that of the
+ * service registered by it last. A box is made for its maker, a box, or its user, and is
  * granted, as it is made, no more than its maker holds. Holding
  * `fleet:box/<id>` manages that box: granting it what its manager holds, and
  * revoking any cap of its.
@@ -381,7 +393,7 @@ export const DestroyCapResponseSchema: GenMessage<DestroyCapResponse> = /*@__PUR
  */
 export const Caps: GenService<{
   /**
-   * The caps a holder holds now, by name, with what each lets it do: the
+   * The caps a holder holds, by name, with what each lets it do: the
    * caller's own, or a box's it manages, one it does not refused as a box
    * not known, NO_BOX.
    *

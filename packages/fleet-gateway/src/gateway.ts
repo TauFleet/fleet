@@ -45,6 +45,7 @@ import {
   type CapName,
   encodeCaller,
   FLEET_SERVICE,
+  SERVICE_ID,
 } from '@sleepymug/fleet-protocol/wire';
 import {stageModules, stagePackage} from '@sleepymug/fleet-protocol/pack';
 import type {AcceptedTunnel} from '@sleepymug/fleet-protocol/net';
@@ -150,9 +151,14 @@ function callOf(service: string): CapName {
 }
 
 /** The caps of a service registered, as the caps know them. */
-function spaceOf({spec, owner}: Pick<Registration, 'spec' | 'owner'>): Space {
+function spaceOf({
+  spec,
+  id,
+  owner,
+}: Pick<Registration, 'spec' | 'id' | 'owner'>): Space {
   return {
     service: spec.name,
+    ...(id === undefined ? {} : {id}),
     ...(spec.public ? {} : {user: owner}),
     server: owner,
     spec: spec.digest,
@@ -650,18 +656,25 @@ export class FleetGateway {
   }
 
   /**
-   * Register `spec`, served by `owner`, for as long as the tunnel `accept`
-   * takes lasts, unless another server of its user's serves the name now, and
-   * declare its caps.
+   * Register `spec`, of the service `id`, if its server gives one, served by
+   * `owner`, for as long as the tunnel `accept` takes lasts, unless another
+   * server of its user's serves the name now, and declare its caps.
    */
   async register(
     spec: Spec,
+    id: string | undefined,
     owner: string,
     accept: () => AcceptedTunnel,
   ): Promise<Registration> {
+    if (id !== undefined && !SERVICE_ID.test(id)) {
+      throw new ConnectError(
+        `fleet: ${JSON.stringify(id)} is no service's id: letters, digits, ., _ and -`,
+        Code.InvalidArgument,
+      );
+    }
     if (this.registrations.taken(spec, owner)) throw nameTaken(spec.name);
     const tunnel = accept();
-    const registration = this.registrations.register(spec, owner, tunnel);
+    const registration = this.registrations.register(spec, id, owner, tunnel);
     // Its caps are held from now on; their grants kept, as they are written.
     await this.caps.declare(spaceOf(registration)).catch((error: unknown) => {
       this.deps.platform.log(

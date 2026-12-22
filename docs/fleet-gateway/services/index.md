@@ -68,6 +68,7 @@ import { Notes } from './gen/notes/v1/notes_pb.ts'       // protoc-gen-es's
 const fleet = await Fleet.connect()                      // $FLEET_ADDRESS, or ~/.fleet/fleet.sock, as its user
 const registration = await fleet.serve({
   name: 'notes',                                         // its path, /services/notes/, and its client, @fleet/notes
+  // id: 'b1946ac9',                                     // optional: which service by the name it is, kept with what it keeps; its caps are this id's
   description: 'A notebook of short notes for this box.',
   schema: descriptors(),
   services: [Notes],
@@ -129,10 +130,12 @@ with its request as JSON:
   the gateway lacks the package, the server uploads it, `Services.Upload`,
   checked to have its digest. Then the server opens its tunnel, a
   WebSocket at `/fleet/tunnel`, its subprotocol `fleet-tunnel`, naming the
-  service and the spec, after which the WebSocket carries HTTP/2, the gateway the client and the
+  service, the spec, and the service's id, if its definition gives one, after which the WebSocket carries HTTP/2, the gateway the client and the
   server the server (docs/fleet-protocol/net.md). The service is registered
   for as long as the tunnel lasts, its classes of caps declared as it
-  registers (docs/fleet-gateway/caps.md).
+  registers (docs/fleet-gateway/caps.md). The spec says what a service is
+  now, its id which service it is, the same as its spec changes, so the id is
+  not the spec's.
 - **One server a name**, a private name one of each user's, and of no
   user's. A tunnel for a name another server serves now, as the same user,
   or a public one, is refused, `NAME_TAKEN`, which the fleet SDK does not
