@@ -1,6 +1,6 @@
 /**
  * `POST /models/messages`, on the clients' socket and the TCP port, and on the
- * own socket of a box made with the gateway's own service `fleet`: a call of
+ * own socket of a box holding `fleet:call`: a call of
  * a model (../models/models.ts), in pi-ai's own wire, pi-messages, as pi-ai's
  * pi-messages client speaks it. The call is a JSON body, `{ model, context,
  * options }`, `model` being `<provider>/<id>`, saying the caller's token as

@@ -2,13 +2,19 @@
  * Who calls a service, as the gateway says, in the `fleet-caller-bin`
  * header of each call it carries over the service's tunnel: a box, with
  * its labels and the user that made it, or a client, with the user whose
- * token it said. A server serves its calls over that tunnel alone, so the
- * header is the gateway's, never the caller's own.
+ * token it said; and the caps it holds of the service. A server serves its
+ * calls over that tunnel alone, so the header is the gateway's, never the
+ * caller's own.
  * @module @sleepymug/fleet/caller
  */
 
+import {create} from '@bufbuild/protobuf';
 import {Code, ConnectError, type HandlerContext} from '@connectrpc/connect';
-import type {Caller} from '@sleepymug/fleet-protocol/gateway';
+import {
+  type Caller,
+  type Holder,
+  HolderSchema,
+} from '@sleepymug/fleet-protocol/gateway';
 import {decodeCaller, HEADERS} from '@sleepymug/fleet-protocol/wire';
 
 /** Who makes the call `ctx` is of. */
@@ -51,6 +57,43 @@ export function userOf(ctx: HandlerContext): string {
       return from.value.owner;
     case 'client':
       return from.value.user;
+    default:
+      throw new ConnectError(
+        'fleet: the gateway says no caller of the call',
+        Code.PermissionDenied,
+      );
+  }
+}
+
+/**
+ * Whether the caller holds the cap `cap` of the service's, without the
+ * service's name: `<class>`, or `<class>/<param>`, as `run/1234`.
+ */
+export function holds(ctx: HandlerContext, cap: string): boolean {
+  return callerOf(ctx).caps.includes(cap);
+}
+
+/** Refuse, unless the caller holds `cap`; `what` says what needs it. */
+export function needCap(ctx: HandlerContext, cap: string, what: string): void {
+  if (!holds(ctx, cap)) {
+    throw new ConnectError(
+      `fleet: ${what} needs the cap ${cap} of the service's, which the caller does not hold`,
+      Code.PermissionDenied,
+    );
+  }
+}
+
+/**
+ * The caller, as the gateway's `Caps` names a holder, to create a cap for:
+ * its box, or its user.
+ */
+export function holderOf(ctx: HandlerContext): Holder {
+  const {from} = callerOf(ctx);
+  switch (from.case) {
+    case 'box':
+      return create(HolderSchema, {of: {case: 'box', value: from.value.id}});
+    case 'client':
+      return create(HolderSchema, {of: {case: 'user', value: from.value.user}});
     default:
       throw new ConnectError(
         'fleet: the gateway says no caller of the call',

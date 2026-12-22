@@ -4,9 +4,10 @@ The fleet SDK, `@sleepymug/fleet`, the gateway's client: what a harness
 uses of the gateway's boxes, their lives and their API, and of its models,
 the credentials it calls them with and where a pi-ai client calls them
 (docs/fleet-gateway/models.md); what a fleet server
-serves its service to the gateway with; who calls a service, as the gateway
-says (docs/fleet-gateway/index.md); and the command `fleet`, built on it,
-which shows and drives the gateway's boxes, images, services and models
+serves its service to the gateway with; who calls a service, and the caps it
+holds of it, as the gateway says (docs/fleet-gateway/caps.md); and the
+command `fleet`, built on it, which shows and drives the gateway's boxes,
+caps, images, services and models
 (docs/fleet/cli/index.md). It holds one HTTP/2 connection to the gateway's
 clients' socket, dialed again as a call needs it once it is lost, which
 carries every call the client makes; a service it serves goes over a tunnel
@@ -18,7 +19,7 @@ of its own.
 import { Fleet } from '@sleepymug/fleet'
 
 const fleet = await Fleet.connect()                       // the gateway's address and its token: $FLEET_ADDRESS and $FLEET_TOKEN, or the config file's
-const box = await fleet.create({ labels: { who: 'me' }, services: ['notes'] })  // made stopped
+const box = await fleet.create({ labels: { who: 'me' }, grant: ['fleet:call'] })  // made stopped, with its default caps, and fleet:call
 await box.start()                                        // it runs until it is stopped
 await box.output(['ls', '/fleet'])                        // what it wrote to stdout
 for await (const { response } of box.api.spawn(requests())) { /* started, stdout, stderr, exit */ }
@@ -32,9 +33,9 @@ await fleet.close()                                      // what the client held
 | Member | What it does |
 |---|---|
 | `Fleet.connect({ address?, token?, log? })` | Connect to the gateway at its address, or at `address`, a socket's path or a URL, `http://host:port` or `https://host:port`, which must answer now, else `FleetUnreachable`; saying `token`, a user's, on every call and tunnel, or the token said with its address, none with `address` given ([Design](#design)); a refusal is the gateway's `ConnectError`, as `unauthenticated` for a token the gateway knows no user by; `log` is told what goes wrong outside a call, as a tunnel lost. |
-| `boxes`, `images`, `services` | The gateway's own API, `fleet.gateway.v1.Boxes`, `Images` and `Services`, as Connect clients. |
+| `boxes`, `images`, `services`, `caps` | The gateway's own API, `fleet.gateway.v1.Boxes`, `Images`, `Services` and `Caps`, as Connect clients: `caps.list`, `grant`, `revoke`, `create` and `destroy` (docs/fleet-gateway/caps.md); `services.forget`, a service that will not be back. |
 | `models` | The gateway's models, a `FleetModels` ([Models](#models)). |
-| `create(spec)` | `Boxes.Create`: a box, stopped, as a `FleetBox`. |
+| `create(spec)` | `Boxes.Create`: a box, stopped, for `spec.maker`, a box the client manages, else the client's box or user, with its default caps, those `spec.grant` names, less `spec.revoke`, as a `FleetBox`. |
 | `list(labels?)`, `imageList()`, `serviceList()` | `Boxes.List`, `Images.List` and `Services.List`. |
 | `box(id)` | A `FleetBox`, to ask of. |
 | `client(name, Service)` | A service's client, which calls it through the gateway as a client. |
@@ -62,7 +63,7 @@ await fleet.close()                                      // what the client held
 |---|---|
 | `list({ signal }?)` | `Models.List`: the models the caller can use now, each `{ id, description }`, its id, `<provider>/<model>`, and pi-ai's description of it, its `Model`, as an object; `signal` gives the call up. |
 | `providers()` | `Models.Providers`: every provider, `{ name, title, auth, credential }`, its ways of having a credential, each `{ method, name, loginLabel?, login }`, `method` `'api_key'` or `'oauth'`, and whose credential the caller's calls of it use, `'own'`, `'public'` or `'none'`. |
-| `login(provider, method, interaction, { public? })` | `Models.Login`: pi-ai's login of `provider`, by `method`, `'api_key'` or `'oauth'`, run by the gateway, `interaction` shaped as pi-ai's `AuthInteraction`, `{ prompt, notify, signal? }`, so that a pi-ai caller passes its own: told each event, asked each prompt, a prompt withdrawn aborting its `signal`, and `signal` cancelling the login; it settles with the credential stored, `{ provider, method, public }`, the caller's own, or, `public`, the admin's, the public one; a prompt the interaction fails fails the login with its error. |
+| `login(provider, method, interaction, { public? })` | `Models.Login`: pi-ai's login of `provider`, by `method`, `'api_key'` or `'oauth'`, run by the gateway, `interaction` shaped as pi-ai's `AuthInteraction`, `{ prompt, notify, signal? }`, so that a pi-ai caller passes its own: told each event, asked each prompt, a prompt withdrawn aborting its `signal`, and `signal` cancelling the login; it settles with the credential stored, `{ provider, method, public }`, the caller's own, or, `public`, the public one, a holder's of `fleet:credentials.public` to set; a prompt the interaction fails fails the login with its error. |
 | `logout(provider, { public? })` | `Models.Logout`: drop the caller's own credential, or the public one. |
 | `endpoint` | Where a pi-ai pi-messages client calls a model, `{ baseUrl, apiKey, fetch }`: `baseUrl`, the gateway's origin and `/models`, its models' `baseUrl`; `apiKey`, the client's token, or, for one without, as in a box, `none`, since pi-ai says a key on every call; and `fetch`, a WHATWG fetch that reaches the gateway at its address, a socket or a TCP port, plain or TLS, over the client's own connection, its response's body streaming as it comes, and aborting its signal cancelling it. A model's id is the gateway's, `<provider>/<model>`; the header `fleet-run` names the run a call is for. |
 | `api` | `fleet.gateway.v1.Models`, as a Connect client. |
@@ -76,12 +77,19 @@ const response = await stream(model, context, { apiKey, fetch, headers: { 'fleet
 ```
 
 A server reads who calls with `callerOf(ctx)`, a `fleet.gateway.v1.Caller`, a
-box, or a client; `boxOf(ctx)`, the box's `{ id, labels, owner }`, a call
-from elsewhere refused; and `userOf(ctx)`, the id of the user every call
-is of, the box's owner, or the client's user
-(docs/fleet-gateway/services/index.md).
-`BOX_CLIENT` says, for the README of a box made with the gateway's own
-service `fleet` (docs/fleet-gateway/fleet.md), what the package's commands
+box, or a client, and the caps it holds of the service, `caps`; `boxOf(ctx)`,
+the box's `{ id, labels, owner }`, a call from elsewhere refused;
+`userOf(ctx)`, the id of the user every call is of, the box's owner, or the
+client's user; `holds(ctx, cap)` and `needCap(ctx, cap, what)`, whether the
+caller holds a cap of the service's, `<class>` or `<class>/<param>`, and a
+refusal, `permission_denied`, unless it does; and `holderOf(ctx)`, the caller
+as a `Holder`, which `fleet.caps.create` grants an instance to
+(docs/fleet-gateway/services/index.md). A definition's `caps` declares its
+classes of caps beside `call`, `DEFAULT_CALL` unless given, a
+`CapClassDefinition` each, and its `id` which service by its name it is, whose
+caps they are (docs/fleet-gateway/caps.md).
+`BOX_CLIENT` says, for the README of a box holding the gateway's own
+`fleet:call` (docs/fleet-gateway/fleet.md), what the package's commands
 do and how a program in the box uses it: its `commands`, each a sentence
 by its name, and `client`, which the gateway gives as the service's spec
 does a package that is its client's (docs/fleet-gateway/services/index.md).
@@ -120,7 +128,7 @@ plugins:
   says there, a user's, which every call says, on the socket and over TCP
   alike (docs/fleet-gateway/index.md#users); in a box, the box's own
   socket, which says the box, and no token, so that a program runs in a box
-  made with the gateway's own service `fleet` as it does outside one
+  holding the gateway's own `fleet:call` as it does outside one
   (docs/fleet-gateway/fleet.md). The two come as one, so that a
   token goes to the address it was given with alone
   (fleet-service-client's `gatewayAddress`): `$FLEET_ADDRESS`, a socket's

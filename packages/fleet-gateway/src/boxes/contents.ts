@@ -7,9 +7,11 @@
  * how programs use another's; each service's own package, if it has one, in
  * `services/<name>`, its commands linked in `bin`; and the README, which
  * says what the box runs, its image, as the image was when the box was made,
- * and what it has and how a program uses it. A box's image and
- * services are fixed when it is made, so its tree is too; its digest is that
- * of what it is made from.
+ * and what it has and how a program uses it. A box's image is fixed when it
+ * is made, and its services are those whose `call` it holds as it starts,
+ * each as registered then, or last, a command the first's of them that has
+ * it; its tree's digest is that of what it is made from, so a box whose
+ * services change is given its tree again.
  * @module @sleepymug/fleet-gateway/boxes/contents
  */
 
@@ -65,13 +67,24 @@ export interface BoxImage {
   nodeVersion: string;
 }
 
-/** The tree of a box with `specs`, from `image`. */
+/** The tree of a box with `specs`, in that order, from `image`. */
 export async function contentsOf(
   specs: readonly Spec[],
   image: BoxImage,
   {store, specs: all, runtime}: ContentsDeps,
 ): Promise<Contents> {
-  const commands = await Promise.all(specs.map(spec => all.bin(spec)));
+  // A command is the first service's that has it, in the order given.
+  const linked = new Set<string>();
+  const commands = (await Promise.all(specs.map(spec => all.bin(spec)))).map(
+    bin =>
+      Object.fromEntries(
+        Object.entries(bin).filter(([command]) => {
+          if (linked.has(command)) return false;
+          linked.add(command);
+          return true;
+        }),
+      ),
+  );
   const clients = await Promise.all(specs.map(spec => clientOf(spec, all)));
   const taken = new Set<string>();
   for (const client of clients) {

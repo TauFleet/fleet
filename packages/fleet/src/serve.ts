@@ -19,12 +19,16 @@ import type {FileDescriptorSet} from '@bufbuild/protobuf/wkt';
 import type {Client, ConnectRouter} from '@connectrpc/connect';
 import {connectNodeAdapter} from '@connectrpc/connect-node';
 import {
+  type CapClass,
+  CapClassSchema,
   Reason,
   type Services,
   UploadPackageRequestSchema,
 } from '@sleepymug/fleet-protocol/gateway';
 import {
+  CALL_CAP,
   HEADERS,
+  SERVICE_ID,
   TUNNEL_PATH,
   TUNNEL_PROTOCOL,
 } from '@sleepymug/fleet-protocol/wire';
@@ -35,10 +39,52 @@ import {
 } from '@sleepymug/fleet-protocol/net';
 import {digestOf, packTree, stagePackage} from '@sleepymug/fleet-protocol/pack';
 
+/**
+ * A class of a service's caps (docs/fleet-gateway/caps.md): singular, one
+ * cap, granted as its `defaults` say, each holder they leave out not, or
+ * `parameterized`, a cap of each param, which the service creates and
+ * destroys.
+ */
+export type CapClassDefinition =
+  | {
+      /** What holding it lets its holder do, in a sentence. */
+      readonly description: string;
+      readonly parameterized?: false;
+      /**
+       * Whom it is granted as made: the gateway's admin, as it becomes the
+       * admin; any other user, as the gateway first knows it; a box, if its
+       * maker holds it, the box it is made for, or its user. Each is false
+       * unless said.
+       */
+      readonly defaults?: {
+        readonly admin?: boolean;
+        readonly user?: boolean;
+        readonly box?: boolean;
+      };
+    }
+  | {readonly description: string; readonly parameterized: true};
+
+/**
+ * The class every service has unless its definition says its own: `call`,
+ * calling it, and its client in a box, granted to every holder.
+ */
+export const DEFAULT_CALL: CapClassDefinition = {
+  description: 'Calling the service, and its client in a box.',
+  defaults: {admin: true, user: true, box: true},
+};
+
 /** A service, as its server serves it. */
 export interface ServiceDefinition {
   /** Its name: lowercase letters, digits and hyphens, a letter first. */
   name: string;
+  /**
+   * Which service it is, of those served by its name: the same id for as long
+   * as it is the same service, so kept with what it keeps, as in its folder,
+   * and never made anew as it starts. The caps held of it are held of this id
+   * alone, revokes with them (docs/fleet-gateway/caps.md). Without one, every
+   * server of the name's is the same service.
+   */
+  id?: string;
   /** What it is, and how a box's programs use it, in a sentence. */
   description: string;
   /**
@@ -74,11 +120,17 @@ export interface ServiceDefinition {
   client?: string;
   /**
    * Whether it is public, reached from every box and told the user each call
-   * is of, the gateway's admin's to serve; else, by default, private: its
-   * server's user's alone, reached from the boxes that user made, and told
-   * the box.
+   * is of, a holder's of `fleet:services.public` to serve; else, by default,
+   * private: its server's user's alone, reached from that user's boxes, and
+   * told the box.
    */
   public?: boolean;
+  /**
+   * Its classes of caps, by name, which it checks, its calls' callers' told
+   * it (./caller.ts), and creates and grants with the client: `call`, the
+   * gateway's to check, {@link DEFAULT_CALL} unless given.
+   */
+  caps?: Readonly<Record<string, CapClassDefinition>>;
 }
 
 /** A service registered, for as long as its tunnel lasts. */
@@ -104,6 +156,12 @@ export async function serveService(
   definition: ServiceDefinition,
   {address, token, services, log}: ServeDeps,
 ): Promise<Registration> {
+  const {id} = definition;
+  if (id !== undefined && !SERVICE_ID.test(id)) {
+    throw new Error(
+      `fleet: ${JSON.stringify(id)} is no service's id: letters, digits, ., _ and -`,
+    );
+  }
   const staged =
     definition.package === undefined
       ? undefined
@@ -120,6 +178,7 @@ export async function serveService(
     commands: definition.commands ?? {},
     client: definition.client ?? '',
     public: definition.public ?? false,
+    caps: capClasses({[CALL_CAP]: DEFAULT_CALL, ...definition.caps}),
   };
   const register = async (): Promise<string> => {
     const {spec, upload} = await services.stage(request);
@@ -153,6 +212,7 @@ export async function serveService(
           [HEADERS.tunnel]: 'service',
           [HEADERS.service]: definition.name,
           [HEADERS.spec]: spec,
+          ...(id === undefined ? {} : {[HEADERS.serviceId]: id}),
         },
         server,
       }),
@@ -215,4 +275,29 @@ async function stage(
     await rm(dir, {recursive: true, force: true});
     throw error;
   }
+}
+
+/** A service's classes of caps, as its spec says them. */
+function capClasses(
+  classes: Readonly<Record<string, CapClassDefinition>>,
+): CapClass[] {
+  return Object.entries(classes)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([name, of]) =>
+      create(CapClassSchema, {
+        name,
+        description: of.description,
+        kind:
+          of.parameterized === true
+            ? {case: 'parameterized', value: {}}
+            : {
+                case: 'singular',
+                value: {
+                  admin: of.defaults?.admin ?? false,
+                  user: of.defaults?.user ?? false,
+                  box: of.defaults?.box ?? false,
+                },
+              },
+      }),
+    );
 }

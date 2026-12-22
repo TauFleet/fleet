@@ -13,6 +13,7 @@ import {isIP} from 'node:net';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {parseArgs} from 'node:util';
+import {cleanupSessionResources} from '@earendil-works/pi-ai';
 import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
 import {clientConfigFile} from '@sleepymug/fleet-service-client/address';
 import {FileUsers} from './auth/file.ts';
@@ -71,9 +72,10 @@ says a user's token.
 
 --auth names the authenticator, which finds the user a token is of: file,
 the users in users.json in the home, or in the file it names. Each user
-reaches its own boxes, services and credentials alone, its boxes acting as
-it; the admin, one user, alone admits images and serves and sets what every
-user shares, the public services and credentials. init makes <user>, this
+reaches its own boxes, services and credentials alone, each call doing what
+its caller holds, its caps; the admin, one user, is granted the admin's,
+admitting images and serving and setting what every user shares, the
+public services and credentials, as are its boxes. init makes <user>, this
 machine's user's name unless given, the admin, unless another is, and a
 token of its, and writes the client config, $FLEET_CONFIG or
 ~/.config/fleet/config.yaml, saying fleet.sock and that token, so that
@@ -204,13 +206,8 @@ async function run(args: string[]): Promise<void> {
       ...(tcp === undefined ? {} : {tcp}),
     },
   );
-  platform.log(
-    `serving on ${paths.socket}${served.tcp === undefined ? '' : ` and ${served.tcp}`}, and to its boxes on ${paths.gatewaySocket}`,
-  );
-  if (!driver.isolates) {
-    platform.log('its boxes are folders here, which nothing isolates');
-  }
-  await new Promise<void>(resolve => {
+  // Before it says it serves, so that whoever reads so may interrupt it.
+  const interrupted = new Promise<void>(resolve => {
     for (const signal of ['SIGINT', 'SIGTERM'] as const) {
       process.once(signal, () => {
         resolve();
@@ -218,10 +215,20 @@ async function run(args: string[]): Promise<void> {
     }
     stopServing = resolve;
   });
+  platform.log(
+    `serving on ${paths.socket}${served.tcp === undefined ? '' : ` and ${served.tcp}`}, and to its boxes on ${paths.gatewaySocket}`,
+  );
+  if (!driver.isolates) {
+    platform.log('its boxes are folders here, which nothing isolates');
+  }
+  await interrupted;
   await served.close();
   // Its boxes run on, and their helpers dial the next gateway, unless the
   // driver's cannot outlive it.
   await driver.close?.();
+  // The connections pi-ai keeps to providers for their next call, minutes
+  // after the last, which would keep the process as long.
+  cleanupSessionResources();
 }
 
 /** Whether `host` is this machine's loopback. */

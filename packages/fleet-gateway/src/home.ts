@@ -41,6 +41,8 @@ export interface FleetPaths {
    * the log of their usage (./models/models.ts).
    */
   models: string;
+  /** What each holder holds, its caps (./caps/caps.ts). */
+  caps: string;
 }
 
 /**
@@ -75,5 +77,6 @@ export function fleetPaths(home: string): FleetPaths {
     specs: join(home, 'specs'),
     images: join(home, 'images'),
     models: join(home, 'models'),
+    caps: join(home, 'caps.json'),
   };
 }

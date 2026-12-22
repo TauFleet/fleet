@@ -30,7 +30,7 @@ import {FileUsers} from './auth/file.ts';
 import {TestGateway} from './testing.ts';
 import {echoRoutes, echoSchema, serving, until} from './test.util.ts';
 
-test('a box made with a service has its client, which a program below /fleet imports, and the service is told the box, or, outside a box, the client', async t => {
+test("a box holding a service's call has its client, which a program below /fleet imports, and the service is told the box, or, outside a box, the client", async t => {
   const {dir, client, driver, paths, token} = await serving(t);
   const {schema, Echo} = await echoSchema(dir);
   await client.serve({
@@ -40,9 +40,9 @@ test('a box made with a service has its client, which a program below /fleet imp
     services: [Echo],
     routes: echoRoutes(Echo),
   });
-  const box = await client.create({labels: {who: 'test'}, services: ['echo']});
+  const box = await client.create({labels: {who: 'test'}});
   const made = await box.info();
-  assert.deepEqual(made.services, ['echo']);
+  assert.deepEqual(made.services, ['echo', 'tau']);
   assert.equal(made.state, BoxState.STOPPED);
   await box.start();
   const root = driver.root(box.id);
@@ -142,7 +142,7 @@ test("a service's package's commands are on a box's PATH, and the README and the
       ],
     ],
   );
-  const box = await client.create({services: ['echo']});
+  const box = await client.create({revoke: ['tau:call']});
   await box.start();
   assert.equal(await box.output(['say', 'hi', 'there']), 'hi there\n');
   const readme = await readFile(
@@ -183,7 +183,7 @@ test("a service whose package is its client has it in a box's node_modules by th
     package: pkg,
     client: '`hello(who)` greets `who`.',
   });
-  const box = await client.create({services: ['echo']});
+  const box = await client.create({revoke: ['tau:call']});
   await box.start();
   const root = driver.root(box.id);
   await writeFile(
@@ -204,7 +204,7 @@ test("a service whose package is its client has it in a box's node_modules by th
   );
 });
 
-test("a client calls a service through the gateway as a client; a box not made with it calls it too, as its owner's", async t => {
+test("a client calls a service through the gateway as a client; a box, holding its call as every box does, as itself, of its owner's", async t => {
   const {dir, client} = await serving(t);
   const {schema, Echo} = await echoSchema(dir);
   await client.serve({
@@ -588,7 +588,7 @@ test("a service gone fails its calls, and the box's client calls it again once i
   await assert.rejects(client.serve(definition), (error: unknown) =>
     /another server serves echo/u.test(String(error)),
   );
-  const box = await client.create({services: ['echo']});
+  const box = await client.create();
   const program = join(driver.root(box.id), 'fleet', 'programs', 'say.mjs');
   await box.start();
   await mkdir(join(driver.root(box.id), 'fleet', 'programs'), {
@@ -635,7 +635,7 @@ test("the gateway restarted, a running box's helper dials it again, and a servic
     services: [Echo],
     routes: echoRoutes(Echo),
   });
-  const box = await client.create({services: ['echo']});
+  const box = await client.create();
   await box.start();
   await server.restart();
   await until(
@@ -667,7 +667,7 @@ test('a box is given its tree once, as its record keeps, and again once its reco
     services: [Echo],
     routes: echoRoutes(Echo),
   });
-  const box = await client.create({services: ['echo']});
+  const box = await client.create({revoke: ['tau:call']});
   await box.start();
   const recordFile = join(paths.boxes, `${box.id}.json`);
   const record = JSON.parse(await readFile(recordFile, 'utf8')) as {
@@ -826,7 +826,7 @@ test('users reach the gateway over TCP by their tokens, and on its socket: each 
   assert.equal(await alices.output(['sh', '-c', 'echo hi']), 'hi\n');
 });
 
-test("each user serves private services of its own, which its boxes reach by name; a public one, the admin's, reaches every box; each is told the box and its owner, or the client's user", async t => {
+test("each user serves private services of its own, which its boxes reach by name; a public one, served by a holder of fleet:services.public, reaches every box; each is told the box and its owner, or the client's user", async t => {
   const {gateway, alice, bob, carol} = await withUsers(t);
   const {schema, Echo} = await echoSchema(gateway.dir);
   const echo = (server: string, name = 'echo', isPublic = false) => ({
@@ -871,8 +871,8 @@ test("each user serves private services of its own, which its boxes reach by nam
     );
     return JSON.parse(await box.output([process.execPath, program]));
   };
-  const alices = await alice.create({services: ['echo', 'shout']});
-  const carols = await carol.create({services: ['echo', 'shout']});
+  const alices = await alice.create();
+  const carols = await carol.create();
   assert.deepEqual(await say(alices), [
     'alice: hi',
     `${alices.id} of alice`,

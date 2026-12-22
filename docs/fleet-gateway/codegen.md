@@ -2,7 +2,7 @@
 
 A service's client, made from its schema, the gateway's (`src/codegen/`),
 as a service is staged (docs/fleet-gateway/services/index.md): the node package
-that the gateway puts in each box made with the service,
+that the gateway puts in each box holding the service's `call`,
 `@fleet/<name>`, whose methods call the service from the box, taking and
 giving plain objects, and whose declarations, whole in one file, carry the
 schema's comments, for whoever writes a program to read; and the service's

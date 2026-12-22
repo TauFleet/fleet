@@ -30,6 +30,7 @@ import type {Duplex} from 'node:stream';
 import {createServer as createTlsServer, type TLSSocket} from 'node:tls';
 import {endpointOf} from './endpoint.ts';
 import {connectRequest, upgradeRequest, type TunnelHandler} from './tunnel.ts';
+import {widen} from './window.ts';
 
 /** A request, as either of Node's servers gives it. */
 export type Request = IncomingMessage | Http2ServerRequest;
@@ -81,6 +82,7 @@ export async function listen(
     {settings: {enableConnectProtocol: tunnel !== undefined}},
     options.request,
   );
+  http2.on('session', widen);
   const http1 = createHttp1Server(options.request);
   http1.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     if (tunnel === undefined) {
@@ -118,7 +120,7 @@ export async function listen(
   if (endpoint.kind === 'tcp' && endpoint.tls) {
     // TLS says which protocol by ALPN, so nothing is sniffed.
     server = createTlsServer(
-      {...options.tls, ALPNProtocols: ['h2', 'http/1.1']},
+      {...options.tls, ALPNProtocols: ['h2', 'http/1.1'], noDelay: true},
       (socket: TLSSocket) => {
         kept(socket);
         (socket.alpnProtocol === 'h2' ? http2 : http1).emit(
@@ -128,7 +130,7 @@ export async function listen(
       },
     );
   } else {
-    server = createServer(socket => {
+    server = createServer({noDelay: true}, socket => {
       kept(socket);
       sniff(socket).then(
         isHttp2 => (isHttp2 ? http2 : http1).emit('connection', socket),

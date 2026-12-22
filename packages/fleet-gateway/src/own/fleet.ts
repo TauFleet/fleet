@@ -1,11 +1,12 @@
 /**
  * The gateway's own service, `fleet` (docs/fleet-gateway/fleet.md): the
- * gateway's API, `fleet.gateway.v1`, its models, and the box API of its
- * owner's boxes, for the programs of a box, on the box's own socket, as the
- * box, for its owner. The gateway serves it itself (../http/server.ts); no
- * server may serve `fleet`. Its spec is the gateway's own (./index.ts), its
- * package the fleet SDK's, its client, so a box made with it has the `fleet`
- * command and the SDK.
+ * gateway's API, `fleet.gateway.v1`, its models, and the box API of the boxes
+ * a box manages, for the programs of a box holding `fleet:call`, on the box's
+ * own socket, as the box, of its owner's. The gateway serves it itself
+ * (../http/server.ts); no server may serve `fleet`. Its spec is the gateway's
+ * own (./index.ts), its package the fleet SDK's, its client, so a box holding
+ * its `call` has the `fleet` command and the SDK; and its classes of caps are
+ * the gateway's own (docs/fleet-gateway/caps.md).
  * @module @sleepymug/fleet-gateway/own/fleet
  */
 
@@ -19,18 +20,58 @@ import {
 import {BOX_CLIENT} from '@sleepymug/fleet';
 import {
   Boxes,
+  Caps,
   Images,
   Models,
   Services,
   type StageServiceRequest,
   StageServiceRequestSchema,
 } from '@sleepymug/fleet-protocol/gateway';
-import {FLEET_SERVICE} from '@sleepymug/fleet-protocol/wire';
+import {CALL_CAP, FLEET_SERVICE} from '@sleepymug/fleet-protocol/wire';
+import type {CapClassSpec} from '../caps/caps.ts';
+import {capClasses} from './caps.ts';
 
 /** What the service is, for whoever lists the services, and a box's README. */
 const DESCRIPTION =
-  "The gateway's API, for this box, as its owner's: its owner's boxes, those this box makes its children, " +
-  "the images and services they can be made with, and the models it calls, with its owner's credentials.";
+  "The gateway's API, for this box, as its owner's: the boxes this box manages, those made for it among them, " +
+  "the images and services they can be made with, the caps they hold, and the models it calls, with its owner's credentials.";
+
+/** Whom a cap of the admin's is granted: the admin, and its boxes. */
+const ADMINS = {admin: true, user: false, box: true};
+
+/**
+ * The service's classes of caps (docs/fleet-gateway/caps.md), the gateway's
+ * own, declared as long as it runs.
+ */
+export const FLEET_CAPS: readonly CapClassSpec[] = [
+  {
+    name: CALL_CAP,
+    description:
+      "Calling the gateway's API, its models, and the box API and terminals of the boxes held; in a box, the fleet SDK and the command `fleet`.",
+    defaults: {admin: true, user: true, box: false},
+  },
+  {
+    name: 'box',
+    description:
+      'A box, by its id: getting, watching, starting, stopping and removing it, its API and terminals, and granting it caps and revoking them.',
+  },
+  {
+    name: 'images.admin',
+    description: 'Checking, admitting and forgetting the images boxes run.',
+    defaults: ADMINS,
+  },
+  {
+    name: 'services.public',
+    description: 'Serving a public service, which every user reaches.',
+    defaults: ADMINS,
+  },
+  {
+    name: 'credentials.public',
+    description:
+      "Setting and dropping the public credentials, every user's that has none of its own.",
+    defaults: ADMINS,
+  },
+];
 
 /** The fleet SDK, as installed beside the gateway: the service's client. */
 export const FLEET_PACKAGE: string = dirname(
@@ -38,7 +79,7 @@ export const FLEET_PACKAGE: string = dirname(
 );
 
 /** The protobuf services the gateway serves a box. */
-const SERVED = [Boxes, Images, Services, Models];
+const SERVED = [Boxes, Images, Services, Models, Caps];
 
 /** The service's spec, its package's digest `pkg`. */
 export function fleetServiceRequest(pkg: string): StageServiceRequest {
@@ -51,6 +92,7 @@ export function fleetServiceRequest(pkg: string): StageServiceRequest {
     commands: {...BOX_CLIENT.commands},
     client: BOX_CLIENT.client,
     public: true,
+    caps: capClasses(FLEET_CAPS),
   });
 }
 

@@ -41,24 +41,24 @@ async function runIn(
 async function makeChild(
   gateway: TestGateway,
   id: string,
-  services: readonly string[],
+  grant: readonly string[],
 ): Promise<string> {
   return (
     await runIn(gateway, id, [
       "import { Fleet } from '@sleepymug/fleet'",
       'const fleet = await Fleet.connect()',
-      `const child = await fleet.create({ labels: { made: 'by a box' }, services: ${JSON.stringify(services)} })`,
+      `const child = await fleet.create({ labels: { made: 'by a box' }, grant: ${JSON.stringify(grant)} })`,
       'console.log(child.id)',
       'await fleet.close()',
     ])
   ).trim();
 }
 
-test("a box made with fleet drives the gateway through the fleet SDK and command, as its owner: the boxes it makes are its owner's and its children, and it reaches every box of its owner's", async t => {
+test("a box holding fleet:call drives the gateway through the fleet SDK and command, as its owner's: the boxes it makes are its owner's, made for it, and its children, and it manages them, and theirs, on down", async t => {
   const gateway = await opened(t);
-  const other = await gateway.fleet.create({labels: {who: 'other'}});
-  const parent = await gateway.box({services: ['fleet']});
-  const child = await makeChild(gateway, parent.id, ['fleet']);
+  await gateway.fleet.create({labels: {who: 'other'}});
+  const parent = await gateway.box({grant: ['fleet:call']});
+  const child = await makeChild(gateway, parent.id, ['fleet:call']);
   await gateway.fleet.box(child).start();
   const grandchild = await makeChild(gateway, child, []);
 
@@ -77,8 +77,6 @@ test("a box made with fleet drives the gateway through the fleet SDK and command
   ) as unknown;
   assert.deepEqual(listed, {
     boxes: [
-      [other.id, ADMIN, '', null],
-      [parent.id, ADMIN, '', null],
       [child, ADMIN, parent.id, 'by a box'],
       [grandchild, ADMIN, child, 'by a box'],
     ],
@@ -92,9 +90,9 @@ test("a box made with fleet drives the gateway through the fleet SDK and command
 test('removing a box removes the boxes it made, and theirs, on down', async t => {
   const gateway = await opened(t);
   const other = await gateway.fleet.create({labels: {who: 'other'}});
-  const parent = await gateway.box({services: ['fleet']});
+  const parent = await gateway.box({grant: ['fleet:call']});
   const first = await makeChild(gateway, parent.id, []);
-  const second = await makeChild(gateway, parent.id, ['fleet']);
+  const second = await makeChild(gateway, parent.id, ['fleet:call']);
   await gateway.fleet.box(second).start();
   const third = await makeChild(gateway, second, []);
   assert.deepEqual(

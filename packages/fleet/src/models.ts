@@ -175,7 +175,8 @@ export class FleetModels {
    * Log in to `provider` with pi-ai's login of it, run by the gateway, by
    * `method`, `interaction` told what it tells and asked what it asks, and
    * keep the credential it gives: the caller's own, or, `public`, the one
-   * every user's calls use that has none of its own, an admin's to set.
+   * every user's calls use that has none of its own, a holder's of
+   * `fleet:credentials.public` to set.
    * @throws the gateway's ConnectError when the login fails, or the error
    *     `interaction` failed a prompt with.
    */
@@ -288,7 +289,7 @@ export class FleetModels {
 
   /**
    * Drop the caller's own credential for `provider`, or, `public`, the public
-   * one, an admin's to drop.
+   * one, a holder's of `fleet:credentials.public` to drop.
    */
   async logout(
     provider: string,

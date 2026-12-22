@@ -25,6 +25,7 @@ import {
 import type {Duplex} from 'node:stream';
 import {AUTHORITY, connectTo, endpointOf, originOf} from './endpoint.ts';
 import {sessionUpstream, type Upstream} from './upstream.ts';
+import {widen} from './window.ts';
 import {
   WEBSOCKET_VERSION,
   webSocketAccept,
@@ -101,6 +102,7 @@ export async function openTunnel(options: OpenTunnel): Promise<Tunnel> {
   tunnel.on('error', () => {
     tunnel.destroy();
   });
+  options.server.once('session', widen);
   options.server.emit('connection', tunnel);
   return {
     closed,
@@ -184,6 +186,7 @@ function openOverHttp2({
     const session = connectHttp2(originOf(address), {
       createConnection: () => connectTo(address, 'h2'),
     });
+    widen(session);
     session.once('error', reject);
     session.once('remoteSettings', settings => {
       if (settings.enableConnectProtocol !== true) {
@@ -403,6 +406,7 @@ function callOver(tunnel: Duplex): AcceptedTunnel {
   const session = connectHttp2(`http://${AUTHORITY}`, {
     createConnection: () => tunnel,
   });
+  widen(session);
   // What fails on it fails its calls, which their callers are told.
   session.on('error', () => {});
   const closed = new Promise<void>(settle => {

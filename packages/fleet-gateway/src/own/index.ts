@@ -3,9 +3,10 @@
  * (docs/fleet-gateway/fleet.md): which no server serves, each spec the
  * gateway's, staged as it is first needed, as any service's is, with its
  * package, as installed beside the gateway, staged for the boxes' platform,
- * as the helper is, its client: tau's, and the fleet SDK's. A box made with
- * either has the package, its commands and its part of the README, as one
- * made with any service whose package is its client.
+ * as the helper is, its client: tau's, and the fleet SDK's; and its classes
+ * of caps, declared as long as the gateway runs. A box holding either's
+ * `call` has the package, its commands and its part of the README, as one
+ * holding any service's whose package is its client.
  * @module @sleepymug/fleet-gateway/own
  */
 

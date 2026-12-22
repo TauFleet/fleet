@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 import {Code, ConnectError, type HandlerContext} from '@connectrpc/connect';
 import type {Agent, ListedRun, Status} from '@sleepymug/tau/api';
+import {createClient} from '@sleepymug/tau';
 import type {Adaptor} from '@sleepymug/tau/adaptor';
 import {
   Agents,
@@ -14,7 +16,7 @@ import {
   Runs,
 } from '@sleepymug/tau/rpc';
 import {packResult} from '@sleepymug/tau/wire-tar';
-import {callerOf, Fleet} from '@sleepymug/fleet';
+import {callerOf, Fleet, type Registration} from '@sleepymug/fleet';
 import type {Caller} from '@sleepymug/fleet-protocol/gateway';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
 import {MemoryUsers} from '../auth/memory.ts';
@@ -28,13 +30,17 @@ import {TestGateway} from '../testing.ts';
 class FakeBackend implements Backend {
   /** Who each call it took was from, as the gateway said. */
   readonly callers: Caller[] = [];
+  /** Whether its runs are running still. */
+  running = false;
+  /** How many times a run's status was asked. */
+  asked = 0;
   private readonly kept = new Map<string, string>();
   private next = 0;
 
   constructor(private readonly named: readonly Agent[]) {}
 
-  async agents(): Promise<readonly Agent[]> {
-    return this.named;
+  async agents(): Promise<{agents: readonly Agent[]}> {
+    return {agents: this.named};
   }
 
   async describe(name: string): Promise<Agent> {
@@ -56,7 +62,10 @@ class FakeBackend implements Backend {
 
   async status(id: string): Promise<Status> {
     this.runOf(id);
-    return {state: 'ended', result: 1, ok: true};
+    this.asked++;
+    return this.running
+      ? {state: 'running'}
+      : {state: 'ended', result: 1, ok: true};
   }
 
   async result(id: string): ReturnType<Backend['result']> {
@@ -73,12 +82,13 @@ class FakeBackend implements Backend {
     this.kept.delete(id);
   }
 
-  async runs(): Promise<readonly ListedRun[]> {
-    return [...this.kept].map(([id, agent]) => ({
+  async runs(): Promise<{runs: readonly ListedRun[]}> {
+    const runs = [...this.kept].map(([id, agent]): ListedRun => ({
       id,
       agent,
       status: {state: 'ended', result: 1, ok: true},
     }));
+    return {runs};
   }
 
   /** Its routes, each call's caller kept. */
@@ -121,8 +131,8 @@ async function serveBackend(
   name: string,
   backend: FakeBackend,
   {isPublic = false}: {isPublic?: boolean} = {},
-): Promise<void> {
-  await fleet.serve({
+): Promise<Registration> {
+  return await fleet.serve({
     name,
     description: `The agents of ${name}.`,
     schema: descriptors(),
@@ -170,7 +180,7 @@ test("the gateway's service tau calls the agents of the tau backends a user reac
   await serveBackend(alice.fleet, 'alpha', alpha);
   await serveBackend(gateway.fleet, 'shared', shared, {isPublic: true});
   const names = async (tau: Adaptor) =>
-    (await tau.agents()).map(({name}) => name);
+    (await tau.agents()).agents.map(({name}) => name);
   assert.deepEqual(await names(alice.tau), ['common', 'hello']);
   assert.deepEqual(await names(bob.tau), ['common']);
   // Bob's own shared is his by the name, in place of the public one.
@@ -194,11 +204,11 @@ test("the gateway's service tau calls the agents of the tau backends a user reac
     events: [{ran: 'hello'}],
   });
   assert.deepEqual(
-    (await alice.tau.runs()).map(run => run.id),
+    (await alice.tau.runs()).runs.map(run => run.id),
     ['alpha/run-1'],
   );
   await alice.tau.release(id);
-  assert.deepEqual(await alice.tau.runs(), []);
+  assert.deepEqual(await alice.tau.runs(), {runs: [], missing: []});
   const users = (backend: FakeBackend) => [
     ...new Set(
       backend.callers.map(({from}) =>
@@ -210,14 +220,19 @@ test("the gateway's service tau calls the agents of the tau backends a user reac
   assert.deepEqual(users(bobs), ['bob']);
 });
 
-test("a box made with tau has tau's command and SDK, which call the agents of its owner through tau's fleet adaptor, each backend told the box", async t => {
+test("a box holding tau's call has tau's command and SDK, which call the agents of its owner's backends whose call it holds, through tau's fleet adaptor, each backend told the box and its caps", async t => {
   const {gateway, userOf} = await opened(t);
   const alice = await userOf('alice');
   const alpha = new FakeBackend(agents({hello: 'Say hello.'}));
   await serveBackend(alice.fleet, 'alpha', alpha);
+  await serveBackend(
+    alice.fleet,
+    'beta',
+    new FakeBackend(agents({bye: 'Say bye.'})),
+  );
   const box = await alice.fleet.create({
     labels: {who: 'test'},
-    services: ['tau'],
+    revoke: ['beta:call'],
   });
   await box.start();
   const program = join(
@@ -232,7 +247,7 @@ test("a box made with tau has tau's command and SDK, which call the agents of it
       "import { defaultClient } from '@sleepymug/tau'",
       'const tau = await defaultClient()',
       'const listed = await tau.agents()',
-      'console.log(JSON.stringify([tau.adaptor, ...listed.map(({ name }) => name)]))',
+      'console.log(JSON.stringify([tau.adaptor, ...listed.agents.map(({ name }) => name)]))',
     ].join('\n'),
   );
   assert.deepEqual(JSON.parse(await box.output([process.execPath, program])), [
@@ -246,6 +261,7 @@ test("a box made with tau has tau's command and SDK, which call the agents of it
     [from.value.id, from.value.owner, from.value.labels],
     [box.id, 'alice', {who: 'test'}],
   );
+  assert.deepEqual(alpha.callers.at(-1)?.caps, ['call']);
 });
 
 test("tau and fleet are the gateway's own services, which no server serves, listed with their packages' commands", async t => {
@@ -268,4 +284,42 @@ test("tau and fleet are the gateway's own services, which no server serves, list
       ['tau', true, ['tau'], {TAU_ADAPTOR: 'fleet'}],
     ],
   );
+});
+
+test("a run is waited for while the gateway restarts, and while its backend's server is away", async t => {
+  const {gateway, userOf} = await opened(t);
+  const alice = await userOf('alice');
+  const alpha = new FakeBackend(agents({hello: 'Say hello.'}));
+  alpha.running = true;
+  const server = await serveBackend(alice.fleet, 'alpha', alpha);
+  const lost: string[] = [];
+  const waiting = createClient({adaptors: {fleet: alice.tau}}).run(
+    'hello',
+    {files: {}, args: {}},
+    {unreachable: ({message}) => lost.push(message)},
+  );
+  const asked = async (): Promise<void> => {
+    const before = alpha.asked;
+    while (alpha.asked < before + 2) {
+      await delay(10);
+    }
+  };
+  await asked();
+  await gateway.restart();
+  // Asked again, once its server registered again.
+  await asked();
+  await server.close();
+  const away = lost.length;
+  while (lost.length === away) {
+    await delay(10);
+  }
+  assert.match(lost.at(-1) ?? '', /^the upstream alpha, .* not there now$/u);
+  assert.deepEqual(await alice.tau.runs(), {
+    runs: [],
+    missing: ['the runs of the upstream alpha: it is not there now'],
+  });
+  alpha.running = false;
+  await serveBackend(alice.fleet, 'alpha', alpha);
+  assert.deepEqual(await waiting, {result: 1, ok: true, text: 'Say hello.'});
+  assert.deepEqual(await alice.tau.runs(), {runs: [], missing: []});
 });

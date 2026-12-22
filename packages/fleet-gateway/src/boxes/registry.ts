@@ -1,9 +1,10 @@
 /**
  * The boxes the gateway made, one JSON file each in its home's `boxes/`,
  * so that a gateway started later knows them: what each was made with,
- * which is fixed once it is made, its services among it, and the tree its
- * helper last installed. Whether its container is there, and runs, is its
- * driver's to say.
+ * which is fixed once it is made, its lineage among it, and the tree its
+ * helper last installed; its services' clients are those whose `call` it
+ * holds as it starts (../caps/caps.ts). Whether its container is there, and
+ * runs, is its driver's to say.
  * @module @sleepymug/fleet-gateway/boxes/registry
  */
 
@@ -17,12 +18,6 @@ import {
 } from 'node:fs/promises';
 import {join} from 'node:path';
 import {BOX_ID} from '@sleepymug/fleet-protocol/wire';
-
-/** A service of a box: its name, and its spec as when the box was made. */
-export interface BoxService {
-  name: string;
-  spec: string;
-}
 
 /** A box, as the gateway made it. */
 export interface BoxRecord {
@@ -47,7 +42,6 @@ export interface BoxRecord {
    * The environment of every process in it, its services' and its creator's.
    */
   env: Record<string, string>;
-  services: BoxService[];
   /**
    * The hash of its token, SHA-256 in hex, by which its helper's calls are
    * known as its; the token itself is the box's alone.
@@ -58,9 +52,10 @@ export interface BoxRecord {
   /** Who made it: a user's id. */
   owner: string;
   /**
-   * Its lineage, for a box a box's program made: the box that made it, then
+   * Its lineage: the box it was made for, which manages it and bounds what
+   * it is granted, a box's program's own, or the one its maker named, then
    * that box's lineage, on up, each by its id, kept whatever is removed
-   * since; none for one a client made.
+   * since; none for one made for its user.
    */
   parents?: string[];
   /**
@@ -68,6 +63,14 @@ export interface BoxRecord {
    * first, or while one is installed.
    */
   tree?: string;
+}
+
+/** Oldest first, by when each was made. */
+export function byCreation(
+  a: {readonly createdAt: string},
+  b: {readonly createdAt: string},
+): number {
+  return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0;
 }
 
 /** The records of the boxes the gateway made, a JSON file each. */
@@ -88,9 +91,7 @@ export class Registry {
       .map(name => name.slice(0, -'.json'.length))
       .filter(id => BOX_ID.test(id));
     const records = await Promise.all(ids.map(id => this.get(id)));
-    return records.sort((a, b) =>
-      a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0,
-    );
+    return records.sort(byCreation);
   }
 
   async get(id: string): Promise<BoxRecord> {

@@ -4,6 +4,8 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { CapClass } from "./caps_pb.ts";
+import { file_fleet_gateway_v1_caps } from "./caps_pb.ts";
 import type { FileDescriptorSet } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_descriptor } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
@@ -12,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file fleet/gateway/v1/services.proto.
  */
 export const file_fleet_gateway_v1_services: GenFile = /*@__PURE__*/
-  fileDesc("Ch9mbGVldC9nYXRld2F5L3YxL3NlcnZpY2VzLnByb3RvEhBmbGVldC5nYXRld2F5LnYxIpwDChNTdGFnZVNlcnZpY2VSZXF1ZXN0EgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSMgoGc2NoZW1hGAMgASgLMiIuZ29vZ2xlLnByb3RvYnVmLkZpbGVEZXNjcmlwdG9yU2V0EhAKCHNlcnZpY2VzGAQgAygJEg8KB3BhY2thZ2UYBSABKAkSOwoDZW52GAYgAygLMi4uZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXF1ZXN0LkVudkVudHJ5EkUKCGNvbW1hbmRzGAcgAygLMjMuZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXF1ZXN0LkNvbW1hbmRzRW50cnkSDgoGY2xpZW50GAggASgJEg4KBnB1YmxpYxgJIAEoCBoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGi8KDUNvbW1hbmRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUoECAoQC1IEa2luZCI0ChRTdGFnZVNlcnZpY2VSZXNwb25zZRIMCgRzcGVjGAEgASgJEg4KBnVwbG9hZBgCIAEoCCJBChRVcGxvYWRQYWNrYWdlUmVxdWVzdBIQCgZkaWdlc3QYASABKAlIABIPCgVjaHVuaxgCIAEoDEgAQgYKBHBhcnQiFwoVVXBsb2FkUGFja2FnZVJlc3BvbnNlIhUKE0xpc3RTZXJ2aWNlc1JlcXVlc3QiQwoUTGlzdFNlcnZpY2VzUmVzcG9uc2USKwoIc2VydmljZXMYASADKAsyGS5mbGVldC5nYXRld2F5LnYxLlNlcnZpY2Ui8gEKB1NlcnZpY2USDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIQCghzZXJ2aWNlcxgDIAMoCRIrCghjb21tYW5kcxgEIAMoCzIZLmZsZWV0LmdhdGV3YXkudjEuQ29tbWFuZBIvCgNlbnYYBSADKAsyIi5mbGVldC5nYXRld2F5LnYxLlNlcnZpY2UuRW52RW50cnkSDAoEc3BlYxgGIAEoCRIOCgZwdWJsaWMYByABKAgaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUoECAgQCVIEa2luZCIsCgdDb21tYW5kEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkylgIKCFNlcnZpY2VzElYKBVN0YWdlEiUuZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXF1ZXN0GiYuZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXNwb25zZRJbCgZVcGxvYWQSJi5mbGVldC5nYXRld2F5LnYxLlVwbG9hZFBhY2thZ2VSZXF1ZXN0GicuZmxlZXQuZ2F0ZXdheS52MS5VcGxvYWRQYWNrYWdlUmVzcG9uc2UoARJVCgRMaXN0EiUuZmxlZXQuZ2F0ZXdheS52MS5MaXN0U2VydmljZXNSZXF1ZXN0GiYuZmxlZXQuZ2F0ZXdheS52MS5MaXN0U2VydmljZXNSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_descriptor]);
+  fileDesc("Ch9mbGVldC9nYXRld2F5L3YxL3NlcnZpY2VzLnByb3RvEhBmbGVldC5nYXRld2F5LnYxIsYDChNTdGFnZVNlcnZpY2VSZXF1ZXN0EgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSMgoGc2NoZW1hGAMgASgLMiIuZ29vZ2xlLnByb3RvYnVmLkZpbGVEZXNjcmlwdG9yU2V0EhAKCHNlcnZpY2VzGAQgAygJEg8KB3BhY2thZ2UYBSABKAkSOwoDZW52GAYgAygLMi4uZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXF1ZXN0LkVudkVudHJ5EkUKCGNvbW1hbmRzGAcgAygLMjMuZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXF1ZXN0LkNvbW1hbmRzRW50cnkSDgoGY2xpZW50GAggASgJEg4KBnB1YmxpYxgJIAEoCBIoCgRjYXBzGAsgAygLMhouZmxlZXQuZ2F0ZXdheS52MS5DYXBDbGFzcxoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGi8KDUNvbW1hbmRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUoECAoQC1IEa2luZCI0ChRTdGFnZVNlcnZpY2VSZXNwb25zZRIMCgRzcGVjGAEgASgJEg4KBnVwbG9hZBgCIAEoCCJBChRVcGxvYWRQYWNrYWdlUmVxdWVzdBIQCgZkaWdlc3QYASABKAlIABIPCgVjaHVuaxgCIAEoDEgAQgYKBHBhcnQiFwoVVXBsb2FkUGFja2FnZVJlc3BvbnNlIhUKE0xpc3RTZXJ2aWNlc1JlcXVlc3QiQwoUTGlzdFNlcnZpY2VzUmVzcG9uc2USKwoIc2VydmljZXMYASADKAsyGS5mbGVldC5nYXRld2F5LnYxLlNlcnZpY2UiJAoURm9yZ2V0U2VydmljZVJlcXVlc3QSDAoEbmFtZRgBIAEoCSIXChVGb3JnZXRTZXJ2aWNlUmVzcG9uc2UinAIKB1NlcnZpY2USDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIQCghzZXJ2aWNlcxgDIAMoCRIrCghjb21tYW5kcxgEIAMoCzIZLmZsZWV0LmdhdGV3YXkudjEuQ29tbWFuZBIvCgNlbnYYBSADKAsyIi5mbGVldC5nYXRld2F5LnYxLlNlcnZpY2UuRW52RW50cnkSDAoEc3BlYxgGIAEoCRIOCgZwdWJsaWMYByABKAgSKAoEY2FwcxgJIAMoCzIaLmZsZWV0LmdhdGV3YXkudjEuQ2FwQ2xhc3MaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUoECAgQCVIEa2luZCIsCgdDb21tYW5kEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAky8QIKCFNlcnZpY2VzElYKBVN0YWdlEiUuZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXF1ZXN0GiYuZmxlZXQuZ2F0ZXdheS52MS5TdGFnZVNlcnZpY2VSZXNwb25zZRJbCgZVcGxvYWQSJi5mbGVldC5nYXRld2F5LnYxLlVwbG9hZFBhY2thZ2VSZXF1ZXN0GicuZmxlZXQuZ2F0ZXdheS52MS5VcGxvYWRQYWNrYWdlUmVzcG9uc2UoARJVCgRMaXN0EiUuZmxlZXQuZ2F0ZXdheS52MS5MaXN0U2VydmljZXNSZXF1ZXN0GiYuZmxlZXQuZ2F0ZXdheS52MS5MaXN0U2VydmljZXNSZXNwb25zZRJZCgZGb3JnZXQSJi5mbGVldC5nYXRld2F5LnYxLkZvcmdldFNlcnZpY2VSZXF1ZXN0GicuZmxlZXQuZ2F0ZXdheS52MS5Gb3JnZXRTZXJ2aWNlUmVzcG9uc2ViBnByb3RvMw", [file_fleet_gateway_v1_caps, file_google_protobuf_descriptor]);
 
 /**
  * @generated from message fleet.gateway.v1.StageServiceRequest
@@ -82,13 +84,23 @@ export type StageServiceRequest = Message<"fleet.gateway.v1.StageServiceRequest"
 
   /**
    * Whether it is public, reached from every box, and told the user each
-   * call is of; else private, its server's user's alone, reached from the
-   * boxes that user made, and told the box alone. A public service is an
-   * admin's to serve.
+   * call is of; else private, its server's user's alone, reached from that
+   * user's boxes, and told the box alone; either from a box holding its
+   * `call` (caps.proto). A public service is a holder's of
+   * `fleet:services.public` to serve.
    *
    * @generated from field: bool public = 9;
    */
   public: boolean;
+
+  /**
+   * Its classes of caps (caps.proto), by name, each once, which the
+   * service checks, `call` the gateway's: declared as it registers, and
+   * gone as it does.
+   *
+   * @generated from field: repeated fleet.gateway.v1.CapClass caps = 11;
+   */
+  caps: CapClass[];
 };
 
 /**
@@ -202,6 +214,36 @@ export const ListServicesResponseSchema: GenMessage<ListServicesResponse> = /*@_
   messageDesc(file_fleet_gateway_v1_services, 5);
 
 /**
+ * @generated from message fleet.gateway.v1.ForgetServiceRequest
+ */
+export type ForgetServiceRequest = Message<"fleet.gateway.v1.ForgetServiceRequest"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message fleet.gateway.v1.ForgetServiceRequest.
+ * Use `create(ForgetServiceRequestSchema)` to create a new message.
+ */
+export const ForgetServiceRequestSchema: GenMessage<ForgetServiceRequest> = /*@__PURE__*/
+  messageDesc(file_fleet_gateway_v1_services, 6);
+
+/**
+ * @generated from message fleet.gateway.v1.ForgetServiceResponse
+ */
+export type ForgetServiceResponse = Message<"fleet.gateway.v1.ForgetServiceResponse"> & {
+};
+
+/**
+ * Describes the message fleet.gateway.v1.ForgetServiceResponse.
+ * Use `create(ForgetServiceResponseSchema)` to create a new message.
+ */
+export const ForgetServiceResponseSchema: GenMessage<ForgetServiceResponse> = /*@__PURE__*/
+  messageDesc(file_fleet_gateway_v1_services, 7);
+
+/**
  * A service, as the gateway has it.
  *
  * @generated from message fleet.gateway.v1.Service
@@ -249,6 +291,13 @@ export type Service = Message<"fleet.gateway.v1.Service"> & {
    * @generated from field: bool public = 7;
    */
   public: boolean;
+
+  /**
+   * Its classes of caps.
+   *
+   * @generated from field: repeated fleet.gateway.v1.CapClass caps = 9;
+   */
+  caps: CapClass[];
 };
 
 /**
@@ -256,7 +305,7 @@ export type Service = Message<"fleet.gateway.v1.Service"> & {
  * Use `create(ServiceSchema)` to create a new message.
  */
 export const ServiceSchema: GenMessage<Service> = /*@__PURE__*/
-  messageDesc(file_fleet_gateway_v1_services, 6);
+  messageDesc(file_fleet_gateway_v1_services, 8);
 
 /**
  * A command of a service's package, on the PATH in a box that has it.
@@ -283,7 +332,7 @@ export type Command = Message<"fleet.gateway.v1.Command"> & {
  * Use `create(CommandSchema)` to create a new message.
  */
 export const CommandSchema: GenMessage<Command> = /*@__PURE__*/
-  messageDesc(file_fleet_gateway_v1_services, 7);
+  messageDesc(file_fleet_gateway_v1_services, 9);
 
 /**
  * The services that plug into the gateway. A service's server stages its
@@ -327,6 +376,19 @@ export const Services: GenService<{
     methodKind: "unary";
     input: typeof ListServicesRequestSchema;
     output: typeof ListServicesResponseSchema;
+  },
+  /**
+   * Forget a service that is not registered now, and every cap of it that
+   * anyone holds: the caller's own, private, by the name, else the public
+   * one, a holder's of `fleet:services.public` to forget. Registered again,
+   * it is a service the gateway has not known. A client's alone.
+   *
+   * @generated from rpc fleet.gateway.v1.Services.Forget
+   */
+  forget: {
+    methodKind: "unary";
+    input: typeof ForgetServiceRequestSchema;
+    output: typeof ForgetServiceResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_fleet_gateway_v1_services, 0);

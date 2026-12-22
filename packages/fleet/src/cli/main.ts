@@ -2,9 +2,10 @@
 /**
  * `fleet` (docs/fleet/cli/index.md), the gateway's clients: they log in to
  * the gateway at an address, and list, make,
- * start, stop and remove boxes, run programs and shells in them, check,
- * admit, list and forget the images boxes run, list the services, and list
- * the models and providers, logging in to and out of them.
+ * start, stop and remove boxes, run programs and shells in them, list the
+ * caps held, and grant and revoke a box's, check, admit, list and forget the
+ * images boxes run, list and forget the services, and list the models and
+ * providers, logging in to and out of them.
  * @module @sleepymug/fleet/cli/main
  */
 
@@ -35,9 +36,13 @@ Commands:
                                 answers, write both to the config
   box list [--json]             list the boxes: id, state, image, owner,
                                 parent, services, labels
-  box create [--image <name>] [--label <key>=<value>]... [--service <name>]...
-             [--env <name>=<value>]...
-                                make a box, stopped, and print its id
+  box create [--image <name>] [--label <key>=<value>]... [--env <name>=<value>]...
+             [--for <box>] [--grant <cap>]... [--revoke <cap>]...
+                                make a box, stopped, for a box one manages, or
+                                for oneself, holding its defaults of the
+                                caps its maker holds, those granted, less those
+                                revoked, and print its id; a service's
+                                <service>:call gives it the service's client
   box start <box>               start a box, which runs until it is stopped
   box stop <box>                stop a box
   box rm <box>...               remove boxes, running or not
@@ -47,8 +52,20 @@ Commands:
   box sh <box> [-- <program> [<arg>...]]
                                 a terminal in a box, started first if it is
                                 not, its shell by default
+  caps [--box <box>] [--json]   list the caps one holds, or a box one manages
+                                does: cap, what it lets its holder do, and
+                                whether its service is not registered now, the
+                                cap counting for nothing until it is
+  caps grant <box> <cap>...     grant caps one holds to a box one manages; a
+                                service's call gives it the client from its
+                                next start
+  caps revoke <box> <cap>...    revoke caps of a box one manages
   service list [--json]         list the services, one's own and the public:
                                 name, mode, commands, what each is
+  service forget <name>...      forget services whose servers are gone for
+                                good, one's own by the name, else the public
+                                one, for a holder of fleet:services.public:
+                                every cap of theirs held is dropped
   image check <image>           check an image Docker has against what a box
                                 needs, and exit 1 unless it has it all
   image admit <name> <image> [--description <text>]
@@ -66,7 +83,8 @@ Commands:
   models login <provider> [--api-key|--oauth] [--public]
                                 log in to a provider, here, its credential
                                 one's own, or, --public, every user's that
-                                has none of its own, the admin's to set
+                                has none of its own, for a holder of
+                                fleet:credentials.public
   models logout <provider> [--public]
                                 drop one's own credential for a provider, or
                                 the public one
@@ -197,8 +215,10 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
           options: {
             image: {type: 'string'},
             label: {type: 'string', multiple: true},
-            service: {type: 'string', multiple: true},
             env: {type: 'string', multiple: true},
+            for: {type: 'string'},
+            grant: {type: 'string', multiple: true},
+            revoke: {type: 'string', multiple: true},
           },
         });
         if (positionals.length > 0) {
@@ -209,7 +229,9 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
             image: values.image ?? '',
             labels: pairs(values.label, 'a label'),
             env: pairs(values.env, 'an environment variable'),
-            services: values.service ?? [],
+            maker: values.for ?? '',
+            grant: values.grant ?? [],
+            revoke: values.revoke ?? [],
           });
           process.stdout.write(`${box.id}\n`);
         });
@@ -294,10 +316,27 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
 
   async service(args) {
     const [verb, ...rest] = args;
+    if (verb === 'forget') {
+      const {positionals} = parseArgs({args: rest, allowPositionals: true});
+      if (positionals.length === 0) {
+        throw new UsageError('service forget takes the services to forget');
+      }
+      await withClient(async fleet => {
+        for (const name of positionals) {
+          try {
+            await fleet.services.forget({name});
+          } catch (error) {
+            process.stderr.write(`fleet: ${messageOf(error)}\n`);
+            process.exitCode = 1;
+          }
+        }
+      });
+      return;
+    }
     if (verb !== 'list') {
       throw new UsageError(
         verb === undefined
-          ? 'service takes list'
+          ? 'service takes list or forget'
           : `no command service ${verb}`,
       );
     }
@@ -331,6 +370,67 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
           service.public ? 'public' : 'private',
           service.commands.map(command => command.name).join(' ') || '-',
           service.description,
+        ]),
+      ]);
+    });
+  },
+
+  async caps(args) {
+    const [verb, ...rest] = args;
+    if (verb === 'grant' || verb === 'revoke') {
+      const {positionals} = parseArgs({args: rest, allowPositionals: true});
+      const [box, ...caps] = positionals;
+      if (box === undefined || caps.length === 0) {
+        throw new UsageError(`caps ${verb} takes a box, then caps`);
+      }
+      await withClient(async fleet => {
+        for (const cap of caps) {
+          const request = {
+            holder: {of: {case: 'box', value: box}},
+            cap,
+          } as const;
+          await (verb === 'grant'
+            ? fleet.caps.grant(request)
+            : fleet.caps.revoke(request));
+        }
+      });
+      return;
+    }
+    const {values, positionals} = parseArgs({
+      args,
+      allowPositionals: true,
+      options: {box: {type: 'string'}, json: {type: 'boolean'}},
+    });
+    if (positionals.length > 0) {
+      throw new UsageError(
+        `no command caps ${String(positionals[0])}: caps takes grant or revoke, or no arguments`,
+      );
+    }
+    await withClient(async fleet => {
+      const {caps} = await fleet.caps.list(
+        values.box === undefined
+          ? {}
+          : {holder: {of: {case: 'box', value: values.box}}},
+      );
+      if (values.json === true) {
+        process.stdout.write(
+          `${JSON.stringify(
+            caps.map(({cap, description, registered}) => ({
+              cap,
+              description,
+              registered,
+            })),
+            null,
+            2,
+          )}\n`,
+        );
+        return;
+      }
+      table([
+        ['CAP', 'WHAT IT LETS ITS HOLDER DO'],
+        ...caps.map(({cap, description, registered}) => [
+          cap,
+          registered ? description : `(not registered now) ${description}`,
         ]),
       ]);
     });

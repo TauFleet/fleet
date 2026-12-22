@@ -35,7 +35,7 @@ users (docs/fleet-gateway/index.md); and its clients' command, `fleet`.
    ```
 
    And, if wanted, the example service, fleet-notes, whose client,
-   `@fleet/notes`, every box made with it then has
+   `@fleet/notes`, every box made while it is served then has
    (https://github.com/TauFleet/notes):
 
    ```
@@ -54,10 +54,12 @@ users (docs/fleet-gateway/index.md); and its clients' command, `fleet`.
    ```
 
 3. Its admin, once, as the user that runs it: `fleet-gateway init`
-   makes this machine's user's name the admin, or the user it names, and
-   writes the client config, `~/.config/fleet/config.yaml`, with the
-   gateway's socket and a token of the admin's, since every call says a
-   user's token (docs/fleet-gateway/index.md#users):
+   makes this machine's user's name the admin, granted what the admin is
+   granted, as checking and admitting images (docs/fleet-gateway/caps.md),
+   or the user it names, and writes the client config,
+   `~/.config/fleet/config.yaml`, with the gateway's socket and a token of
+   the admin's, since every call says a user's token
+   (docs/fleet-gateway/index.md#users):
 
    ```
    fleet-gateway init
@@ -81,7 +83,7 @@ users (docs/fleet-gateway/index.md); and its clients' command, `fleet`.
 Any image with `/bin/sh`, and `kill`, `bash`, `tar` and Node 22.18 or
 later on its PATH, for Docker's platform, may be admitted beside the gateway's own, by a
 name a box is made with (docs/fleet/cli/index.md), once the gateway runs, by
-the admin:
+the admin, holding `fleet:images.admin`:
 
 ```
 fleet image check <image>
@@ -130,7 +132,7 @@ wherever the client is, the gateway keeping the credential
 
 ```
 fleet models providers                          # each provider, and whose credential one's calls use
-fleet models login anthropic --oauth --public   # every user's, the admin's to set
+fleet models login anthropic --oauth --public   # every user's, fleet:credentials.public's to set
 fleet models login openai --api-key             # one's own
 fleet models
 ```

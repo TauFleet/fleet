@@ -3,9 +3,9 @@
  * tunnel the server opened naming it, for as long as the tunnel lasts. A
  * public service's name is the gateway's, one server a name; a private
  * one's is its user's, one server a name of each user's, so that each user
- * serves a `notes` of its own. A name resolves for a user, as a client or as
- * it makes a box, to its own private service, else the public one; a box's
- * calls go to the one it was made with alone.
+ * serves a `notes` of its own. A name resolves for a user, as a client, as
+ * it makes a box, or as its box calls, to its own private service, else the
+ * public one.
  * @module @sleepymug/fleet-gateway/services/registrations
  */
 
@@ -16,6 +16,8 @@ import type {Spec} from './specs.ts';
 /** A service registered. */
 export interface Registration {
   readonly spec: Spec;
+  /** The id its server gives it, by which its caps are its; none without. */
+  readonly id?: string;
   /**
    * The user its server is, by its id. A private service's calls are its
    * user's alone.
@@ -30,31 +32,39 @@ export class Registrations {
   private readonly live = new Map<string, Registration>();
 
   /**
-   * @param onChange - told each service registered, or gone, and whose.
+   * @param onChange - told each service registered, `live`, or gone.
    */
   constructor(
     private readonly onChange: (
-      name: string,
-      owner: string,
-      registration: Registration | undefined,
+      registration: Registration,
+      live: boolean,
     ) => void = () => {},
   ) {}
 
-  /** Register `spec`, served by user `owner`, for as long as `tunnel` lasts. */
-  register(spec: Spec, owner: string, tunnel: AcceptedTunnel): Registration {
+  /**
+   * Register `spec`, of the service `id`, served by user `owner`, for as long
+   * as `tunnel` lasts.
+   */
+  register(
+    spec: Spec,
+    id: string | undefined,
+    owner: string,
+    tunnel: AcceptedTunnel,
+  ): Registration {
     const key = keyOf(spec, owner);
     if (this.live.has(key)) throw nameTaken(spec.name);
     const registration: Registration = {
       spec,
+      ...(id === undefined ? {} : {id}),
       owner,
       upstream: tunnel.upstream,
     };
     this.live.set(key, registration);
-    this.onChange(spec.name, owner, registration);
+    this.onChange(registration, true);
     void tunnel.closed.then(() => {
       if (this.live.get(key) !== registration) return;
       this.live.delete(key);
-      this.onChange(spec.name, owner, undefined);
+      this.onChange(registration, false);
     });
     return registration;
   }
@@ -89,7 +99,7 @@ export class Registrations {
   }
 
   /** The services user `owner` reaches, its own and the public, by name. */
-  list(owner: string): Registration[] {
+  private list(owner: string): Registration[] {
     return [...this.live.values()]
       .filter(({spec, owner: of}) => spec.public || of === owner)
       .sort((a, b) =>

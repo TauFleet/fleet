@@ -709,9 +709,9 @@ test('a caller gone while the gateway waits to try its call again ends its attem
   assert.equal(fake.asked.length, 1);
 });
 
-test("a box made with fleet calls a model as its owner, through the fleet SDK's endpoint, with the owner's credentials, which never enter the box, and the call's usage says the box", async t => {
+test("a box holding fleet:call calls a model as its owner, through the fleet SDK's endpoint, with the owner's credentials, which never enter the box, and the call's usage says the box", async t => {
   const {gateway, fake} = await gatewayWith(t);
-  const box = await gateway.box({services: ['fleet']});
+  const box = await gateway.box({grant: ['fleet:call']});
   const said = JSON.parse(
     await box.run(
       [
