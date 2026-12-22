@@ -421,7 +421,7 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   part, what the box runs, its image as its record has it, its name,
   reference and description, and what every box has, as the compatibility
   check holds an image to, root, Node, with its version and path,
-  `/bin/sh`, `kill` and `bash`, then what the box's `/fleet` holds and how
+  `/bin/sh`, `kill`, `bash` and `tar`, then what the box's `/fleet` holds and how
   a program reaches a service,
   then each service's part, as its spec, its schema's comments and its
   commands say it, shown as it is, no client's words beside them. The helper

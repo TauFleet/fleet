@@ -11,6 +11,7 @@
     "clean": "tsc -b --clean",
     "test": "pnpm -r test",
     "test:node-floor": "pnpm build && node scripts/test-node-floor.mjs",
+    "perf": "pnpm build && node scripts/perf/run.mjs",
     "lint": "eslint .",
     "fix": "eslint --fix ."
   },

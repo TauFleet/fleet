@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
+import {randomBytes} from 'node:crypto';
 import {
   mkdir,
   mkdtemp,
@@ -338,6 +339,37 @@ test("a box's API: files written and read, folders listed, trees put and got, pr
   ]);
   assert.notEqual((await box.api.which({command: 'sh'})).path, '');
   assert.equal((await box.api.which({command: 'no-such-program'})).path, '');
+});
+
+test("what a box's API streams back comes uncompressed, so that a file's bytes are not gzipped on their way out", async t => {
+  const {client, driver} = await serving(t);
+  const box = await client.create({});
+  await box.start();
+  const file = join(driver.root(box.id), 'random');
+  const bytes = randomBytes(256 * 1024);
+  async function* write() {
+    yield create(WriteFileRequestSchema, {
+      request: {case: 'start', value: {path: file}},
+    });
+    yield create(WriteFileRequestSchema, {
+      request: {case: 'chunk', value: bytes},
+    });
+  }
+  await box.api.writeFile(write());
+  let encoding: string | null = null;
+  const read: Buffer[] = [];
+  for await (const {chunk} of box.api.readFile(
+    {path: file},
+    {
+      onHeader: headers => {
+        encoding = headers.get('connect-content-encoding');
+      },
+    },
+  )) {
+    read.push(Buffer.from(chunk));
+  }
+  assert.deepEqual(Buffer.concat(read), bytes);
+  assert.equal(encoding, null);
 });
 
 test("a box's files have versions a write can wait on, are replaced whole, keep their bits, resolve through symlinks, and are watched", async t => {
@@ -731,6 +763,7 @@ test('an image the backend lists is admitted by a name once it passes the check,
       'sh true',
       'kill true',
       'bash true',
+      'tar true',
       'node true',
       'helper true',
     ],
@@ -766,7 +799,7 @@ test('an image the backend lists is admitted by a name once it passes the check,
   );
   assert.match(
     readme,
-    /^# This box\n\nIt runs the image `tools`, `tools`: More tools\.\nIts programs run as root, with Node\.js v[\d.]+ at \/\S+, and `\/bin\/sh`, `kill` and `bash` on the PATH\.\n/u,
+    /^# This box\n\nIt runs the image `tools`, `tools`: More tools\.\nIts programs run as root, with Node\.js v[\d.]+ at \/\S+, and `\/bin\/sh`, `kill`, `bash` and `tar` on the PATH\.\n/u,
   );
   // A box from another image, with the same services, has a tree of its own.
   await plain.start();

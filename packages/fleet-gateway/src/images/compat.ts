@@ -8,7 +8,8 @@
  * found as a box runs it, through the image's entrypoint. The gateway
  * copies the helper into each box, whose Node the image's is, as new as
  * fleet-box's `engines` asks; the driver's terminals need `sh` and `kill`
- * (../boxes/docker.ts).
+ * (../boxes/docker.ts); and the helper copies trees with `tar`, any of GNU's,
+ * BSD's or busybox's (@sleepymug/fleet-protocol/pack).
  * @module @sleepymug/fleet-gateway/images/compat
  */
 
@@ -63,14 +64,17 @@ interface Requirement {
 }
 
 /**
- * What the image's sh runs: where `node`, `kill` and `bash` are, `kill` maybe
- * the shell's own, and Node's version, each on a line of its own.
+ * What the image's sh runs: where `node`, `kill`, `bash` and `tar` are, `kill`
+ * maybe the shell's own, Node's version and the first line of tar's, each on a
+ * line of its own.
  */
 export const PROBE_SCRIPT: string = [
   'printf "node=%s\\n" "$(command -v node)"',
   'printf "kill=%s\\n" "$(command -v kill)"',
   'printf "bash=%s\\n" "$(command -v bash)"',
   'node=$(command -v node) && printf "version=%s\\n" "$("$node" --version 2>/dev/null)"',
+  'printf "tar=%s\\n" "$(command -v tar)"',
+  'tar=$(command -v tar) && printf "tarversion=%s\\n" "$("$tar" --version 2>/dev/null | head -n 1)"',
   'exit 0',
 ].join('\n');
 
@@ -121,6 +125,21 @@ const REQUIREMENTS: readonly Requirement[] = [
       return bash.startsWith('/')
         ? {met: true, found: bash}
         : {met: false, found: 'none'};
+    },
+  },
+  {
+    // The helper copies trees with it.
+    name: 'tar',
+    needs: () => 'tar on the PATH',
+    check: ({probe}) => {
+      const fields = probe.ran ? fieldsOf(probe.stdout) : {};
+      const tar = fields.tar ?? '';
+      const version = fields.tarversion ?? '';
+      if (tar === '') return {met: false, found: 'none'};
+      return {
+        met: true,
+        found: `${version || 'no version'} at ${tar}`,
+      };
     },
   },
   {

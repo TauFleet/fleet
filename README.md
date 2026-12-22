@@ -51,3 +51,15 @@ pnpm lint
 
 `pnpm test:node-floor` runs the
 tests of what runs in a box on the oldest Node it runs on, in Docker.
+
+`pnpm perf [<case> …]` runs the performance tests, each a case in
+scripts/perf/, against a gateway of their own, this checkout's unless
+`--target installed` says the `fleet-gateway` and `fleet` commands on the
+PATH, or `--target <dir>` another checkout or a project that installs them, in a home made for the run,
+its boxes Docker's unless `--driver local`, and prints what each step took,
+its rate and the peak memory of the gateway and its client; `--json <file>`
+writes them, to compare runs; `--profile <dir>` writes CPU profiles of the
+client, the gateway and the boxes' helpers, with `--driver local`, and says
+what took each one's time; `--box-env <k>=<v>` sets a variable of each box's; `--image <image>` makes
+the boxes from an image, admitted as the compatibility check passes it;
+and `--help` says the cases and their options.

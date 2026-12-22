@@ -94,7 +94,7 @@ test('an archive is put together from several places, and unpacks over what a fo
   );
 });
 
-test('unpacking does not write through a symlink, unless told to follow them', async t => {
+test('unpacking never writes through a symlink the archive makes', async t => {
   const dir = await folder(t);
   await mkdir(join(dir, 'outside'));
   const archive = () =>
@@ -102,29 +102,31 @@ test('unpacking does not write through a symlink, unless told to follow them', a
       linkEntry('escape', join(dir, 'outside')),
       bytesEntry('escape/file', 'x'),
     ]);
-  await assert.rejects(
-    unpackTree(archive(), join(dir, 'into')),
-    /symlink, which unpacking does not write through/u,
-  );
+  await assert.rejects(unpackTree(archive(), join(dir, 'into')));
   await assert.rejects(readFile(join(dir, 'outside', 'file')));
-  await unpackTree(archive(), join(dir, 'followed'), {followLinks: true});
-  assert.equal(await readFile(join(dir, 'outside', 'file'), 'utf8'), 'x');
 });
 
-test('an archive with a name that leaves the folder, or that ends short, is refused', async t => {
+test('an entry whose name leaves the folder, by `..` or an absolute one, is refused or kept in it, and an archive that ends short is refused', async t => {
   const dir = await folder(t);
-  const bad = writeTar([
-    {
-      name: '../x',
-      type: 'file',
-      mode: 0o644,
-      size: 1,
-      body: async function* () {
-        yield Buffer.from('x');
+  const entry = (name: string) =>
+    writeTar([
+      {
+        name,
+        type: 'file',
+        mode: 0o644,
+        size: 1,
+        body: async function* () {
+          yield Buffer.from('x');
+        },
       },
-    },
-  ]);
-  await assert.rejects(unpackTree(bad, join(dir, 'into')), ArchiveError);
+    ]);
+  // GNU tar refuses such a name; busybox's keeps it in the folder.
+  await unpackTree(entry('../x'), join(dir, 'into')).catch(() => {});
+  await assert.rejects(readFile(join(dir, 'x')));
+  const absolute = join(dir, 'absolute');
+  await unpackTree(entry(absolute), join(dir, 'into')).catch(() => {});
+  await assert.rejects(readFile(absolute));
+
   const chunks: Uint8Array[] = [];
   for await (const chunk of writeTar([bytesEntry('a', 'abc')])) {
     chunks.push(chunk);
@@ -135,6 +137,10 @@ test('an archive with a name that leaves the folder, or that ends short, is refu
       /* read */
     }
   }, ArchiveError);
+  await assert.rejects(
+    unpackTree(Readable.from([short]), join(dir, 'short')),
+    /tar exited/u,
+  );
 });
 
 test("GNU tar's archive of a folder reads as the folder", async t => {
