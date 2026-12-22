@@ -11,9 +11,9 @@ import type {Http2Session} from 'node:http2';
  * What a stream, a call's, may be sent unread: what a call whose reader is slow
  * may hold in memory at each hop.
  */
-export const STREAM_WINDOW: number = 4 * 2 ** 20;
+const STREAM_WINDOW = 4 * 2 ** 20;
 /** What a connection may be sent on the way, all its streams together. */
-export const CONNECTION_WINDOW: number = 16 * 2 ** 20;
+const CONNECTION_WINDOW = 16 * 2 ** 20;
 
 /**
  * Let the other end of `session`, once it is connected, send
