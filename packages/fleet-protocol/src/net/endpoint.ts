@@ -59,7 +59,12 @@ export function connectTo(
 ): Socket {
   const endpoint = endpointOf(address);
   if (endpoint.kind === 'unix') return connect(endpoint.path);
-  if (!endpoint.tls) return connect(endpoint.port, endpoint.host);
+  // Each write goes out at once: held back until what went before it is
+  // acknowledged, a call through a tunnel, whose frames are several writes,
+  // takes tens of milliseconds more, however near its server.
+  if (!endpoint.tls) {
+    return connect(endpoint.port, endpoint.host).setNoDelay();
+  }
   return connectTls({
     host: endpoint.host,
     port: endpoint.port,
@@ -67,5 +72,5 @@ export function connectTo(
     // addresses, and SNI names no IP address.
     ...(isIP(endpoint.host) === 0 ? {servername: endpoint.host} : {}),
     ALPNProtocols: [protocol],
-  });
+  }).setNoDelay();
 }

@@ -10,11 +10,13 @@ import type {
   ClientHttp2Session,
   ClientHttp2Stream,
   ClientSessionRequestOptions,
+  Http2Session,
   OutgoingHttpHeaders,
 } from 'node:http2';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {Http2SessionManager} from '@connectrpc/connect-node';
 import {AUTHORITY, connectTo, originOf} from './endpoint.ts';
+import {widen} from './window.ts';
 
 export {AUTHORITY};
 
@@ -56,18 +58,26 @@ export function dial(address: string, token?: string): Dialed {
     {},
     {createConnection: () => connectTo(address, 'h2')},
   );
+  // The manager gives its connection only as its streams' own.
+  const widened = new WeakSet<Http2Session>();
   const authorization =
     token === undefined ? {} : {authorization: `Bearer ${token}`};
   return {
     authority: manager.authority,
     request: async (method, at, headers, options) => {
       try {
-        return await manager.request(
+        const stream = await manager.request(
           method,
           at,
           {...headers, ...authorization},
           options,
         );
+        const {session} = stream;
+        if (session !== undefined && !widened.has(session)) {
+          widened.add(session);
+          widen(session);
+        }
+        return stream;
       } catch (error) {
         throw unreachable(error) ?? error;
       }

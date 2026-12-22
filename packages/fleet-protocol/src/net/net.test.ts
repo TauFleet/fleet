@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {request} from 'node:http';
-import {createServer as createHttp2Server} from 'node:http2';
+import {
+  connect as connectHttp2,
+  createServer as createHttp2Server,
+  type Http2Session,
+} from 'node:http2';
 import {tmpdir} from 'node:os';
 import {connect} from 'node:net';
 import {join} from 'node:path';
@@ -34,6 +38,7 @@ import {
   type AcceptedTunnel,
   type TunnelVia,
 } from './index.ts';
+import {CONNECTION_WINDOW, STREAM_WINDOW} from './window.ts';
 
 /**
  * A server of the test's: which answers with what it is asked and who said so,
@@ -424,6 +429,107 @@ for (const via of ['http1', 'http2'] as TunnelVia[]) {
     );
   });
 }
+
+test('a small call through a tunnel over TCP waits on no write held back', async t => {
+  let tunnel: AcceptedTunnel | undefined;
+  const listener = await listen('http://127.0.0.1:0', {
+    request: (req, res) => {
+      assert.ok(tunnel !== undefined);
+      forward(req, res, tunnel.upstream, {path: req.url ?? ''});
+    },
+    tunnel: request => {
+      tunnel = request.accept('test-tunnel');
+    },
+  });
+  t.after(() => listener.close());
+  await openTunnel({
+    address: listener.address,
+    path: '/tunnel',
+    protocol: 'test-tunnel',
+    headers: {},
+    server: createHttp2Server(
+      connectNodeAdapter({routes: routes({cancelled: false})}),
+    ),
+  });
+  const upstream = dial(listener.address);
+  t.after(() => {
+    upstream.close();
+  });
+  const box = createClient(Box, connectTransport(upstream));
+  const took: number[] = [];
+  for (let i = 0; i < 15; i++) {
+    const began = performance.now();
+    await box.which({command: 'ls'});
+    took.push(performance.now() - began);
+  }
+  // A write held back waits for a delayed acknowledgement, 40 ms on Linux.
+  const median = took.sort((a, b) => a - b)[7] as number;
+  assert.ok(median < 40, `a call took ${median} ms`);
+});
+
+test("every connection's end lets the other send a window ahead of it, beyond HTTP/2's own", async t => {
+  const dir = await folder(t);
+  /** What the other end of `session` lets it send comes to the windows. */
+  const granted = async (session: Http2Session | undefined): Promise<void> => {
+    assert.ok(session !== undefined);
+    while (
+      session.remoteSettings?.initialWindowSize !== STREAM_WINDOW ||
+      session.state.remoteWindowSize !== CONNECTION_WINDOW
+    ) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+  };
+  const {listener, accepted} = await gateway(t, dir);
+  for (const via of ['http1', 'http2'] as TunnelVia[]) {
+    const server = createHttp2Server();
+    let served: Http2Session | undefined;
+    server.once('session', session => {
+      served = session;
+    });
+    const tunnel = await openTunnel({
+      address: listener.address,
+      path: '/tunnel',
+      protocol: 'test-tunnel',
+      headers: {'x-name': via},
+      server,
+      via,
+    });
+    t.after(() => {
+      tunnel.close();
+    });
+    await granted(served);
+    await granted(accepted.get(via)?.session);
+  }
+
+  const client = connectHttp2('http://fleet', {
+    createConnection: () => connect(listener.address),
+  });
+  t.after(() => {
+    client.destroy();
+  });
+  await granted(client);
+
+  const server = createHttp2Server((_req, res) => {
+    res.end();
+  });
+  let dialed: Http2Session | undefined;
+  server.once('session', session => {
+    dialed = session;
+  });
+  const path = join(dir, 'dialed.sock');
+  await new Promise<void>(resolve => {
+    server.listen(path, resolve);
+  });
+  t.after(async () => {
+    server.close();
+  });
+  const upstream = dial(path);
+  t.after(() => {
+    upstream.close();
+  });
+  (await upstream.request('GET', '/', {}, {})).resume();
+  await granted(dialed);
+});
 
 test('a dialed upstream that cannot connect fails its calls as unavailable: a socket with nothing there, a port no one listens on', async t => {
   const dir = await folder(t);

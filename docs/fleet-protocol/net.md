@@ -37,11 +37,20 @@ them imports another for it.
   in too. So a tunnel is a WebSocket either way, over HTTP/1.1 as most
   proxies pass it, or over HTTP/2 where the path is HTTP/2 end to end, its
   subprotocol saying what it carries. The WebSocket is a byte stream and no
-  more: its messages' bounds mean nothing, and HTTP/2 inside keeps alive and
-  paces what goes through it.
+  more: its messages' bounds mean nothing, and HTTP/2 inside paces what goes
+  through it.
 - **Carrying is per call**: each call is its own HTTP/2 stream both ways,
   so HTTP/2's flow control paces each, a cancellation is a stream's reset,
   and a deadline is a header like any other.
+- **Windows wide enough for another machine** (`window.ts`). A call goes no
+  faster than its flow-control window each round trip, and HTTP/2's own, 64
+  KiB, is under 2 MiB a second at 20 ms, a tunnel's or not. So each end, as
+  it connects, lets the other send 4 MiB ahead on each stream, which a call
+  whose reader is slow may hold in memory at each hop, and 16 MiB in all.
+- **No write waits for another's acknowledgement.** Each TCP connection, dialed
+  or listened on, plain or over TLS, has `TCP_NODELAY`: Node sets it on an
+  HTTP/2 connection's socket, but not on one a WebSocket is over, where a
+  call's writes, held back, took it 88 ms on one machine.
 - **A response is read from its start.** `connectTransport` pipes each
   response's stream into a buffer of its own as the stream is made, which
   Connect then reads: Node takes an HTTP/2 stream closed on the wire as
