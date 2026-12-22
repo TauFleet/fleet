@@ -61,7 +61,7 @@ export function connectTo(
   if (endpoint.kind === 'unix') return connect(endpoint.path);
   // Each write goes out at once: held back until what went before it is
   // acknowledged, a call through a tunnel, whose frames are several writes,
-  // takes tens of milliseconds more, however near its server.
+  // would wait on each, however near its server.
   if (!endpoint.tls) {
     return connect(endpoint.port, endpoint.host).setNoDelay();
   }

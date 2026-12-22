@@ -1,7 +1,7 @@
 /**
  * How much an end lets the other send ahead of it, HTTP/2's flow-control
- * windows: a call goes no faster than its window each round trip, and Node's,
- * HTTP/2's default, are 64 KiB, a few MiB a second to another machine.
+ * windows: a call goes no faster than its window each round trip, and HTTP/2's
+ * own, 64 KiB, are little to another machine.
  * @module @sleepymug/fleet-protocol/net/window
  */
 
