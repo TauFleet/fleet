@@ -1,6 +1,6 @@
 {
   "name": "@sleepymug/fleet",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "license": "MIT",
   "description": "fleet's client: the gateway's SDK, its boxes, their lives and their API, and its models, for a harness; a service served over a tunnel to the gateway, for its server; and who calls a service, as the gateway says; and its command, fleet, which shows and drives its boxes, images, services and models",
   "type": "module",

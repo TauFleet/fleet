@@ -1,6 +1,6 @@
 {
   "name": "@sleepymug/fleet-box",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "license": "MIT",
   "description": "What runs in each of fleet's boxes, its helper, which dials the gateway and serves the box's processes and files over that tunnel, and the box's services to its programs; the gateway copies it into each box, and the box's image's Node runs it",
   "type": "module",
