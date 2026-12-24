@@ -8,7 +8,7 @@ import type {Principal} from '../auth/principal.ts';
 import {type CapBox, type CapClassSpec, Caps, type Space} from './caps.ts';
 
 const EVERYONE = {admin: true, user: true, box: true};
-const ADMINS = {admin: true, user: false, box: true};
+const ADMINS = {admin: true, user: false, box: false};
 const NONE = {admin: false, user: false, box: false};
 
 /** The gateway's own classes, as a test's gateway declares them. */
@@ -122,7 +122,7 @@ test('a box is granted the defaults its maker holds, those granted, less those r
   });
   await caps.know('root', 'root');
   const made = await box('box-1', 'root', {
-    grant: ['fleet:call'],
+    grant: ['fleet:call', 'fleet:images.admin'],
     revoke: ['notes:edit'],
   });
   assert.deepEqual(held(caps, made), [
@@ -131,7 +131,7 @@ test('a box is granted the defaults its maker holds, those granted, less those r
     'notes:call',
   ]);
   const child = await box('box-2', 'root', {maker: 'box-1'});
-  assert.deepEqual(held(caps, child), ['fleet:images.admin', 'notes:call']);
+  assert.deepEqual(held(caps, child), ['notes:call']);
   assert.ok(holds(caps, made, 'fleet:box/box-2'));
   assert.ok(holds(caps, {id: 'root'}, 'fleet:box/box-1'));
   assert.ok(holds(caps, {id: 'root'}, 'fleet:box/box-2'));
@@ -255,7 +255,7 @@ test('a user that becomes the admin is granted the admin’s; one that no longer
   const {caps, box} = await opened(t);
   await caps.know('alice', undefined);
   await caps.know('alice', 'alice');
-  const made = await box('box-1', 'alice');
+  const made = await box('box-1', 'alice', {grant: ['fleet:images.admin']});
   assert.ok(holds(caps, made, 'fleet:images.admin'));
   await caps.know('bob', 'bob');
   assert.ok(holds(caps, {id: 'bob'}, 'fleet:images.admin'));

@@ -36,8 +36,12 @@ const DESCRIPTION =
   "The gateway's API, for this box, as its owner's: the boxes this box manages, those made for it among them, " +
   "the images and services they can be made with, the caps they hold, and the models it calls, with its owner's credentials.";
 
-/** Whom a cap of the admin's is granted: the admin, and its boxes. */
-const ADMINS = {admin: true, user: false, box: true};
+/**
+ * Whom a cap of the admin's is granted: the admin alone. What it changes is
+ * every user's, and a prompt may steer a box, so a box has it only as it is
+ * granted it.
+ */
+const ADMINS = {admin: true, user: false, box: false};
 
 /**
  * The service's classes of caps (docs/fleet-gateway/caps.md), the gateway's

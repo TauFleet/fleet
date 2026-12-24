@@ -26,9 +26,9 @@ which its server gives as it registers.
 |---|---|---|---|
 | `fleet:call` | the gateway | ✓ ✓ ✗ | Call the gateway's API, its models, and the box API and terminals of the boxes it manages; in a box, the fleet SDK and the command `fleet` (docs/fleet-gateway/fleet.md). |
 | `fleet:box/<id>` | the gateway | to the line of the box's maker, as the box is made | Manage box `<id>`: get, list, watch, start, stop and remove it, call its API and terminals, and grant it caps and revoke them. |
-| `fleet:images.admin` | the gateway | ✓ ✗ ✓ | Check, admit and forget images. |
-| `fleet:services.public` | the gateway | ✓ ✗ ✓ | Serve a public service. |
-| `fleet:credentials.public` | the gateway | ✓ ✗ ✓ | Set and drop the public credentials (docs/fleet-gateway/models.md). |
+| `fleet:images.admin` | the gateway | ✓ ✗ ✗ | Check, admit and forget images. |
+| `fleet:services.public` | the gateway | ✓ ✗ ✗ | Serve a public service. |
+| `fleet:credentials.public` | the gateway | ✓ ✗ ✗ | Set and drop the public credentials (docs/fleet-gateway/models.md). |
 | `tau:call` | the gateway | ✓ ✓ ✓ | Call agents through the gateway's `tau`, those of the tau backends whose `call` it holds; in a box, tau's command and SDK (docs/fleet-gateway/tau.md). |
 | `<service>:call` | every spec; the fleet SDK's `DEFAULT_CALL` unless its definition says another | ✓ ✓ ✓ by default | Call the service, at `/services/<name>/`; in a box, its client, its package and its commands. |
 | `<service>:<class>` | the service's spec | as it says | What the service says, which it checks. |
@@ -168,6 +168,10 @@ down, is dropped as the gateway opens.
 - **Forgetting is a client's.** It drops what every holder holds of the
   service, the revokes with it, so it is not for a box, which a prompt may
   steer, whatever it holds.
+- **The admin's caps are no box's by default.** What they change is every
+  user's, the images, the public services and the public credentials, and a
+  box may be steered by a prompt; so the admin grants one to a box that is to
+  have it, `fleet box create --grant fleet:images.admin`.
 - **`call` is a service's client.** Holding a service's `call` is calling
   it and having its client, so a box's clients are what it may call; by
   default every box holds every service's `call` but `fleet`'s, unless its

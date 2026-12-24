@@ -21,8 +21,8 @@ not trust, and served by tau's router, for a caller holding `tau:call`
 
 | Method | What the gateway does |
 |---|---|
-| `Agents.List` | Lists the agents of every tau backend the caller reaches, by name, and what the list is missing, as a backend that is away. |
-| `Agents.Describe` | Describes the agent of the name, asking each backend. |
+| `Agents.List` | Lists the agents of every tau backend the caller reaches, by name, one whose name several give by its qualified name, `<backend>:<name>`, and what the list is missing, as a backend that is away. |
+| `Agents.Describe` | Describes the agent of the name, asking each backend, or, for a qualified name, the one it names. |
 | `Runs.Submit` | Starts a run of the agent of the name on its backend, its id `<backend>/<id>`. |
 | `Runs.Status`, `Result`, `Trace`, `Release` | Carries the call to the backend the run's id names. |
 | `Runs.List` | Lists the runs of every tau backend the caller reaches, and what the list is missing. |
@@ -70,7 +70,7 @@ README says of them is tau's, `FLEET_BOX_CLIENT` of `@sleepymug/tau/fleet`
   does not hold, or one forgotten (docs/fleet-gateway/caps.md), is
   `not_found`, and is waited for by none.
 - **The router's semantics** are tau's (one catalog by name, a name two
-  backends give calling neither, a run's id `<backend>/<id>`, what a backend
+  backends give calling neither, but by its qualified name, a run's id `<backend>/<id>`, what a backend
   sends checked, archives carried as they come), and its failures go to the
   caller as the router gives them.
 
