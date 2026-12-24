@@ -164,11 +164,21 @@ class Call {
     if (this.settled) return;
     this.settled = true;
     if (this.res.headersSent) {
-      this.res.destroy();
+      this.cut();
       return;
     }
     const reason = ConnectError.from(error, Code.Unavailable);
     refuse(this.req, this.response, reason);
+  }
+
+  /** Cut the answer short, as a failure the caller sees. */
+  private cut(): void {
+    if (this.response instanceof Http2ServerResponse) {
+      // Destroyed, its stream would end as if its answer were whole.
+      this.response.stream.close(constants.NGHTTP2_INTERNAL_ERROR);
+    } else {
+      this.res.destroy();
+    }
   }
 
   /** Begin the answer with the upstream's `headers`, and carry its body. */

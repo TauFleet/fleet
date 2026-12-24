@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {request} from 'node:http';
-import {createServer as createHttp2Server} from 'node:http2';
+import {
+  constants,
+  createServer as createHttp2Server,
+  type Http2ServerResponse,
+} from 'node:http2';
 import {tmpdir} from 'node:os';
 import {connect} from 'node:net';
 import {join} from 'node:path';
@@ -530,4 +534,48 @@ test('a WebSocket carries bytes as they are, however its frames are cut, and ans
   await ended;
   assert.ok(Buffer.concat(received).equals(sent));
   await closed;
+});
+
+test('an answer its server cuts short is cut short for an HTTP/2 caller too', async t => {
+  const dir = await folder(t);
+  const {listener} = await gateway(t, dir);
+  const answerPart = (_: unknown, res: Http2ServerResponse): void => {
+    res.writeHead(200);
+    res.write('part', () => {
+      // Once the caller had time to get it.
+      setTimeout(() => {
+        res.stream.close(constants.NGHTTP2_INTERNAL_ERROR);
+      }, 100);
+    });
+  };
+  const tunnel = await openTunnel({
+    address: listener.address,
+    path: '/tunnel',
+    protocol: 'test-tunnel',
+    headers: {'x-name': 'cut'},
+    server: createHttp2Server(answerPart),
+  });
+  const upstream = dial(listener.address);
+  t.after(() => {
+    upstream.close();
+    tunnel.close();
+  });
+  const call = await upstream.request('POST', '/to/cut/x', {}, {});
+  call.end();
+  let body = '';
+  call.on('data', (chunk: Buffer) => {
+    body += chunk.toString();
+    upstream.notifyResponseByteRead(call);
+  });
+  const failed = new Promise<boolean>(resolve => {
+    call.once('error', () => {
+      resolve(true);
+    });
+    call.once('end', () => {
+      resolve(false);
+    });
+  });
+  assert.equal(await failed, true, 'the call failed');
+  assert.equal(body, 'part');
+  assert.equal(call.rstCode, constants.NGHTTP2_INTERNAL_ERROR);
 });
