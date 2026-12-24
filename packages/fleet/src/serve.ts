@@ -160,31 +160,46 @@ export interface ServeDeps {
 /** Serve a service to the gateway, and settle once it is registered. */
 export async function serveService(
   definition: ServiceDefinition,
-  {address, token, services, log}: ServeDeps,
+  deps: ServeDeps,
 ): Promise<Registration> {
-  const {id} = definition;
+  const {id, package: root} = definition;
   if (id !== undefined && !SERVICE_ID.test(id)) {
     throw new Error(
       `fleet: ${JSON.stringify(id)} is no service's id: letters, digits, ., _ and -`,
     );
   }
-  const staged =
-    definition.package === undefined
-      ? undefined
-      : await stage(definition.package);
+  const staged = root === undefined ? undefined : await stage(root);
+  try {
+    return await serveStaged(definition, staged, deps);
+  } catch (error) {
+    await staged?.cleanup();
+    throw error;
+  }
+}
+
+/**
+ * Serve a service whose package is `staged`, if it has one, which is removed as
+ * the service is closed.
+ */
+async function serveStaged(
+  definition: ServiceDefinition,
+  staged: StagedPackage | undefined,
+  {address, token, services, log}: ServeDeps,
+): Promise<Registration> {
+  const {name, id} = definition;
   const request = specOf(definition, staged?.digest ?? '');
   const register = (): Promise<string> => stageSpec(services, request, staged);
   let spec = await register();
   const server = createServer(connectNodeAdapter({routes: definition.routes}));
   server.on('sessionError', () => {});
   const tunnel = keepTunnel({
-    log: message => log(`${definition.name}: ${message}`),
+    log: message => log(`${name}: ${message}`),
     open: () =>
       openTunnel({
         address,
         path: TUNNEL_PATH,
         protocol: TUNNEL_PROTOCOL,
-        headers: tunnelHeaders({name: definition.name, id, spec, token}),
+        headers: tunnelHeaders({name, id, spec, token}),
         server,
       }),
     // Another server serving the name is not waited out.
@@ -200,7 +215,6 @@ export async function serveService(
   } catch (error) {
     tunnel.close();
     server.close();
-    await staged?.cleanup();
     throw error;
   }
   return {
