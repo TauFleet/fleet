@@ -119,6 +119,8 @@ export class Processes {
       void end(group);
     };
     ctx.signal.addEventListener('abort', onAbort);
+    // Or it was already, while the program was starting.
+    if (ctx.signal.aborted) onAbort();
     void takeRequests(iterator, child, group);
     child.stdin?.on('error', () => {});
     void answerExit(child, group, outputs, out);
