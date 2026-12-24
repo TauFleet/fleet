@@ -7,6 +7,8 @@ import gts from 'gts';
 import jsdoc from 'eslint-plugin-jsdoc';
 import {defineConfig, globalIgnores} from 'eslint/config';
 import globals from 'globals';
+import sonarjs from 'eslint-plugin-sonarjs';
+import unicorn from 'eslint-plugin-unicorn';
 import tseslint from 'typescript-eslint';
 
 const TYPESCRIPT = ['**/*.ts', '**/*.tsx', '**/*.mts'];
@@ -66,7 +68,36 @@ const RESTRICTED = [
     message:
       'Leave `null` and `undefined` out of a type alias; add them where it is used.',
   },
+  {
+    selector: 'TemplateLiteral > ConditionalExpression',
+    message: 'Name the value a condition picks before the template.',
+  },
+  {
+    selector:
+      'ObjectExpression > SpreadElement > :matches(ConditionalExpression, LogicalExpression[operator="&&"])',
+    message: 'Set an optional property with an `if`, not a conditional spread.',
+  },
 ];
+
+/**
+ * What keeps code easy to read, as far as a linter can check it; AGENTS.md
+ * says the rest. eslint-suppressions.json counts what broke these before they
+ * were set, and only shrinks.
+ */
+const READABLE = {
+  'max-depth': ['error', 3],
+  'max-lines-per-function': [
+    'error',
+    {max: 60, skipBlankLines: true, skipComments: true},
+  ],
+  'max-nested-callbacks': ['error', 3],
+  'no-nested-ternary': 'error',
+  'sonarjs/cognitive-complexity': ['error', 15],
+  'sonarjs/expression-complexity': ['error', {max: 3}],
+  'sonarjs/no-nested-template-literals': 'error',
+  'unicorn/max-nested-calls': ['error', {max: 3}],
+  'unicorn/no-await-expression-member': 'error',
+};
 
 export default defineConfig([
   globalIgnores(['**/lib/', '**/node_modules/', '**/src/gen/']),
@@ -81,7 +112,7 @@ export default defineConfig([
   },
   {
     files: TYPESCRIPT,
-    plugins: {jsdoc},
+    plugins: {jsdoc, sonarjs, unicorn},
     languageOptions: {
       parserOptions: {
         project: ['packages/*/tsconfig.json'],
@@ -90,6 +121,7 @@ export default defineConfig([
     },
     rules: {
       'no-restricted-syntax': ['error', ...RESTRICTED],
+      ...READABLE,
       curly: ['error', 'multi-line'],
       'default-case': 'error',
       'default-case-last': 'error',
@@ -236,6 +268,13 @@ export default defineConfig([
   },
   {
     files: ['**/*.test.ts', '**/*.test.util.ts', '**/*.test.tsx'],
-    rules: {'jsdoc/require-jsdoc': 'off'},
+    rules: {
+      'jsdoc/require-jsdoc': 'off',
+      // A test is as long as what it tells, and asserts on what it awaits.
+      'max-lines-per-function': 'off',
+      'max-nested-callbacks': 'off',
+      'unicorn/max-nested-calls': 'off',
+      'unicorn/no-await-expression-member': 'off',
+    },
   },
 ]);
