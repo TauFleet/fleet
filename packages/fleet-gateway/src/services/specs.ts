@@ -202,7 +202,8 @@ export class Specs {
     const commands: Record<string, string> = {};
     for (const [command, path] of Object.entries(bin)) {
       const inside = posix.normalize(path).replace(/^\.\//u, '');
-      const isInside = !inside.startsWith('../') && !posix.isAbsolute(inside);
+      const isAbove = inside === '..' || inside.startsWith('../');
+      const isInside = !isAbove && !posix.isAbsolute(inside);
       if (isCommand(command) && isInside) commands[command] = inside;
     }
     return commands;
