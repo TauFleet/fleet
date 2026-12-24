@@ -15,6 +15,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Readable} from 'node:stream';
 import {test} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {digestOf} from './digest.ts';
 import {ArchiveError, readTar, writeTar} from './tar.ts';
@@ -157,3 +158,30 @@ test("GNU tar's archive of a folder reads as the folder", async t => {
     await digestOf(join(dir, 'from')),
   );
 });
+
+for (const [how, tar, said] of [
+  ['is not there', undefined, /needs tar on the PATH/u],
+  ['ends early', '#!/bin/sh\necho no >&2\nexit 3\n', /tar exited with 3: no$/u],
+] as const) {
+  test(`unpacking fails with why when the tar ${how}, once the archive has come whole`, async t => {
+    const dir = await folder(t);
+    const {PATH} = process.env;
+    t.after(async () => {
+      process.env.PATH = PATH;
+    });
+    if (tar !== undefined) {
+      await writeFile(join(dir, 'tar'), tar, {mode: 0o755});
+    }
+    process.env.PATH = dir;
+    let whole = false;
+    async function* slow() {
+      yield Buffer.alloc(512, 1);
+      // The tar is over long before the archive is.
+      await delay(200);
+      yield Buffer.alloc(512, 1);
+      whole = true;
+    }
+    await assert.rejects(unpackTree(slow(), join(dir, 'into')), said);
+    assert.ok(whole);
+  });
+}

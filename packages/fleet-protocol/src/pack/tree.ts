@@ -209,5 +209,7 @@ function runTar(
       reject(new Error(`fleet: ${doing}, tar ${how}${detail}`));
     });
   });
+  // It may fail while what waits for it still reads or writes: heard by then.
+  ended.catch(() => {});
   return {child, ended};
 }
