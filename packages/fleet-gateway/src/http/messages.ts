@@ -30,6 +30,7 @@ import type {Principal} from '../auth/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 import type {CallEvent, MessagesRequest} from '../models/models.ts';
 import {messageOf} from '../util/error.ts';
+import {refusalOf} from './failed.ts';
 
 /** Where in the models' wire a model is called. */
 const MESSAGES = '/messages';
@@ -50,47 +51,8 @@ export function messages(
   // Both Node's responses take what is written here alike.
   const res = response as ServerResponse;
   const signal = givenUp(res);
-  void (async () => {
-    try {
-      const by = principal();
-      if (new URL(path, 'http://fleet').pathname !== MESSAGES) {
-        throw new ConnectError(
-          `fleet: nothing is at ${req.url ?? ''}; a model is called at /models${MESSAGES}`,
-          Code.NotFound,
-        );
-      }
-      if (req.method !== 'POST') {
-        throw new ConnectError(
-          `fleet: a model is called with POST, not ${req.method ?? ''}`,
-          Code.InvalidArgument,
-        );
-      }
-      const request = requestOf(await bodyOf(req));
-      const run = req.headers[HEADERS.run];
-      const events = await gateway.models.call(by, request, {
-        ...(typeof run === 'string' ? {run} : {}),
-        signal,
-      });
-      res.writeHead(200, {
-        'content-type': 'text/event-stream',
-        'cache-control': 'no-cache',
-      });
-      const send = (text: string): void => {
-        if (!res.writableEnded && !res.destroyed) res.write(text);
-      };
-      const heartbeat = setInterval(() => {
-        send(':\n\n');
-      }, gateway.models.heartbeatMs);
-      heartbeat.unref();
-      try {
-        for await (const event of events) {
-          send(`data: ${JSON.stringify(piEventOf(event))}\n\n`);
-        }
-      } finally {
-        clearInterval(heartbeat);
-      }
-      res.end();
-    } catch (error) {
+  void answer(gateway, principal, path, req, res, signal).catch(
+    (error: unknown) => {
       // A caller gone, as one given up while it waits for a lane, is told
       // nothing.
       if (signal.aborted) {
@@ -98,8 +60,71 @@ export function messages(
         return;
       }
       refuse(res, error, log);
+    },
+  );
+}
+
+/** Make the call, and answer it with its events. */
+async function answer(
+  gateway: FleetGateway,
+  principal: () => Principal,
+  path: string,
+  req: Request,
+  res: ServerResponse,
+  signal: AbortSignal,
+): Promise<void> {
+  const by = principal();
+  checkCall(path, req);
+  const request = requestOf(await bodyOf(req));
+  const header = req.headers[HEADERS.run];
+  const run = typeof header === 'string' ? header : undefined;
+  const {models} = gateway;
+  const events = await models.call(by, request, {run, signal});
+  res.writeHead(200, {
+    'content-type': 'text/event-stream',
+    'cache-control': 'no-cache',
+  });
+  await send(res, events, models.heartbeatMs);
+  res.end();
+}
+
+/** Refuse what is no call of a model, by its path and its method. */
+function checkCall(path: string, req: Request): void {
+  if (new URL(path, 'http://fleet').pathname !== MESSAGES) {
+    throw new ConnectError(
+      `fleet: nothing is at ${req.url ?? ''}; a model is called at /models${MESSAGES}`,
+      Code.NotFound,
+    );
+  }
+  if (req.method !== 'POST') {
+    throw new ConnectError(
+      `fleet: a model is called with POST, not ${req.method ?? ''}`,
+      Code.InvalidArgument,
+    );
+  }
+}
+
+/** Send a call's events, and a comment every `heartbeatMs` until they end. */
+async function send(
+  res: ServerResponse,
+  events: AsyncIterable<CallEvent>,
+  heartbeatMs: number,
+): Promise<void> {
+  const write = (text: string): void => {
+    if (!res.writableEnded && !res.destroyed) res.write(text);
+  };
+  const heartbeat = setInterval(() => {
+    write(':\n\n');
+  }, heartbeatMs);
+  heartbeat.unref();
+  try {
+    for await (const event of events) {
+      const data = JSON.stringify(piEventOf(event));
+      write(`data: ${data}\n\n`);
     }
-  })();
+  } finally {
+    clearInterval(heartbeat);
+  }
 }
 
 /**
@@ -151,26 +176,27 @@ function requestOf(body: string): MessagesRequest {
   ) {
     throw invalid('its options are no mapping');
   }
-  const {
-    temperature,
-    maxTokens,
-    reasoning,
-    cacheRetention,
-    sessionId,
-    toolChoice,
-  } = (options ?? {}) as SimpleStreamOptions;
   return {
     model,
     context: context as MessagesRequest['context'],
-    options: {
-      ...(temperature === undefined ? {} : {temperature}),
-      ...(maxTokens === undefined ? {} : {maxTokens}),
-      ...(reasoning === undefined ? {} : {reasoning}),
-      ...(cacheRetention === undefined ? {} : {cacheRetention}),
-      ...(sessionId === undefined ? {} : {sessionId}),
-      ...(toolChoice === undefined ? {} : {toolChoice}),
-    },
+    options: optionsOf((options ?? {}) as SimpleStreamOptions),
   };
+}
+
+/** The options a call may say, of all pi-ai has. */
+const OPTIONS = [
+  'temperature',
+  'maxTokens',
+  'reasoning',
+  'cacheRetention',
+  'sessionId',
+  'toolChoice',
+] as const;
+
+/** Those of a call's options it may say, none there that it does not say. */
+function optionsOf(options: SimpleStreamOptions): MessagesRequest['options'] {
+  const said = OPTIONS.filter(name => options[name] !== undefined);
+  return Object.fromEntries(said.map(name => [name, options[name]]));
 }
 
 /** A refusal: the call is not one, as `why` says. */
@@ -191,15 +217,7 @@ function refuse(
   error: unknown,
   log: (message: string) => void,
 ): void {
-  const refusal =
-    error instanceof ConnectError
-      ? error
-      : new ConnectError('fleet: the gateway failed', Code.Internal);
-  if (!(error instanceof ConnectError)) {
-    log(
-      `a call of a model failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
-    );
-  }
+  const refusal = refusalOf(error, 'a call of a model', log);
   if (res.headersSent) {
     res.destroy();
     return;
@@ -219,10 +237,13 @@ type WireEvent =
   | Exclude<PiMessagesEvent, {type: 'error'}>
   | (Extract<PiMessagesEvent, {type: 'error'}> & {failure: ModelFailure});
 
+type EventOf<Type extends CallEvent['type']> = Extract<CallEvent, {type: Type}>;
+
 /**
  * A call's event, as pi-messages sends it: what its client builds the
  * response from again, the response so far left out; an `error`'s failure
- * beside pi-messages' own fields.
+ * beside pi-messages' own fields. What it does not have is undefined, which
+ * its JSON leaves out.
  */
 function piEventOf(event: CallEvent): WireEvent {
   switch (event.type) {
@@ -239,40 +260,12 @@ function piEventOf(event: CallEvent): WireEvent {
         contentIndex: event.contentIndex,
         delta: event.delta,
       };
-    case 'text_end': {
-      const block = event.partial.content[event.contentIndex];
-      return {
-        type: 'text_end',
-        contentIndex: event.contentIndex,
-        content: event.content,
-        ...(block?.type === 'text' && block.textSignature !== undefined
-          ? {contentSignature: block.textSignature}
-          : {}),
-      };
-    }
-    case 'thinking_end': {
-      const block = event.partial.content[event.contentIndex];
-      return {
-        type: 'thinking_end',
-        contentIndex: event.contentIndex,
-        content: event.content,
-        ...(block?.type === 'thinking' && block.thinkingSignature !== undefined
-          ? {contentSignature: block.thinkingSignature}
-          : {}),
-        ...(block?.type === 'thinking' && block.redacted !== undefined
-          ? {redacted: block.redacted}
-          : {}),
-      };
-    }
-    case 'toolcall_start': {
-      const block = event.partial.content[event.contentIndex];
-      return {
-        type: 'toolcall_start',
-        contentIndex: event.contentIndex,
-        id: block?.type === 'toolCall' ? block.id : '',
-        toolName: block?.type === 'toolCall' ? block.name : '',
-      };
-    }
+    case 'text_end':
+      return textEnd(event);
+    case 'thinking_end':
+      return thinkingEnd(event);
+    case 'toolcall_start':
+      return toolCallStart(event);
     case 'toolcall_end':
       return {
         type: 'toolcall_end',
@@ -295,9 +288,7 @@ function piEventOf(event: CallEvent): WireEvent {
         type: 'error',
         reason: event.reason,
         usage: event.error.usage,
-        ...(event.error.errorMessage === undefined
-          ? {}
-          : {errorMessage: event.error.errorMessage}),
+        errorMessage: event.error.errorMessage,
         ...ending(event.error),
         failure: event.failure,
       };
@@ -308,22 +299,50 @@ function piEventOf(event: CallEvent): WireEvent {
   }
 }
 
+function textEnd({
+  contentIndex,
+  content,
+  partial,
+}: EventOf<'text_end'>): WireEvent {
+  const block = partial.content[contentIndex];
+  const contentSignature =
+    block?.type === 'text' ? block.textSignature : undefined;
+  return {type: 'text_end', contentIndex, content, contentSignature};
+}
+
+function thinkingEnd({
+  contentIndex,
+  content,
+  partial,
+}: EventOf<'thinking_end'>): WireEvent {
+  const block = partial.content[contentIndex];
+  const thinking = block?.type === 'thinking' ? block : undefined;
+  return {
+    type: 'thinking_end',
+    contentIndex,
+    content,
+    contentSignature: thinking?.thinkingSignature,
+    redacted: thinking?.redacted,
+  };
+}
+
+function toolCallStart({
+  contentIndex,
+  partial,
+}: EventOf<'toolcall_start'>): WireEvent {
+  const block = partial.content[contentIndex];
+  const {id, name} = block?.type === 'toolCall' ? block : {id: '', name: ''};
+  return {type: 'toolcall_start', contentIndex, id, toolName: name};
+}
+
 /** What a response's last event says of it besides its usage. */
-function ending(
-  message: Extract<CallEvent, {type: 'done'}>['message'],
-): Pick<
+function ending({
+  responseId,
+  responseModel,
+  providerThinkingLevel,
+}: EventOf<'done'>['message']): Pick<
   Extract<PiMessagesEvent, {type: 'done'}>,
   'responseId' | 'responseModel' | 'providerThinkingLevel'
 > {
-  return {
-    ...(message.responseId === undefined
-      ? {}
-      : {responseId: message.responseId}),
-    ...(message.responseModel === undefined
-      ? {}
-      : {responseModel: message.responseModel}),
-    ...(message.providerThinkingLevel === undefined
-      ? {}
-      : {providerThinkingLevel: message.providerThinkingLevel}),
-  };
+  return {responseId, responseModel, providerThinkingLevel};
 }

@@ -47,16 +47,7 @@ export class DockerEngine {
 
   /** The daemon the Docker CLI `docker` talks to. */
   static async of(docker: string): Promise<DockerEngine> {
-    const host =
-      process.env.DOCKER_HOST ||
-      (
-        await promisify(execFile)(docker, [
-          'context',
-          'inspect',
-          '--format',
-          '{{.Endpoints.docker.Host}}',
-        ])
-      ).stdout.trim();
+    const host = process.env.DOCKER_HOST || (await contextHost(docker));
     if (!host.startsWith('unix://')) {
       throw new Error(
         `fleet: a box's terminal reaches Docker on its Unix socket, and ${host} is none`,
@@ -161,6 +152,17 @@ export class DockerEngine {
       req.end(body === undefined ? undefined : JSON.stringify(body));
     });
   }
+}
+
+/** The daemon's address in the context of the Docker CLI `docker`. */
+async function contextHost(docker: string): Promise<string> {
+  const {stdout} = await promisify(execFile)(docker, [
+    'context',
+    'inspect',
+    '--format',
+    '{{.Endpoints.docker.Host}}',
+  ]);
+  return stdout.trim();
 }
 
 /** The error an answer that is not a success says. */

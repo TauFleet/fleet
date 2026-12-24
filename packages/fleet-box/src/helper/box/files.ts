@@ -15,6 +15,7 @@ import {
   createWriteStream,
   watch as watchPath,
   type BigIntStats,
+  type FSWatcher,
 } from 'node:fs';
 import {
   chmod,
@@ -53,6 +54,7 @@ import {
   WatchResponseSchema,
   type WriteFileRequest,
   type WriteFileResponseSchema,
+  type WriteFileStart,
 } from '@sleepymug/fleet-protocol/box';
 import {
   packTree,
@@ -72,14 +74,10 @@ export async function statOf({
 }: StatRequest): Promise<{info?: FileInfo}> {
   const at = absolute(path);
   try {
-    return {
-      info: await infoOf(
-        at,
-        follow
-          ? await stat(at, {bigint: true})
-          : await lstat(at, {bigint: true}),
-      ),
-    };
+    const found = follow
+      ? await stat(at, {bigint: true})
+      : await lstat(at, {bigint: true});
+    return {info: await infoOf(at, found)};
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
     throw systemError(error, `stat ${at}`);
@@ -112,64 +110,97 @@ export async function* watch(
   signal: AbortSignal,
 ): AsyncGenerator<WatchResponse> {
   const at = absolute(path);
-  let folder: boolean;
+  const changes = new Changes();
+  let watcher: FSWatcher;
   try {
-    folder = (await stat(at)).isDirectory();
+    const info = await stat(at);
+    watcher = startWatcher(at, info.isDirectory(), signal, changes);
   } catch (error) {
     throw systemError(error, `watch ${at}`);
   }
-  const root = folder ? at : dirname(at);
-  const name = basename(at);
-  const changes: Array<Error | undefined> = [];
-  let wake: (() => void) | undefined;
-  const push = (change: Error | undefined): void => {
-    changes.push(change);
-    wake?.();
-  };
-  let watcher;
-  try {
-    watcher = watchPath(root, {signal}, (_event, changed) => {
-      if (folder || changed === null || changed === name) push(undefined);
-    });
-  } catch (error) {
-    throw systemError(error, `watch ${at}`);
-  }
-  watcher.on('error', error => {
-    if (!signal.aborted) push(error);
-  });
-  const ended = new Promise<void>(resolve => {
-    signal.addEventListener(
-      'abort',
-      () => {
-        resolve();
-      },
-      {once: true},
-    );
-  });
+  const ended = aborted(signal);
   try {
     yield create(WatchResponseSchema, {event: {case: 'ready', value: {}}});
     while (!signal.aborted) {
-      if (changes.length === 0) {
-        await Promise.race([
-          new Promise<void>(resolve => {
-            wake = resolve;
-          }),
-          ended,
-        ]);
-        wake = undefined;
+      if (changes.isEmpty()) {
+        await Promise.race([changes.pushed(), ended]);
         continue;
       }
-      const change = changes.shift();
-      if (change !== undefined) throw systemError(change, `watch ${at}`);
-      // Changes that came together are said once.
-      while (changes.length > 0 && changes[0] === undefined) {
-        changes.shift();
-      }
+      const {error} = changes.take();
+      if (error !== undefined) throw systemError(error, `watch ${at}`);
       yield create(WatchResponseSchema, {event: {case: 'changed', value: {}}});
     }
   } finally {
     watcher.close();
   }
+}
+
+/** Something a watcher told of: a change, or, with `error`, its failure. */
+interface Change {
+  readonly error?: Error;
+}
+
+/** What a watcher told of, in order, until it is said. */
+class Changes {
+  private readonly waiting: Change[] = [];
+  private wake: (() => void) | undefined;
+
+  push(change: Change): void {
+    this.waiting.push(change);
+    this.wake?.();
+    this.wake = undefined;
+  }
+
+  isEmpty(): boolean {
+    return this.waiting.length === 0;
+  }
+
+  /** Settles once something is pushed. */
+  pushed(): Promise<void> {
+    return new Promise(resolve => {
+      this.wake = resolve;
+    });
+  }
+
+  /** The next, of those there are; changes that came together are one. */
+  take(): Change {
+    const next = this.waiting.shift() ?? {};
+    while (!this.isEmpty() && this.waiting[0]?.error === undefined) {
+      this.waiting.shift();
+    }
+    return next;
+  }
+}
+
+/**
+ * Watch what is at `at`, `isFolder` or not, until `signal`, pushing what
+ * happens to `changes`.
+ */
+function startWatcher(
+  at: string,
+  isFolder: boolean,
+  signal: AbortSignal,
+  changes: Changes,
+): FSWatcher {
+  const root = isFolder ? at : dirname(at);
+  const name = basename(at);
+  const watcher = watchPath(root, {signal}, (_event, changed) => {
+    if (isFolder || changed === null || changed === name) changes.push({});
+  });
+  watcher.on('error', error => {
+    if (!signal.aborted) changes.push({error});
+  });
+  return watcher;
+}
+
+/** Settles once `signal` aborts. */
+function aborted(signal: AbortSignal): Promise<void> {
+  return new Promise(resolve => {
+    const onAbort = (): void => {
+      resolve();
+    };
+    signal.addEventListener('abort', onAbort, {once: true});
+  });
 }
 
 /**
@@ -181,10 +212,12 @@ export async function listDir({path}: ListDirRequest): Promise<{
 }> {
   const at = absolute(path);
   try {
-    const names = (await readdir(at)).sort();
+    const names = await readdir(at);
+    names.sort();
+    const folder = at === '/' ? '' : at;
     const entries = await Promise.all(
       names.map(async name => {
-        const child = `${at === '/' ? '' : at}/${name}`;
+        const child = `${folder}/${name}`;
         const info = await lstat(child, {bigint: true}).then(
           found => infoOf(child, found),
           () => undefined,
@@ -213,7 +246,8 @@ export async function* readFile({
   if (end !== undefined && end < start) return;
   let stream: Readable;
   try {
-    if ((await stat(at)).isDirectory()) {
+    const info = await stat(at);
+    if (info.isDirectory()) {
       throw Object.assign(new Error('it is a folder'), {code: 'EISDIR'});
     }
     stream = createReadStream(at, {start, end});
@@ -229,6 +263,9 @@ export async function* readFile({
   }
 }
 
+/** A file as written: its size, and its version. */
+type Written = MessageInitShape<typeof WriteFileResponseSchema>;
+
 /**
  * Write a file from the requests' bytes. One replaced is written beside it
  * first and then put in its place, whole or not at all, through the
@@ -239,75 +276,88 @@ export async function* readFile({
  */
 export async function writeFile(
   requests: AsyncIterable<WriteFileRequest>,
-): Promise<MessageInitShape<typeof WriteFileResponseSchema>> {
+): Promise<Written> {
   const iterator = requests[Symbol.asyncIterator]();
   const first = await iterator.next();
   if (first.done === true || first.value.request.case !== 'start') {
     throw invalid('a write starts with which file');
   }
-  const {path, mode, parents, exclusive, append, ifVersion} =
-    first.value.request.value;
-  const chunks = async function* () {
-    for (
-      let next = await iterator.next();
-      next.done !== true;
-      next = await iterator.next()
-    ) {
-      if (next.value.request.case === 'chunk') {
-        yield next.value.request.value;
-      } else {
-        throw invalid('a write starts once');
-      }
-    }
-  };
-  let at = absolute(path);
-  let temp: string | undefined;
+  const start = first.value.request.value;
+  const chunks = chunksOf(iterator, 'a write starts once');
+  let at = absolute(start.path);
+  let staged: string | undefined;
   try {
-    if (parents) await mkdir(dirname(at), {recursive: true});
+    if (start.parents) await mkdir(dirname(at), {recursive: true});
     at = await resolved(at);
-    if (append) {
-      return await locked(at, async () => {
-        await checkVersion(at, ifVersion);
-        await pipeline(
-          Readable.from(chunks()),
-          createWriteStream(at, {
-            flags: exclusive ? 'ax' : 'a',
-            mode: mode ?? 0o644,
-          }),
-        );
-        return written(at);
-      });
-    }
-    temp = join(dirname(at), `.${basename(at)}.${randomUUID()}.fleet`);
+    if (start.append) return await append(at, chunks, start);
+    staged = join(dirname(at), `.${basename(at)}.${randomUUID()}.fleet`);
     await pipeline(
-      Readable.from(chunks()),
-      createWriteStream(temp, {flags: 'wx', mode: 0o600}),
+      Readable.from(chunks),
+      createWriteStream(staged, {flags: 'wx', mode: 0o600}),
     );
-    const staged = temp;
-    return await locked(at, async () => {
-      const existing = await checkVersion(at, ifVersion);
-      await chmod(
-        staged,
-        mode ??
-          (existing?.isFile() === true
-            ? Number(existing.mode) & 0o7777
-            : 0o644),
-      );
-      if (exclusive) {
-        await link(staged, at);
-        // Its staged name goes before its version is taken, since the unlink
-        // changes the file's ctime.
-        await rm(staged);
-      } else {
-        await rename(staged, at);
-      }
-      return written(at);
-    });
+    return await putInPlace(staged, at, start);
   } catch (error) {
     throw systemError(error, `write ${at}`);
   } finally {
-    if (temp !== undefined) await rm(temp, {force: true});
+    if (staged !== undefined) await rm(staged, {force: true});
   }
+}
+
+/** The chunks the requests after the first carry; `refusal` of any other. */
+async function* chunksOf(
+  requests: AsyncIterator<WriteFileRequest | PutRequest>,
+  refusal: string,
+): AsyncGenerator<Uint8Array> {
+  for (
+    let next = await requests.next();
+    next.done !== true;
+    next = await requests.next()
+  ) {
+    const {request} = next.value;
+    if (request.case !== 'chunk') throw invalid(refusal);
+    yield request.value;
+  }
+}
+
+/** Write `chunks` at the end of the file at `at`, made if it is missing. */
+function append(
+  at: string,
+  chunks: AsyncIterable<Uint8Array>,
+  {mode, exclusive, ifVersion}: WriteFileStart,
+): Promise<Written> {
+  return locked(at, async () => {
+    await checkVersion(at, ifVersion);
+    const flags = exclusive ? 'ax' : 'a';
+    const file = createWriteStream(at, {flags, mode: mode ?? 0o644});
+    await pipeline(Readable.from(chunks), file);
+    return written(at);
+  });
+}
+
+/** Put the file written whole at `staged` in place at `at`. */
+function putInPlace(
+  staged: string,
+  at: string,
+  {mode, exclusive, ifVersion}: WriteFileStart,
+): Promise<Written> {
+  return locked(at, async () => {
+    const existing = await checkVersion(at, ifVersion);
+    await chmod(staged, mode ?? modeOf(existing));
+    if (exclusive) {
+      await link(staged, at);
+      // Its staged name goes before its version is taken, since the unlink
+      // changes the file's ctime.
+      await rm(staged);
+    } else {
+      await rename(staged, at);
+    }
+    return written(at);
+  });
+}
+
+/** The permission bits a file keeps as it is replaced, or a new one has. */
+function modeOf(existing: BigIntStats | undefined): number {
+  return existing?.isFile() === true ? Number(existing.mode) & 0o7777 : 0o644;
 }
 
 /** What is at `at`, which must be at `version`, if one is given. */
@@ -325,17 +375,16 @@ async function checkVersion(
     version !== undefined &&
     (existing === undefined || versionOf(existing) !== version)
   ) {
+    const why = existing === undefined ? 'nothing is there' : 'it changed';
     throw new ConnectError(
-      `${at} is not at version ${version}: ${existing === undefined ? 'nothing is there' : 'it changed'}`,
+      `${at} is not at version ${version}: ${why}`,
       Code.Aborted,
     );
   }
   return existing;
 }
 
-async function written(
-  at: string,
-): Promise<MessageInitShape<typeof WriteFileResponseSchema>> {
+async function written(at: string): Promise<Written> {
   const info = await stat(at, {bigint: true});
   return {size: info.size, version: versionOf(info)};
 }
@@ -422,23 +471,9 @@ export async function put(
     throw invalid('a put starts with the folder it unpacks into');
   }
   const at = absolute(first.value.request.value);
-  const chunks = async function* () {
-    for (
-      let next = await iterator.next();
-      next.done !== true;
-      next = await iterator.next()
-    ) {
-      if (next.value.request.case === 'chunk') {
-        yield next.value.request.value;
-      } else {
-        throw invalid('a put names its folder once');
-      }
-    }
-  };
+  const chunks = chunksOf(iterator, 'a put names its folder once');
   try {
-    await unpackTree(chunks(), at, {
-      what: `the archive put in ${at}`,
-    });
+    await unpackTree(chunks, at, {what: `the archive put in ${at}`});
     return {};
   } catch (error) {
     throw systemError(error, `put into ${at}`);
@@ -478,13 +513,7 @@ export async function* get({
 }
 
 async function infoOf(path: string, info: BigIntStats): Promise<FileInfo> {
-  const type = info.isFile()
-    ? FileType.FILE
-    : info.isDirectory()
-      ? FileType.DIRECTORY
-      : info.isSymbolicLink()
-        ? FileType.SYMLINK
-        : FileType.OTHER;
+  const type = typeOf(info);
   return create(FileInfoSchema, {
     type,
     size: info.size,
@@ -493,6 +522,13 @@ async function infoOf(path: string, info: BigIntStats): Promise<FileInfo> {
     target: type === FileType.SYMLINK ? await readlink(path) : '',
     version: versionOf(info),
   });
+}
+
+function typeOf(info: BigIntStats): FileType {
+  if (info.isFile()) return FileType.FILE;
+  if (info.isDirectory()) return FileType.DIRECTORY;
+  if (info.isSymbolicLink()) return FileType.SYMLINK;
+  return FileType.OTHER;
 }
 
 /**
@@ -540,9 +576,8 @@ async function resolved(at: string): Promise<string> {
 
 function absolute(path: string): string {
   if (!isAbsolute(path)) {
-    throw invalid(
-      `${path === '' ? 'an empty path' : path} is not an absolute path in the box`,
-    );
+    const named = path === '' ? 'an empty path' : path;
+    throw invalid(`${named} is not an absolute path in the box`);
   }
   return path;
 }

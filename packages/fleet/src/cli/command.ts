@@ -1,0 +1,107 @@
+/**
+ * What the commands share: their arguments read, one verb of several run, the
+ * gateway's client for as long as one uses it, and what they found printed.
+ * @module @sleepymug/fleet/cli/command
+ */
+
+import {parseArgs} from 'node:util';
+import {Fleet} from '../fleet.ts';
+
+/** A command, given the arguments after its name. */
+export type Command = (args: string[]) => Promise<void>;
+
+/** A mistake in the command line, answered with a pointer to the usage. */
+export class UsageError extends Error {}
+
+/** What a thrown value says: an error's message, or the value as text. */
+export function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Run the one of `verbs` that `args` of the command `name` begin with. */
+export async function runVerb(
+  name: string,
+  verbs: Readonly<Record<string, Command>>,
+  args: string[],
+): Promise<void> {
+  const [verb, ...rest] = args;
+  if (verb === undefined) {
+    throw new UsageError(`${name} takes ${either(Object.keys(verbs))}`);
+  }
+  if (!Object.hasOwn(verbs, verb)) {
+    throw new UsageError(`no command ${name} ${verb}`);
+  }
+  await (verbs[verb] as Command)(rest);
+}
+
+/** The arguments of a command that takes no options. */
+export function positionalsOf(args: string[]): string[] {
+  return parseArgs({args, allowPositionals: true}).positionals;
+}
+
+/** Whether `command`, a list that takes `--json` alone, is to be JSON. */
+export function wantsJson(command: string, args: string[]): boolean {
+  const {values, positionals} = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {json: {type: 'boolean'}},
+  });
+  if (positionals.length > 0) {
+    throw new UsageError(`${command} takes no arguments`);
+  }
+  return values.json === true;
+}
+
+/** Run `use` with a client, closing it after. */
+export async function withClient<T>(
+  use: (fleet: Fleet) => Promise<T>,
+): Promise<T> {
+  const fleet = await Fleet.connect();
+  try {
+    return await use(fleet);
+  } finally {
+    await fleet.close();
+  }
+}
+
+/**
+ * Do `act` to each of `names` in turn, one that fails told and gone past, the
+ * command then exiting 1.
+ */
+export async function forEachName(
+  names: readonly string[],
+  act: (name: string) => Promise<unknown>,
+): Promise<void> {
+  for (const name of names) {
+    try {
+      await act(name);
+    } catch (error) {
+      process.stderr.write(`fleet: ${messageOf(error)}\n`);
+      process.exitCode = 1;
+    }
+  }
+}
+
+/** Print `value` as JSON. */
+export function printJson(value: unknown): void {
+  process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+}
+
+/** Print rows as columns, the last as it is. */
+export function printTable(rows: string[][]): void {
+  const widths = (rows[0] ?? []).map((_, column) =>
+    Math.max(...rows.map(row => (row[column] ?? '').length)),
+  );
+  for (const row of rows) {
+    const last = row.length - 1;
+    const cells = row.map((cell, column) =>
+      column === last ? cell : cell.padEnd(widths[column] ?? 0),
+    );
+    process.stdout.write(`${cells.join('  ')}\n`);
+  }
+}
+
+/** Two names or more as a choice: `a, b or c`. */
+function either(names: string[]): string {
+  return `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
+}

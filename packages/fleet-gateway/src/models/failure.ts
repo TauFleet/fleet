@@ -50,19 +50,8 @@ export type Classified = Omit<ModelFailure, 'retry' | 'attempts'> & {
  */
 export function classify(attempted: Attempted, now: Date): Classified {
   const {message, response, stalled, contextWindow} = attempted;
-  const status =
-    response !== undefined && response.status >= 400
-      ? response.status
-      : undefined;
   const header = headerOf(response);
-  const requestId = header('request-id') ?? header('x-request-id');
-  const retryAfterMs =
-    status === undefined ? undefined : retryAfterOf(header, now);
-  const said = {
-    ...(status === undefined ? {} : {status}),
-    ...(requestId === undefined ? {} : {requestId}),
-    ...(retryAfterMs === undefined ? {} : {retryAfterMs}),
-  };
+  const said = saidBy(response, header, now);
   if (stalled) {
     return {code: 'deadline_exceeded', transient: true, ...said};
   }
@@ -74,16 +63,34 @@ export function classify(attempted: Attempted, now: Date): Classified {
       ...said,
     };
   }
-  if (status === undefined) {
+  if (said.status === undefined) {
     return isRetryableAssistantError(message)
       ? {code: 'unavailable', transient: true, ...said}
       : {code: 'unknown', transient: false, ...said};
   }
-  const classified = {...byStatus(status, message), ...said};
+  const classified = {...byStatus(said.status, message), ...said};
   const shouldRetry = header('x-should-retry');
   return shouldRetry === 'true' || shouldRetry === 'false'
     ? {...classified, transient: shouldRetry === 'true'}
     : classified;
+}
+
+/**
+ * What the provider's answer says of a failure: its status, if it is an
+ * error's, the request's id, and, of an error, how long to wait.
+ */
+function saidBy(
+  response: ProviderResponse | undefined,
+  header: (name: string) => string | undefined,
+  now: Date,
+): Pick<Classified, 'status' | 'requestId' | 'retryAfterMs'> {
+  const requestId = header('request-id') ?? header('x-request-id');
+  if (response === undefined || response.status < 400) return {requestId};
+  return {
+    status: response.status,
+    requestId,
+    retryAfterMs: retryAfterOf(header, now),
+  };
 }
 
 /**

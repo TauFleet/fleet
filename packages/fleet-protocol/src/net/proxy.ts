@@ -13,7 +13,9 @@ import type {ServerResponse} from 'node:http';
 import {
   constants,
   Http2ServerResponse,
+  type ClientHttp2Stream,
   type IncomingHttpHeaders,
+  type IncomingHttpStatusHeader,
   type OutgoingHttpHeaders,
 } from 'node:http2';
 import {Code, ConnectError} from '@connectrpc/connect';
@@ -55,97 +57,154 @@ export function forward(
   upstream: Upstream,
   carry: Carry,
 ): void {
-  // Both Node's responses take what is written here alike.
-  const res = response as ServerResponse;
+  const headers = headersToCarry(req, carry);
+  const call = new Call(req, response, upstream);
+  upstream.request(req.method ?? 'POST', carry.path, headers, {}).then(
+    stream => {
+      call.carry(stream);
+    },
+    (error: unknown) => {
+      call.fail(error);
+    },
+  );
+}
+
+/** The headers a call goes on with: its caller's, and those `carry` adds. */
+function headersToCarry(req: Request, carry: Carry): OutgoingHttpHeaders {
   const headers: OutgoingHttpHeaders = {};
-  for (const [name, value] of Object.entries(
-    req.headers as IncomingHttpHeaders,
-  )) {
-    if (name.startsWith(':') || HOP_BY_HOP.has(name) || value === undefined) {
-      continue;
-    }
+  const received = req.headers as IncomingHttpHeaders;
+  for (const [name, value] of Object.entries(received)) {
+    if (isOfHop(name) || value === undefined) continue;
     // HTTP/2 allows `te: trailers` alone, which gRPC asks.
     if (name === 'te' && value !== 'trailers') continue;
     if (carry.drop?.(name) === true) continue;
     headers[name] = value;
   }
-  Object.assign(headers, carry.headers);
-  let settled = false;
-  const fail = (error: unknown): void => {
-    if (settled) return;
-    settled = true;
-    if (!res.headersSent) {
-      refuse(req, response, ConnectError.from(error, Code.Unavailable));
-    } else {
-      res.destroy();
+  return Object.assign(headers, carry.headers);
+}
+
+/** The headers an upstream's answer goes back with. */
+function headersToAnswer(received: IncomingHttpHeaders): OutgoingHttpHeaders {
+  const headers: OutgoingHttpHeaders = {};
+  for (const [name, value] of Object.entries(received)) {
+    if (!isOfHop(name) && value !== undefined) headers[name] = value;
+  }
+  return headers;
+}
+
+/** The trailers an upstream's answer goes back with. */
+function trailersToAnswer(
+  received: IncomingHttpHeaders,
+): Record<string, string | string[]> {
+  const trailers: Record<string, string | string[]> = {};
+  for (const [name, value] of Object.entries(received)) {
+    if (!isPseudo(name) && value !== undefined) trailers[name] = value;
+  }
+  return trailers;
+}
+
+function isOfHop(name: string): boolean {
+  return isPseudo(name) || HOP_BY_HOP.has(name);
+}
+
+function isPseudo(name: string): boolean {
+  return name.startsWith(':');
+}
+
+/** A call being carried, until its answer ends or either side goes. */
+class Call {
+  /** Whether it ended, failed or was cancelled, after which nothing is said. */
+  private settled = false;
+  /** Both Node's responses take what is written here alike. */
+  private readonly res: ServerResponse;
+
+  constructor(
+    private readonly req: Request,
+    private readonly response: Response,
+    private readonly upstream: Upstream,
+  ) {
+    this.res = response as ServerResponse;
+  }
+
+  /** Carry the call over `stream`, the upstream's, and its answer back. */
+  carry(stream: ClientHttp2Stream): void {
+    // The caller gone before the answer's end, the call is cancelled upstream.
+    this.res.once('close', () => {
+      if (this.settled) return;
+      this.settled = true;
+      stream.close(constants.NGHTTP2_CANCEL);
+    });
+    this.req.on('error', () => {
+      stream.close(constants.NGHTTP2_CANCEL);
+    });
+    this.req.pipe(stream);
+    stream.once('response', headers => {
+      this.answer(stream, headers);
+    });
+    let trailers: IncomingHttpHeaders | undefined;
+    stream.once('trailers', received => {
+      trailers = received;
+    });
+    stream.once('end', () => {
+      this.end(trailers);
+    });
+    stream.once('error', error => {
+      this.fail(error);
+    });
+    stream.once('close', () => {
+      // Reset without an end: the upstream cut the call.
+      if (!this.settled) {
+        this.fail(new ConnectError('the call was cut', Code.Unavailable));
+      }
+    });
+  }
+
+  /** Fail the call: refused, or cut once its answer has begun. */
+  fail(error: unknown): void {
+    if (this.settled) return;
+    this.settled = true;
+    if (this.res.headersSent) {
+      this.res.destroy();
+      return;
     }
-  };
-  upstream
-    .request(req.method ?? 'POST', carry.path, headers, {})
-    .then(stream => {
-      // The caller gone before the answer's end, the call is cancelled
-      // upstream.
-      res.once('close', () => {
-        if (settled) return;
-        settled = true;
-        stream.close(constants.NGHTTP2_CANCEL);
-      });
-      req.on('error', () => {
-        stream.close(constants.NGHTTP2_CANCEL);
-      });
-      req.pipe(stream);
-      stream.once('response', answer => {
-        if (settled || res.headersSent) return;
-        const status = Number(answer[':status'] ?? 502);
-        const out: OutgoingHttpHeaders = {};
-        for (const [name, value] of Object.entries(answer)) {
-          if (
-            !name.startsWith(':') &&
-            !HOP_BY_HOP.has(name) &&
-            value !== undefined
-          ) {
-            out[name] = value;
-          }
-        }
-        res.writeHead(status, out);
-        // Its body is read only once its head is written: Node gives a stream's
-        // data as it comes, but its response a tick later.
-        stream.on('data', (chunk: Buffer) => {
-          upstream.notifyResponseByteRead(stream);
-          if (!res.write(chunk)) {
-            stream.pause();
-            res.once('drain', () => {
-              stream.resume();
-            });
-          }
+    const reason = ConnectError.from(error, Code.Unavailable);
+    refuse(this.req, this.response, reason);
+  }
+
+  /** Begin the answer with the upstream's `headers`, and carry its body. */
+  private answer(
+    stream: ClientHttp2Stream,
+    headers: IncomingHttpHeaders & IncomingHttpStatusHeader,
+  ): void {
+    const {res, upstream} = this;
+    if (this.settled || res.headersSent) return;
+    const status = Number(headers[':status'] ?? 502);
+    res.writeHead(status, headersToAnswer(headers));
+    // Its body is read only once its head is written: Node gives a stream's
+    // data as it comes, but its response a tick later.
+    stream.on('data', (chunk: Buffer) => {
+      upstream.notifyResponseByteRead(stream);
+      if (!res.write(chunk)) {
+        stream.pause();
+        res.once('drain', () => {
+          stream.resume();
         });
-      });
-      let trailers: IncomingHttpHeaders | undefined;
-      stream.once('trailers', received => {
-        trailers = received;
-      });
-      stream.once('end', () => {
-        settled = true;
-        if (!res.headersSent) res.writeHead(502);
-        // Trailers go only on HTTP/2, where gRPC has them; Connect over
-        // HTTP/1.1 sends none.
-        if (trailers !== undefined && response instanceof Http2ServerResponse) {
-          const kept: Record<string, string | string[]> = {};
-          for (const [name, value] of Object.entries(trailers)) {
-            if (!name.startsWith(':') && value !== undefined) {
-              kept[name] = value;
-            }
-          }
-          response.addTrailers(kept);
-        }
-        res.end();
-      });
-      stream.once('error', fail);
-      stream.once('close', () => {
-        // Reset without an end: the upstream cut the call.
-        if (!settled) {
-          fail(new ConnectError('the call was cut', Code.Unavailable));
-        }
-      });
-    }, fail);
+      }
+    });
+  }
+
+  /** End the answer, as the upstream ended its own. */
+  private end(trailers: IncomingHttpHeaders | undefined): void {
+    this.settled = true;
+    if (!this.res.headersSent) this.res.writeHead(502);
+    // Trailers go only on HTTP/2, where gRPC has them; Connect over
+    // HTTP/1.1 sends none.
+    if (
+      trailers !== undefined &&
+      this.response instanceof Http2ServerResponse
+    ) {
+      this.response.addTrailers(trailersToAnswer(trailers));
+    }
+    this.res.end();
+  }
 }

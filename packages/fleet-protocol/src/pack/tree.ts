@@ -26,7 +26,8 @@ export async function* treeEntries(
   dir: string,
   at = '',
 ): AsyncGenerator<WriteEntry> {
-  const names = (await readdir(dir)).sort();
+  const names = await readdir(dir);
+  names.sort();
   for (const name of names) {
     const path = join(dir, name);
     const entry = await pathEntry(
@@ -203,11 +204,9 @@ function runTar(
       }
       const how =
         signal === null ? `exited with ${code}` : `ended by ${signal}`;
-      reject(
-        new Error(
-          `fleet: ${doing}, tar ${how}${said.trim() === '' ? '' : `: ${said.trim()}`}`,
-        ),
-      );
+      const reason = said.trim();
+      const detail = reason === '' ? '' : `: ${reason}`;
+      reject(new Error(`fleet: ${doing}, tar ${how}${detail}`));
     });
   });
   return {child, ended};

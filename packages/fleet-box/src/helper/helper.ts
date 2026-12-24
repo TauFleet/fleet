@@ -72,22 +72,7 @@ export async function startHelper({
   const processes = new Processes(boxEnv, layout);
   const provision = new Provision(layout);
   const routes = (router: ConnectRouter): void => {
-    router.service(Box, {
-      exec: req => processes.exec(req),
-      spawn: (requests, ctx) => processes.spawn(requests, ctx),
-      which: req => processes.which(req),
-      stat: req => files.statOf(req),
-      resolve: req => files.resolvePath(req),
-      watch: (req, ctx) => files.watch(req, ctx.signal),
-      listDir: req => files.listDir(req),
-      readFile: req => files.readFile(req),
-      writeFile: requests => files.writeFile(requests),
-      makeDir: req => files.makeDir(req),
-      remove: req => files.remove(req),
-      rename: req => files.move(req),
-      put: requests => files.put(requests),
-      get: req => files.get(req),
-    });
+    serveBox(router, processes);
     router.service(ProvisionService, {
       install: requests => provision.install(requests),
     });
@@ -123,4 +108,24 @@ export async function startHelper({
       return closing;
     },
   };
+}
+
+/** Serve the box's API, `Box`: its processes, and its files. */
+function serveBox(router: ConnectRouter, processes: Processes): void {
+  router.service(Box, {
+    exec: req => processes.exec(req),
+    spawn: (requests, ctx) => processes.spawn(requests, ctx),
+    which: req => processes.which(req),
+    stat: req => files.statOf(req),
+    resolve: req => files.resolvePath(req),
+    watch: (req, ctx) => files.watch(req, ctx.signal),
+    listDir: req => files.listDir(req),
+    readFile: req => files.readFile(req),
+    writeFile: requests => files.writeFile(requests),
+    makeDir: req => files.makeDir(req),
+    remove: req => files.remove(req),
+    rename: req => files.move(req),
+    put: requests => files.put(requests),
+    get: req => files.get(req),
+  });
 }

@@ -29,6 +29,7 @@ import {openAICompletionsApi} from '@earendil-works/pi-ai/api/openai-completions
 import {openAIResponsesApi} from '@earendil-works/pi-ai/api/openai-responses.lazy';
 import {piMessagesApi} from '@earendil-works/pi-ai/api/pi-messages.lazy';
 import {fields, mapping, text} from '../util/shape.ts';
+import type {Writable} from '../util/writable.ts';
 
 /** A custom provider, as pi's `models.json` has one. */
 export interface CustomProvider {
@@ -183,39 +184,49 @@ export function readProviders(
         `${at}: a provider's name is lowercase letters, digits, ., _ and -`,
       );
     }
-    if (mapping(unread, at).models === undefined) {
-      providers[name] = readOverrides(unread, at);
-      continue;
-    }
-    const provider = fields(unread, at, PROVIDER_FIELDS);
-    const api = apiOf(provider.api, `${at}.api`);
-    if (!Array.isArray(provider.models) || provider.models.length === 0) {
-      throw new Error(`${at}.models is a list of its models, not empty`);
-    }
-    providers[name] = {
-      api,
-      baseUrl: text(provider.baseUrl, `${at}.baseUrl`),
-      ...(provider.apiKey === undefined
-        ? {}
-        : {apiKey: text(provider.apiKey, `${at}.apiKey`)}),
-      ...(provider.headers === undefined
-        ? {}
-        : {headers: headersOf(provider.headers, `${at}.headers`)}),
-      ...(provider.compat === undefined
-        ? {}
-        : {compat: mapping(provider.compat, `${at}.compat`)}),
-      models: provider.models.map((model: unknown, index: number) => {
-        const where = `${at}.models[${index}]`;
-        const read = fields(model, where, MODEL_FIELDS);
-        if (read.api !== undefined) apiOf(read.api, `${where}.api`);
-        if (read.headers !== undefined) {
-          headersOf(read.headers, `${where}.headers`);
-        }
-        return {...read, id: text(read.id, `${where}.id`)};
-      }),
-    };
+    const hasModels = mapping(unread, at).models !== undefined;
+    providers[name] = hasModels
+      ? readCustom(unread, at)
+      : readOverrides(unread, at);
   }
   return providers;
+}
+
+/** A custom provider, as `value` says it. */
+function readCustom(value: unknown, what: string): CustomProvider {
+  const said = fields(value, what, PROVIDER_FIELDS);
+  const api = apiOf(said.api, `${what}.api`);
+  const {models} = said;
+  if (!Array.isArray(models) || models.length === 0) {
+    throw new Error(`${what}.models is a list of its models, not empty`);
+  }
+  const provider: Writable<Omit<CustomProvider, 'models'>> = {
+    api,
+    baseUrl: text(said.baseUrl, `${what}.baseUrl`),
+  };
+  if (said.apiKey !== undefined) {
+    provider.apiKey = text(said.apiKey, `${what}.apiKey`);
+  }
+  if (said.headers !== undefined) {
+    provider.headers = headersOf(said.headers, `${what}.headers`);
+  }
+  if (said.compat !== undefined) {
+    provider.compat = mapping(said.compat, `${what}.compat`);
+  }
+  return {
+    ...provider,
+    models: models.map((model: unknown, index) =>
+      readModel(model, `${what}.models[${index}]`),
+    ),
+  };
+}
+
+/** A custom provider's model, as `value` says it. */
+function readModel(value: unknown, what: string): CustomModel {
+  const said = fields(value, what, MODEL_FIELDS);
+  if (said.api !== undefined) apiOf(said.api, `${what}.api`);
+  if (said.headers !== undefined) headersOf(said.headers, `${what}.headers`);
+  return {...said, id: text(said.id, `${what}.id`)};
 }
 
 /** Overrides of the models of pi-ai's own provider, as `value` says them. */
@@ -321,22 +332,14 @@ function mergedLimits(own: unknown, over: unknown): unknown {
   const images = given.images as Record<string, unknown> | undefined;
   if (images === undefined) return {...base, ...given};
   const ownImages = base?.images as Record<string, unknown> | undefined;
-  return {
-    ...base,
-    ...given,
-    images: {
-      ...ownImages,
-      ...images,
-      ...(images.resize === undefined
-        ? {}
-        : {
-            resize: {
-              ...(ownImages?.resize as object | undefined),
-              ...(images.resize as object),
-            },
-          }),
-    },
-  };
+  const merged: Record<string, unknown> = {...ownImages, ...images};
+  if (images.resize !== undefined) {
+    merged.resize = {
+      ...(ownImages?.resize as object | undefined),
+      ...(images.resize as object),
+    };
+  }
+  return {...base, ...given, images: merged};
 }
 
 /**
@@ -384,33 +387,42 @@ export function customProvider(name: string, config: CustomProvider): Provider {
     id: name,
     baseUrl: config.baseUrl,
     auth: {apiKey: keyAuth(name, config.apiKey)},
-    models: config.models.map((given): Model<Api> => {
-      const model = given as Partial<Model<Api>> & {id: string};
-      const described: Model<Api> = {
-        ...modelDefaults(),
-        name: model.id,
-        ...model,
-        ...(config.compat === undefined && model.compat === undefined
-          ? {}
-          : {
-              compat: {
-                ...config.compat,
-                ...(model.compat as Record<string, unknown> | undefined),
-              },
-            }),
-        api: model.api ?? config.api,
-        provider: name,
-        baseUrl: model.baseUrl ?? config.baseUrl,
-        ...(config.headers === undefined && model.headers === undefined
-          ? {}
-          : {headers: {...config.headers, ...model.headers}}),
-      };
-      return described;
-    }),
+    models: config.models.map(model => customModel(name, config, model)),
     api: Object.fromEntries(
       [...apis].map(api => [api, (APIS[api] as () => ProviderStreams)()]),
     ),
   });
+}
+
+/**
+ * The model `given` of the custom provider `name`, as pi-ai has it: what it
+ * leaves out, its provider says, or the defaults; `compat` and `headers` key
+ * by key.
+ */
+function customModel(
+  name: string,
+  config: CustomProvider,
+  given: CustomModel,
+): Model<Api> {
+  const own = given as Partial<Model<Api>> & {id: string};
+  const said = {...own};
+  if (config.compat !== undefined || said.compat !== undefined) {
+    said.compat = {
+      ...config.compat,
+      ...(said.compat as Record<string, unknown> | undefined),
+    };
+  }
+  if (config.headers !== undefined || said.headers !== undefined) {
+    said.headers = {...config.headers, ...said.headers};
+  }
+  return {
+    ...modelDefaults(),
+    name: said.id,
+    ...said,
+    api: said.api ?? config.api,
+    provider: name,
+    baseUrl: said.baseUrl ?? config.baseUrl,
+  };
 }
 
 /**

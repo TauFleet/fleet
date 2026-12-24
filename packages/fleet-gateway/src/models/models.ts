@@ -32,6 +32,7 @@ import {
   type Context,
   type Model,
   type MutableModels,
+  type ProviderAuth,
   type ProviderResponse,
   type SimpleStreamOptions,
 } from '@earendil-works/pi-ai';
@@ -44,8 +45,9 @@ import {
 import type {Principal, User} from '../auth/principal.ts';
 import type {Platform} from '../platform.ts';
 import {messageOf} from '../util/error.ts';
+import {compareText} from '../util/order.ts';
 import {FileCredentials} from './credentials.ts';
-import {classify} from './failure.ts';
+import {classify, type Classified} from './failure.ts';
 import {Lanes} from './lanes.ts';
 import {
   customProvider,
@@ -212,36 +214,13 @@ export class GatewayModels {
 
   /** Every provider, by name, and whose credential `by`'s calls of it use. */
   async providers(by: User): Promise<ProviderInfo[]> {
-    const providers = [...this.scope().models.getProviders()].sort((a, b) =>
-      a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
-    );
+    const providers = [...this.scope().models.getProviders()];
+    providers.sort((a, b) => compareText(a.id, b.id));
     return await Promise.all(
       providers.map(async ({id, name, auth}) => ({
         name: id,
         title: name,
-        auth: [
-          ...(auth.apiKey === undefined
-            ? []
-            : [
-                {
-                  method: 'api_key' as const,
-                  name: auth.apiKey.name,
-                  login: auth.apiKey.login !== undefined,
-                },
-              ]),
-          ...(auth.oauth === undefined
-            ? []
-            : [
-                {
-                  method: 'oauth' as const,
-                  name: auth.oauth.name,
-                  ...(auth.oauth.loginLabel === undefined
-                    ? {}
-                    : {loginLabel: auth.oauth.loginLabel}),
-                  login: true,
-                },
-              ]),
-        ],
+        auth: authOptions(auth),
         credential: await this.sourceOf(id, by),
       })),
     );
@@ -254,24 +233,34 @@ export class GatewayModels {
   async list(by: User): Promise<ModelInfo[]> {
     const providers = await this.providers(by);
     const lists = await Promise.all(
-      providers.map(async ({name, credential}) => {
-        if (credential === 'none') return [];
-        try {
-          const available = await this.scope(
-            credential === 'own' ? by.id : undefined,
-          ).models.getAvailable(name);
-          return available
-            .map(model => ({id: `${name}/${model.id}`, model}))
-            .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-        } catch (error) {
-          this.platform.log(
-            `cannot list the models of ${name} for ${by.id}: ${messageOf(error)}`,
-          );
-          return [];
-        }
-      }),
+      providers.map(provider => this.modelsOf(provider, by)),
     );
     return lists.flat();
+  }
+
+  /**
+   * The models of a provider `by` can use now, by id: none without a
+   * credential for it, or when they cannot be listed, which is logged.
+   */
+  private async modelsOf(
+    {name, credential}: ProviderInfo,
+    by: User,
+  ): Promise<ModelInfo[]> {
+    if (credential === 'none') return [];
+    try {
+      const {models} = this.scope(credential === 'own' ? by.id : undefined);
+      const available = await models.getAvailable(name);
+      const listed = available.map(model => ({
+        id: `${name}/${model.id}`,
+        model,
+      }));
+      return listed.sort((a, b) => compareText(a.id, b.id));
+    } catch (error) {
+      this.platform.log(
+        `cannot list the models of ${name} for ${by.id}: ${messageOf(error)}`,
+      );
+      return [];
+    }
   }
 
   /**
@@ -292,8 +281,9 @@ export class GatewayModels {
     if (found === undefined) throw noProvider(provider);
     const auth = method === 'oauth' ? found.auth.oauth : found.auth.apiKey;
     if (auth?.login === undefined) {
+      const kind = method === 'oauth' ? 'OAuth' : 'API key';
       throw new ConnectError(
-        `fleet: ${provider} takes no ${method === 'oauth' ? 'OAuth' : 'API key'} login`,
+        `fleet: ${provider} takes no ${kind} login`,
         Code.FailedPrecondition,
       );
     }
@@ -348,6 +338,18 @@ export class GatewayModels {
     {run, signal}: {run?: string; signal: AbortSignal},
   ): Promise<AsyncIterable<CallEvent>> {
     if (run !== undefined) this.checkRun(run, by);
+    const called = await this.modelFor(by, id);
+    return this.attempts({by, run, ...called, context, options, signal});
+  }
+
+  /**
+   * The model `id` names, its provider, and the collection it is called with,
+   * the scope's whose credential `by`'s calls of it use; refused without one.
+   */
+  private async modelFor(
+    by: User,
+    id: string,
+  ): Promise<Pick<Call, 'provider' | 'models' | 'model'>> {
     const slash = id.indexOf('/');
     const provider = slash > 0 ? id.slice(0, slash) : '';
     if (this.scope().models.getProvider(provider) === undefined) {
@@ -371,16 +373,7 @@ export class GatewayModels {
         Code.NotFound,
       );
     }
-    return this.attempts({
-      by,
-      ...(run === undefined ? {} : {run}),
-      provider,
-      models,
-      model,
-      context,
-      options,
-      signal,
-    });
+    return {provider, models, model};
   }
 
   /**
@@ -392,63 +385,55 @@ export class GatewayModels {
    * may try again, only for one some of whose response had reached it.
    */
   private async *attempts(call: Call): AsyncGenerator<CallEvent> {
-    const name = `${call.provider}/${call.model.id}`;
+    const what = `a call of ${nameOf(call)} for ${call.by.id}`;
     for (let attempt = 1; ; attempt++) {
       let failed: Failed | undefined;
       try {
         failed = yield* this.attempt(call, attempt);
       } catch (error) {
         if (call.signal.aborted) return;
-        this.platform.log(
-          `a call of ${name} for ${call.by.id} failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
-        );
-        yield {
-          type: 'error',
-          reason: 'error',
-          error: endedWith(undefined, call.model, 'fleet: the gateway failed'),
-          failure: {code: 'internal', retry: false, attempts: attempt},
-        };
+        this.platform.log(`${what} failed: ${traceOf(error)}`);
+        yield gatewayFailure(call, attempt);
         return;
       }
       if (failed === undefined || call.signal.aborted) return;
-      const {transient, ...failure} = classify(
+      const why = classify(
         {...failed, contextWindow: call.model.contextWindow},
         this.platform.now(),
       );
-      const said = `${failure.code}${failure.status === undefined ? '' : ` (${String(failure.status)})`}: ${failed.message.errorMessage ?? 'no message'}`;
-      const wait =
-        transient && !failed.forwarded
-          ? waitOf(this.retry, attempt, failure.retryAfterMs)
-          : undefined;
-      if (wait !== undefined) {
-        this.platform.log(
-          `a call of ${name} for ${call.by.id} failed, ${said}; trying it again in ${String(wait)} ms, attempt ${String(attempt + 1)} of ${String(this.retry.retries + 1)}`,
-        );
-        if (!(await this.sleep(wait, call.signal))) return;
-        continue;
+      const said = `${codeOf(why)}: ${failed.message.errorMessage ?? 'no message'}`;
+      const wait = this.waitAfter(attempt, failed, why);
+      if (wait === undefined) {
+        const attempts = attempt === 1 ? '1 attempt' : `${attempt} attempts`;
+        this.platform.log(`${what} failed, ${said}, after ${attempts}`);
+        yield failureOf(failed, why, attempt);
+        return;
       }
       this.platform.log(
-        `a call of ${name} for ${call.by.id} failed, ${said}, after ${String(attempt)} attempt${attempt === 1 ? '' : 's'}`,
+        `${what} failed, ${said}; trying it again in ${wait} ms, attempt ${attempt + 1} of ${this.retry.retries + 1}`,
       );
-      yield {
-        type: 'error',
-        reason: 'error',
-        error: {...failed.message, stopReason: 'error'},
-        failure: {
-          ...failure,
-          retry: transient && failed.forwarded,
-          attempts: attempt,
-        },
-      };
-      return;
+      const waited = await this.sleep(wait, call.signal);
+      if (!waited) return;
     }
   }
 
   /**
+   * How long to wait before a call is tried again after attempt `attempt`;
+   * none, when it is not: some of its response reached the caller, trying
+   * again mends nothing, or the retry policy says no.
+   */
+  private waitAfter(
+    attempt: number,
+    {forwarded}: Failed,
+    {transient, retryAfterMs}: Classified,
+  ): number | undefined {
+    if (!transient || forwarded) return undefined;
+    return waitOf(this.retry, attempt, retryAfterMs);
+  }
+
+  /**
    * An attempt at the provider, once a lane is free, which it holds until it
-   * ends: its events, sent on as they come, but its `start`, held until the
-   * first of its response, so that none of an attempt that fails before it
-   * reaches the caller; one that falls silent for the stall time is given up.
+   * ends, however it ends: its events, as {@link respond} sends them on.
    * @returns how it failed, if it did; nothing once it ended well, or its
    *     caller is gone.
    */
@@ -462,75 +447,58 @@ export class GatewayModels {
       given.abort(call.signal.reason);
     };
     call.signal.addEventListener('abort', giveUp, {once: true});
-    let response: ProviderResponse | undefined;
-    let forwarded = false;
-    let last: AssistantMessage | undefined;
     try {
-      const stream = call.models.streamSimple(call.model, call.context, {
-        ...call.options,
-        maxRetries: 0,
-        signal: given.signal,
-        onResponse: answered => {
-          response = answered;
-        },
-      });
-      this.logUsage(call, attempt, stream.result());
-      const events = stream[Symbol.asyncIterator]();
-      const held: CallEvent[] = [];
-      for (;;) {
-        const next = await this.within(events.next());
-        if (next === STALLED) {
-          given.abort(new Error('the response fell silent'));
-          // What it says once given up is not waited for.
-          void events.return?.(undefined)?.catch(() => {});
-          return {
-            message: endedWith(
-              last,
-              call.model,
-              `${call.provider}/${call.model.id} said nothing for ${String(this.stallMs)} ms, and was given up`,
-            ),
-            ...(response === undefined ? {} : {response}),
-            stalled: true,
-            forwarded,
-          };
-        }
-        if (next.done === true) {
-          return {
-            message: endedWith(
-              last,
-              call.model,
-              "the provider's response ended without its end",
-            ),
-            ...(response === undefined ? {} : {response}),
-            stalled: false,
-            forwarded,
-          };
-        }
-        const event = next.value;
-        if (event.type === 'error') {
-          if (call.signal.aborted) return undefined;
-          return {
-            message: event.error,
-            ...(response === undefined ? {} : {response}),
-            stalled: false,
-            forwarded,
-          };
-        }
-        if (event.type !== 'done') last = event.partial;
-        if (!forwarded && event.type === 'start') {
-          held.push(event);
-          continue;
-        }
-        if (!forwarded) {
-          forwarded = true;
-          yield* held;
-        }
-        yield event;
-        if (event.type === 'done') return undefined;
-      }
+      return yield* this.respond(call, attempt, given);
     } finally {
       call.signal.removeEventListener('abort', giveUp);
       give();
+    }
+  }
+
+  /**
+   * An attempt's response: its events, sent on as they come, but its `start`,
+   * held until the first of its response, so that none of an attempt that
+   * fails before it reaches the caller; one that falls silent for the stall
+   * time is given up, by `given`, as the attempt is.
+   * @returns how it failed, as {@link attempt} does.
+   */
+  private async *respond(
+    call: Call,
+    attempt: number,
+    given: AbortController,
+  ): AsyncGenerator<CallEvent, Failed | undefined> {
+    const progress = new Progress(call.model);
+    const stream = call.models.streamSimple(call.model, call.context, {
+      ...call.options,
+      maxRetries: 0,
+      signal: given.signal,
+      onResponse: answered => {
+        progress.response = answered;
+      },
+    });
+    this.logUsage(call, attempt, stream.result());
+    const events = stream[Symbol.asyncIterator]();
+    for (;;) {
+      const next = await this.within(events.next());
+      if (next === STALLED) {
+        given.abort(new Error('the response fell silent'));
+        // What it says once given up is not waited for.
+        void events.return?.(undefined)?.catch(() => {});
+        return progress.stalled(
+          `${nameOf(call)} said nothing for ${this.stallMs} ms, and was given up`,
+        );
+      }
+      if (next.done === true) {
+        return progress.brokenOff(
+          "the provider's response ended without its end",
+        );
+      }
+      const event = next.value;
+      if (event.type === 'error') {
+        return call.signal.aborted ? undefined : progress.failed(event.error);
+      }
+      yield* progress.sentOn(event);
+      if (event.type === 'done') return undefined;
     }
   }
 
@@ -580,8 +548,8 @@ export class GatewayModels {
           .append({
             at: this.platform.now().toISOString(),
             user: call.by.id,
-            ...(call.by.box === undefined ? {} : {box: call.by.box}),
-            ...(call.run === undefined ? {} : {run: call.run}),
+            box: call.by.box,
+            run: call.run,
             provider: call.provider,
             model: call.model.id,
             attempt,
@@ -605,9 +573,8 @@ export class GatewayModels {
     provider: string,
     by: User,
   ): Promise<CredentialSource> {
-    if ((await this.scope(by.id).credentials.read(provider)) !== undefined) {
-      return 'own';
-    }
+    const own = await this.scope(by.id).credentials.read(provider);
+    if (own !== undefined) return 'own';
     try {
       return (await this.scope().models.checkAuth(provider)) === undefined
         ? 'none'
@@ -688,23 +655,42 @@ export class GatewayModels {
    * first needed and kept in the gateway's home.
    */
   private deviceId(): Promise<string> {
-    this.device ??= (async () => {
-      const file = join(this.dir, 'device-id');
-      try {
-        return (await readFile(file, 'utf8')).trim();
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      }
-      const id = randomUUID();
-      await mkdir(dirname(file), {recursive: true, mode: 0o700});
-      await writeFile(file, `${id}\n`, {mode: 0o600});
-      return id;
-    })().catch((error: unknown) => {
-      this.device = undefined;
-      throw error;
-    });
+    this.device ??= keptId(join(this.dir, 'device-id')).catch(
+      (error: unknown) => {
+        this.device = undefined;
+        throw error;
+      },
+    );
     return this.device;
   }
+}
+
+/** The ways a provider's credential is had, an API key first. */
+function authOptions({apiKey, oauth}: ProviderAuth): AuthOption[] {
+  const options: AuthOption[] = [];
+  if (apiKey !== undefined) {
+    const login = apiKey.login !== undefined;
+    options.push({method: 'api_key', name: apiKey.name, login});
+  }
+  if (oauth !== undefined) {
+    const {name, loginLabel} = oauth;
+    options.push({method: 'oauth', name, loginLabel, login: true});
+  }
+  return options;
+}
+
+/** The id the file `file` keeps, made, and the file with it, if none is. */
+async function keptId(file: string): Promise<string> {
+  try {
+    const kept = await readFile(file, 'utf8');
+    return kept.trim();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  const id = randomUUID();
+  await mkdir(dirname(file), {recursive: true, mode: 0o700});
+  await writeFile(file, `${id}\n`, {mode: 0o600});
+  return id;
 }
 
 /** A response that fell silent, as {@link GatewayModels.within} says. */
@@ -734,6 +720,100 @@ interface Failed {
   readonly stalled: boolean;
   /** Whether any of its response reached the caller. */
   readonly forwarded: boolean;
+}
+
+/** How far an attempt's response has come. */
+class Progress {
+  /** The provider's answer, once it answered. */
+  response: ProviderResponse | undefined;
+  /** What the response said last, as pi-ai has it. */
+  private last: AssistantMessage | undefined;
+  /** A `start` that came, until it is sent on. */
+  private readonly held: CallEvent[] = [];
+  /** Whether any of the response was sent on. */
+  private forwarded = false;
+
+  constructor(private readonly model: Model<Api>) {}
+
+  /**
+   * What is sent on as `event` comes: nothing yet for a `start`; what was held
+   * first, with the first of the response.
+   */
+  sentOn(
+    event: Exclude<AssistantMessageEvent, {type: 'error'}>,
+  ): readonly CallEvent[] {
+    if (event.type !== 'done') this.last = event.partial;
+    if (this.forwarded) return [event];
+    this.held.push(event);
+    if (event.type === 'start') return [];
+    this.forwarded = true;
+    return this.held;
+  }
+
+  /** The attempt failed, its response ended as `message` says. */
+  failed(message: AssistantMessage): Failed {
+    return this.failure(message, false);
+  }
+
+  /** The attempt failed, its response broken off, as `errorMessage` says. */
+  brokenOff(errorMessage: string): Failed {
+    return this.failure(endedWith(this.last, this.model, errorMessage), false);
+  }
+
+  /** The attempt was given up, silent, as `errorMessage` says. */
+  stalled(errorMessage: string): Failed {
+    return this.failure(endedWith(this.last, this.model, errorMessage), true);
+  }
+
+  private failure(message: AssistantMessage, stalled: boolean): Failed {
+    const {response, forwarded} = this;
+    return {message, response, stalled, forwarded};
+  }
+}
+
+/** The model a call is of, as it names it. */
+function nameOf({provider, model}: Call): string {
+  return `${provider}/${model.id}`;
+}
+
+/** The end of a call the gateway itself failed, at attempt `attempts`. */
+function gatewayFailure({model}: Call, attempts: number): CallEvent {
+  return {
+    type: 'error',
+    reason: 'error',
+    error: endedWith(undefined, model, 'fleet: the gateway failed'),
+    failure: {code: 'internal', retry: false, attempts},
+  };
+}
+
+/**
+ * The end of a call whose last attempt, the `attempts`th, failed: its caller
+ * may try again what may pass, if the gateway did not, for some of the
+ * response had reached the caller.
+ */
+function failureOf(
+  {message, forwarded}: Failed,
+  {transient, ...why}: Classified,
+  attempts: number,
+): CallEvent {
+  return {
+    type: 'error',
+    reason: 'error',
+    error: {...message, stopReason: 'error'},
+    failure: {...why, retry: transient && forwarded, attempts},
+  };
+}
+
+/** A failure's code, and the status it came with, if any, for the log. */
+function codeOf({code, status}: Classified): string {
+  return status === undefined ? code : `${code} (${status})`;
+}
+
+/** What a thrown value says for the log, with where it was thrown. */
+function traceOf(error: unknown): string {
+  return error instanceof Error
+    ? (error.stack ?? error.message)
+    : String(error);
 }
 
 /**

@@ -18,6 +18,7 @@ import {
 } from 'node:fs/promises';
 import {join} from 'node:path';
 import {BOX_ID} from '@sleepymug/fleet-protocol/wire';
+import {compareText} from '../util/order.ts';
 
 /** A box, as the gateway made it. */
 export interface BoxRecord {
@@ -70,7 +71,7 @@ export function byCreation(
   a: {readonly createdAt: string},
   b: {readonly createdAt: string},
 ): number {
-  return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0;
+  return compareText(a.createdAt, b.createdAt);
 }
 
 /** The records of the boxes the gateway made, a JSON file each. */

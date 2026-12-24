@@ -16,21 +16,27 @@ import {
 } from '@connectrpc/connect';
 import type {
   AuthEvent as PiAuthEvent,
+  AuthInteraction,
   AuthPrompt as PiAuthPrompt,
   AuthType,
 } from '@earendil-works/pi-ai';
 import {
   AuthEventSchema,
   AuthMethod,
+  type AuthPromptSchema,
   CredentialSource,
   type LoginRequest,
   type LoginResponse,
   LoginResponseSchema,
+  type LoginStart,
   Models,
+  type ModelSchema,
   PromptKind,
+  type ProviderSchema,
 } from '@sleepymug/fleet-protocol/gateway';
 import {principalOf} from '../auth/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
+import type {ModelInfo, ProviderInfo} from '../models/models.ts';
 
 /** The routes of `Models`, each call as `gateway` does it. */
 export function modelsRoutes(
@@ -38,30 +44,14 @@ export function modelsRoutes(
 ): (router: ConnectRouter) => void {
   return router =>
     router.service(Models, {
-      list: async (_req, ctx) => ({
-        models: (await gateway.models.list(principalOf(ctx))).map(
-          ({id, model}) => {
-            // What its provider is called with may hold a secret.
-            const {headers: _headers, ...description} = model;
-            return {id, description: JSON.stringify(description)};
-          },
-        ),
-      }),
-      providers: async (_req, ctx) => ({
-        providers: (await gateway.models.providers(principalOf(ctx))).map(
-          provider => ({
-            name: provider.name,
-            title: provider.title,
-            auth: provider.auth.map(option => ({
-              method: METHODS[option.method],
-              name: option.name,
-              loginLabel: option.loginLabel ?? '',
-              login: option.login,
-            })),
-            credential: SOURCES[provider.credential],
-          }),
-        ),
-      }),
+      list: async (_req, ctx) => {
+        const models = await gateway.models.list(principalOf(ctx));
+        return {models: models.map(modelOf)};
+      },
+      providers: async (_req, ctx) => {
+        const providers = await gateway.models.providers(principalOf(ctx));
+        return {providers: providers.map(providerOf)};
+      },
       login: (requests, ctx) => login(gateway, requests, ctx),
       logout: async (req, ctx) => {
         const by = principalOf(ctx);
@@ -96,6 +86,30 @@ const KINDS: Readonly<Record<PiAuthPrompt['type'], PromptKind>> = {
   manual_code: PromptKind.MANUAL_CODE,
 };
 
+/** A model, as the API says it. */
+function modelOf({id, model}: ModelInfo): MessageInitShape<typeof ModelSchema> {
+  // What its provider is called with may hold a secret.
+  const {headers: _headers, ...description} = model;
+  return {id, description: JSON.stringify(description)};
+}
+
+/** A provider, as the API says it. */
+function providerOf(
+  provider: ProviderInfo,
+): MessageInitShape<typeof ProviderSchema> {
+  return {
+    name: provider.name,
+    title: provider.title,
+    auth: provider.auth.map(option => ({
+      method: METHODS[option.method],
+      name: option.name,
+      loginLabel: option.loginLabel ?? '',
+      login: option.login,
+    })),
+    credential: SOURCES[provider.credential],
+  };
+}
+
 /**
  * A login, relayed: pi-ai's login of the provider the first request names,
  * each event it tells and prompt it asks sent to the client, each prompt
@@ -112,137 +126,170 @@ async function* login(
   const incoming = requests[Symbol.asyncIterator]();
   const first = await incoming.next();
   if (first.done === true || first.value.step.case !== 'start') {
-    throw new ConnectError(
-      'fleet: a login says what to log in to first',
-      Code.InvalidArgument,
-    );
+    throw invalid('a login says what to log in to first');
   }
   const start = first.value.step.value;
   if (start.public) {
     gateway.needOwn(by, 'publicCredentials', 'setting a public credential');
   }
-  const method =
-    start.method === AuthMethod.OAUTH
-      ? 'oauth'
-      : start.method === AuthMethod.API_KEY
-        ? 'api_key'
-        : undefined;
-  if (method === undefined) {
-    throw new ConnectError(
-      'fleet: a login is by an API key or by OAuth',
-      Code.InvalidArgument,
-    );
-  }
-  const out = new Outbox<LoginResponse>();
-  const send = (step: MessageInitShape<typeof LoginResponseSchema>['step']) => {
-    out.push(create(LoginResponseSchema, {step}));
-  };
-  const asked = new Map<
-    number,
-    {resolve: (value: string) => void; reject: (error: unknown) => void}
-  >();
-  let prompts = 0;
-  /** No more answers come: what is asked, and asked from now on, fails. */
-  let closed: Error | undefined;
-  const close = (error: Error): void => {
-    closed = error;
-    for (const {reject} of asked.values()) {
-      reject(error);
-    }
-    asked.clear();
-  };
-  void (async () => {
-    try {
-      for (
-        let next = await incoming.next();
-        next.done !== true;
-        next = await incoming.next()
-      ) {
-        if (next.value.step.case !== 'answer') {
-          throw new ConnectError(
-            'fleet: a login says what to log in to once',
-            Code.InvalidArgument,
-          );
-        }
-        const {prompt, value} = next.value.step.value;
-        asked.get(prompt)?.resolve(value);
-        asked.delete(prompt);
-      }
-      close(new Error('the client answers no more prompts'));
-    } catch (error) {
-      close(error instanceof Error ? error : new Error(String(error)));
-    }
-  })();
+  const method = methodOf(start.method);
+  const relay = new LoginRelay();
+  void relay.takeAnswers(incoming);
   const done = gateway.models
     .login(
       by,
       start.provider,
       method,
-      {
-        signal: ctx.signal,
-        notify: event => {
-          send({case: 'event', value: create(AuthEventSchema, eventOf(event))});
-        },
-        prompt: prompt =>
-          new Promise<string>((resolve, reject) => {
-            if (closed !== undefined) {
-              reject(closed);
-              return;
-            }
-            const id = ++prompts;
-            asked.set(id, {resolve, reject});
-            send({
-              case: 'prompt',
-              value: {
-                id,
-                kind: KINDS[prompt.type],
-                message: prompt.message,
-                placeholder:
-                  prompt.type === 'select' ? '' : (prompt.placeholder ?? ''),
-                options:
-                  prompt.type === 'select'
-                    ? prompt.options.map(option => ({
-                        id: option.id,
-                        label: option.label,
-                        description: option.description ?? '',
-                      }))
-                    : [],
-              },
-            });
-            prompt.signal?.addEventListener(
-              'abort',
-              () => {
-                if (!asked.delete(id)) return;
-                send({case: 'withdrawn', value: id});
-                reject(prompt.signal?.reason);
-              },
-              {once: true},
-            );
-          }),
-      },
+      relay.interaction(ctx.signal),
       start.public,
     )
     .then(
       () => {
-        send({
-          case: 'done',
-          value: {
-            provider: start.provider,
-            method: start.method,
-            public: start.public,
-          },
-        });
-        out.end();
+        relay.finish(start);
       },
       (error: unknown) => {
-        out.fail(error);
+        relay.fail(error);
       },
     );
   try {
-    yield* out;
+    yield* relay.responses;
   } finally {
     await done;
   }
+}
+
+/** The way to log in a request says, as pi-ai has it. */
+function methodOf(method: AuthMethod): AuthType {
+  switch (method) {
+    case AuthMethod.OAUTH:
+      return 'oauth';
+    case AuthMethod.API_KEY:
+      return 'api_key';
+    default:
+      throw invalid('a login is by an API key or by OAuth');
+  }
+}
+
+/** What a prompt of a login waits on: the client's answer, or a failure. */
+interface Asked {
+  resolve: (answer: string) => void;
+  reject: (error: unknown) => void;
+}
+
+/** A login between pi-ai, which tells and asks, and the client. */
+class LoginRelay {
+  /** What the client is sent, until the login ends or fails. */
+  readonly responses = new Outbox<LoginResponse>();
+  /** The prompts the client has not answered, by their ids. */
+  private readonly asked = new Map<number, Asked>();
+  private prompts = 0;
+  /** No more answers come: what is asked, and asked from now on, fails. */
+  private closed: Error | undefined;
+
+  /**
+   * The relay as pi-ai's login takes it, given up by `signal`: an object of
+   * its own properties, which pi-ai copies.
+   */
+  interaction(signal: AbortSignal): AuthInteraction {
+    return {
+      signal,
+      notify: event => {
+        const value = create(AuthEventSchema, eventOf(event));
+        this.send({case: 'event', value});
+      },
+      prompt: prompt =>
+        new Promise<string>((resolve, reject) => {
+          this.ask(prompt, {resolve, reject});
+        }),
+    };
+  }
+
+  /** Take the client's answers as they come, until no more do. */
+  async takeAnswers(incoming: AsyncIterator<LoginRequest>): Promise<void> {
+    try {
+      for (;;) {
+        const next = await incoming.next();
+        if (next.done === true) break;
+        this.answer(next.value);
+      }
+      this.close(new Error('the client answers no more prompts'));
+    } catch (error) {
+      this.close(error instanceof Error ? error : new Error(String(error)));
+    }
+  }
+
+  /** Say that what `start` asked is done, last. */
+  finish({provider, method, public: isPublic}: LoginStart): void {
+    this.send({case: 'done', value: {provider, method, public: isPublic}});
+    this.responses.end();
+  }
+
+  /** Fail the call as the login did. */
+  fail(error: unknown): void {
+    this.responses.fail(error);
+  }
+
+  private send(
+    step: MessageInitShape<typeof LoginResponseSchema>['step'],
+  ): void {
+    this.responses.push(create(LoginResponseSchema, {step}));
+  }
+
+  /** Ask the client `prompt`, unless no more answers come. */
+  private ask(prompt: PiAuthPrompt, asked: Asked): void {
+    if (this.closed !== undefined) {
+      asked.reject(this.closed);
+      return;
+    }
+    const id = ++this.prompts;
+    this.asked.set(id, asked);
+    this.send({case: 'prompt', value: promptOf(id, prompt)});
+    const withdraw = (): void => {
+      if (!this.asked.delete(id)) return;
+      this.send({case: 'withdrawn', value: id});
+      asked.reject(prompt.signal?.reason);
+    };
+    prompt.signal?.addEventListener('abort', withdraw, {once: true});
+  }
+
+  private answer({step}: LoginRequest): void {
+    if (step.case !== 'answer') {
+      throw invalid('a login says what to log in to once');
+    }
+    const {prompt, value} = step.value;
+    this.asked.get(prompt)?.resolve(value);
+    this.asked.delete(prompt);
+  }
+
+  private close(error: Error): void {
+    this.closed = error;
+    for (const {reject} of this.asked.values()) {
+      reject(error);
+    }
+    this.asked.clear();
+  }
+}
+
+/** A refusal: the call is not a login, as `why` says. */
+function invalid(why: string): ConnectError {
+  return new ConnectError(`fleet: ${why}`, Code.InvalidArgument);
+}
+
+/** A pi-ai login's prompt, as the API says it, by `id`. */
+function promptOf(
+  id: number,
+  prompt: PiAuthPrompt,
+): MessageInitShape<typeof AuthPromptSchema> {
+  const asked = {id, kind: KINDS[prompt.type], message: prompt.message};
+  if (prompt.type !== 'select') {
+    return {...asked, placeholder: prompt.placeholder ?? ''};
+  }
+  const options = prompt.options.map(option => ({
+    id: option.id,
+    label: option.label,
+    description: option.description ?? '',
+  }));
+  return {...asked, options};
 }
 
 /** A pi-ai login's event, as the API says it. */
@@ -275,12 +322,8 @@ function eventOf(event: PiAuthEvent): MessageInitShape<typeof AuthEventSchema> {
           value: {
             userCode: event.userCode,
             verificationUri: event.verificationUri,
-            ...(event.openBrowserOnConfirm === undefined
-              ? {}
-              : {openBrowserOnConfirm: event.openBrowserOnConfirm}),
-            ...(event.copyCodeOnConfirm === undefined
-              ? {}
-              : {copyCodeOnConfirm: event.copyCodeOnConfirm}),
+            openBrowserOnConfirm: event.openBrowserOnConfirm,
+            copyCodeOnConfirm: event.copyCodeOnConfirm,
             intervalSeconds: event.intervalSeconds ?? 0,
             expiresInSeconds: event.expiresInSeconds ?? 0,
           },

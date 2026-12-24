@@ -20,13 +20,15 @@ import {
   toBinary,
   type DescMethod,
   type DescService,
+  type FileRegistry,
 } from '@bufbuild/protobuf';
 import {
   FileDescriptorSetSchema,
   type FileDescriptorSet,
 } from '@bufbuild/protobuf/wkt';
 import {safeIdentifier} from '@bufbuild/protoplugin';
-import {comment, declarations} from './declarations.ts';
+import {messageOf} from '../util/error.ts';
+import {comment, declarations, pascalCase} from './declarations.ts';
 
 /** What the clients import. */
 export const CLIENT_RUNTIME = '@sleepymug/fleet-service-client';
@@ -73,14 +75,33 @@ export function generateClient(
   spec: ClientSpec,
   place: ClientPlace,
 ): GeneratedClient {
-  let registry;
-  try {
-    registry = createFileRegistry(spec.schema);
-  } catch (error) {
-    throw new SchemaError(
-      `the schema of ${spec.name} is not whole: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
+  const services = servicesOf(spec);
+  const names = clientNames(services);
+  const heading = {
+    package: place.package,
+    name: spec.name,
+    description: spec.description,
+  };
+  const manifest = {
+    name: place.package,
+    version: '0.0.0',
+    description: spec.description,
+    type: 'module',
+    exports: {'.': {types: './index.d.ts', default: './index.js'}},
+  };
+  const readme = section(spec, services, names, place);
+  const files = new Map([
+    ['index.d.ts', declarations(heading, services, names)],
+    ['index.js', script(spec, services, names, place)],
+    ['package.json', `${JSON.stringify(manifest, null, 2)}\n`],
+    ['README.md', readme],
+  ]);
+  return {files, readme};
+}
+
+/** The protobuf services a service serves, as its schema describes them. */
+function servicesOf(spec: ClientSpec): DescService[] {
+  const registry = registryOf(spec);
   const services = spec.services.map(name => {
     const service = registry.getService(name);
     if (service === undefined) {
@@ -93,34 +114,17 @@ export function generateClient(
   if (services.length === 0) {
     throw new SchemaError(`${spec.name} serves no protobuf service`);
   }
-  const names = clientNames(services);
-  const out = new Map<string, string>();
-  out.set(
-    'index.d.ts',
-    declarations(
-      {package: place.package, name: spec.name, description: spec.description},
-      services,
-      names,
-    ),
-  );
-  out.set('index.js', script(spec, services, names, place));
-  out.set(
-    'package.json',
-    `${JSON.stringify(
-      {
-        name: place.package,
-        version: '0.0.0',
-        description: spec.description,
-        type: 'module',
-        exports: {'.': {types: './index.d.ts', default: './index.js'}},
-      },
-      null,
-      2,
-    )}\n`,
-  );
-  const readme = section(spec, services, names, place);
-  out.set('README.md', readme);
-  return {files: out, readme};
+  return services;
+}
+
+function registryOf({name, schema}: ClientSpec): FileRegistry {
+  try {
+    return createFileRegistry(schema);
+  } catch (error) {
+    throw new SchemaError(
+      `the schema of ${name} is not whole: ${messageOf(error)}`,
+    );
+  }
 }
 
 /**
@@ -136,16 +140,19 @@ function script(
   const schema = create(FileDescriptorSetSchema, {
     file: spec.schema.file.map(file => ({...file, sourceCodeInfo: undefined})),
   });
+  const bytes = toBinary(FileDescriptorSetSchema, schema);
+  const embedded = Buffer.from(bytes).toString('base64');
+  const quotedName = JSON.stringify(spec.name);
   return [
     `// ${place.package}, made by fleet's gateway from the ${spec.name} service's schema:`,
     '// index.d.ts says what each method takes and gives.',
     `import { schema, serviceClient } from '${CLIENT_RUNTIME}'`,
     '',
-    `const types = schema('${Buffer.from(toBinary(FileDescriptorSetSchema, schema)).toString('base64')}')`,
+    `const types = schema('${embedded}')`,
     '',
     ...services.map(
       service =>
-        `export const ${names.get(service.typeName) as string} = serviceClient(types, '${service.typeName}', ${JSON.stringify(spec.name)})`,
+        `export const ${names.get(service.typeName) as string} = serviceClient(types, '${service.typeName}', ${quotedName})`,
     ),
     '',
   ].join('\n');
@@ -156,28 +163,22 @@ function script(
  * services share it, its package's with it.
  */
 function clientNames(services: readonly DescService[]): Map<string, string> {
-  const camel = (words: string): string =>
-    words.replace(/^[A-Z]/u, letter => letter.toLowerCase());
   const counts = new Map<string, number>();
   for (const service of services) {
     counts.set(service.name, (counts.get(service.name) ?? 0) + 1);
   }
   return new Map(
     services.map(service => {
-      const name =
-        (counts.get(service.name) ?? 0) > 1
-          ? camel(
-              service.typeName
-                .split('.')
-                .map(part =>
-                  part.replace(/^[a-z]/u, letter => letter.toUpperCase()),
-                )
-                .join(''),
-            )
-          : camel(service.name);
-      return [service.typeName, safeIdentifier(name)];
+      const isItsOwn = counts.get(service.name) === 1;
+      const name = isItsOwn ? service.name : pascalCase(service.typeName);
+      return [service.typeName, safeIdentifier(camelCase(name))];
     }),
   );
+}
+
+/** A name in Pascal case, `NoteBook`, in lower camel case, `noteBook`. */
+function camelCase(name: string): string {
+  return name.replace(/^[A-Z]/u, letter => letter.toLowerCase());
 }
 
 /** The service's part of the box's README. */
@@ -187,13 +188,14 @@ function section(
   names: ReadonlyMap<string, string>,
   place: ClientPlace,
 ): string {
+  const imported = services.map(service => names.get(service.typeName));
   const lines = [
     `## ${spec.name}`,
     '',
     spec.description,
     '',
     '```js',
-    `import { ${services.map(service => names.get(service.typeName)).join(', ')} } from '${place.package}'`,
+    `import { ${imported.join(', ')} } from '${place.package}'`,
     '```',
     '',
     `Its methods, their messages and what they mean: ${place.dir}/index.d.ts.`,
@@ -203,15 +205,16 @@ function section(
     lines.push('', `### \`${name}\`: ${service.typeName}`);
     const about = paragraphs(service);
     if (about !== '') lines.push('', about);
-    lines.push('');
-    for (const method of service.methods) {
-      const doc = paragraphs(method).split('\n')[0] ?? '';
-      lines.push(
-        `- \`${name}.${method.localName}(request)\`, ${shape(method)}${doc === '' ? '' : `: ${doc}`}`,
-      );
-    }
+    lines.push('', ...service.methods.map(method => methodLine(name, method)));
   }
   return `${lines.join('\n')}\n`;
+}
+
+/** A method of the client `name`, as the README lists it. */
+function methodLine(name: string, method: DescMethod): string {
+  const [first = ''] = paragraphs(method).split('\n');
+  const does = first === '' ? '' : `: ${first}`;
+  return `- \`${name}.${method.localName}(request)\`, ${shape(method)}${does}`;
 }
 
 function shape(method: DescMethod): string {

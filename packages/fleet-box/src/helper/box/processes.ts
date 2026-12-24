@@ -46,6 +46,8 @@ const POLL_MS = 100;
 interface Group {
   readonly id: number;
   readonly graceMs: number;
+  /** Settles once its program has exited, with how. */
+  readonly exited: Promise<Exit>;
   /** Settles once its program has exited and the group is empty. */
   readonly gone: Promise<void>;
 }
@@ -102,79 +104,24 @@ export class Processes {
       throw invalid('a spawn starts with what to run');
     }
     const {program, stdin, graceMs} = first.value.request.value;
-    const grace = graceMs === 0 ? DEFAULT_GRACE_MS : graceMs;
     const child = await this.launch(program, {stdin, group: true});
-    const id = child.pid as number;
-    const exited = new Promise<Exit>(resolve => {
-      child.once('exit', (code, signal) => {
-        resolve(exitOf(code, signal));
-      });
-    });
-    const group: Group = {
-      id,
-      graceMs: grace,
-      gone: exited.then(() => untilEmpty(id)),
-    };
-    this.groups.add(group);
-    void group.gone.finally(() => {
-      this.groups.delete(group);
-    });
+    const grace = graceMs === 0 ? DEFAULT_GRACE_MS : graceMs;
+    const group = this.groupOf(child, grace);
     const out = new Channel<SpawnResponse>();
-    out.push(
-      create(SpawnResponseSchema, {
-        response: {case: 'started', value: create(StartedSchema, {pid: id})},
-      }),
-    );
-    const outputs = [
+    const started = create(StartedSchema, {pid: group.id});
+    out.push(responseOf({case: 'started', value: started}));
+    const outputs = Promise.all([
       forward(child.stdout as Readable, 'stdout', out),
       forward(child.stderr as Readable, 'stderr', out),
-    ];
+    ]);
     // The caller gone, or the call cancelled, its group ends.
     const onAbort = (): void => {
       void end(group);
     };
     ctx.signal.addEventListener('abort', onAbort);
-    // What the caller sends after the start, until it is done sending.
-    void (async () => {
-      try {
-        for (
-          let next = await iterator.next();
-          next.done !== true;
-          next = await iterator.next()
-        ) {
-          const {request} = next.value;
-          if (request.case === 'stdin') {
-            child.stdin?.write(request.value);
-          } else if (request.case === 'closeStdin') {
-            child.stdin?.end();
-          } else if (request.case === 'signal') {
-            signalGroup(id, signalOf(request.value));
-          } else if (request.case === 'start') {
-            throw invalid('a spawn starts once');
-          }
-        }
-      } catch {
-        // A caller that breaks off sends no more.
-      }
-    })();
+    void takeRequests(iterator, child, group);
     child.stdin?.on('error', () => {});
-    void (async () => {
-      const exit = await exited;
-      // Its output, once it ends, or its grace period after the exit, when
-      // something it started keeps it open.
-      const drained = await Promise.race([
-        Promise.all(outputs).then(() => true),
-        delay(grace, false),
-      ]);
-      if (!drained) {
-        child.stdout?.destroy();
-        child.stderr?.destroy();
-      }
-      out.push(
-        create(SpawnResponseSchema, {response: {case: 'exit', value: exit}}),
-      );
-      out.close();
-    })();
+    void answerExit(child, group, outputs, out);
     try {
       yield* out;
     } finally {
@@ -211,6 +158,23 @@ export class Processes {
    */
   async close(): Promise<void> {
     await Promise.all([...this.groups].map(group => end(group)));
+  }
+
+  /** The group `child` started, kept until it is gone. */
+  private groupOf(child: ChildProcess, graceMs: number): Group {
+    const id = child.pid as number;
+    const exited = new Promise<Exit>(resolve => {
+      child.once('exit', (code, signal) => {
+        resolve(exitOf(code, signal));
+      });
+    });
+    const gone = exited.then(() => untilEmpty(id));
+    const group = {id, graceMs, exited, gone};
+    this.groups.add(group);
+    void gone.finally(() => {
+      this.groups.delete(group);
+    });
+    return group;
   }
 
   /**
@@ -263,6 +227,64 @@ export class Processes {
   }
 }
 
+function responseOf(response: SpawnResponse['response']): SpawnResponse {
+  return create(SpawnResponseSchema, {response});
+}
+
+/**
+ * Do as the caller asks of `child` after its start, until it is done asking, or
+ * breaks off.
+ */
+async function takeRequests(
+  requests: AsyncIterator<SpawnRequest>,
+  child: ChildProcess,
+  group: Group,
+): Promise<void> {
+  try {
+    for (
+      let next = await requests.next();
+      next.done !== true;
+      next = await requests.next()
+    ) {
+      const {request} = next.value;
+      if (request.case === 'stdin') {
+        child.stdin?.write(request.value);
+      } else if (request.case === 'closeStdin') {
+        child.stdin?.end();
+      } else if (request.case === 'signal') {
+        signalGroup(group.id, signalOf(request.value));
+      } else if (request.case === 'start') {
+        throw invalid('a spawn starts once');
+      }
+    }
+  } catch {
+    // A caller that breaks off sends no more.
+  }
+}
+
+/**
+ * Answer how `child` ended, last: after its `outputs` close, or its grace
+ * period after the exit, when something it started keeps them open.
+ */
+async function answerExit(
+  child: ChildProcess,
+  group: Group,
+  outputs: Promise<unknown>,
+  out: Channel<SpawnResponse>,
+): Promise<void> {
+  const exit = await group.exited;
+  const drained = await Promise.race([
+    outputs.then(() => true),
+    delay(group.graceMs, false),
+  ]);
+  if (!drained) {
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+  }
+  out.push(responseOf({case: 'exit', value: exit}));
+  out.close();
+}
+
 /**
  * Answer what `stream` writes, pausing it while the caller is behind; settles
  * once it closes.
@@ -273,11 +295,8 @@ function forward(
   out: Channel<SpawnResponse>,
 ): Promise<void> {
   stream.on('data', (chunk: Buffer) => {
-    if (
-      !out.push(
-        create(SpawnResponseSchema, {response: {case: name, value: chunk}}),
-      )
-    ) {
+    const keepsUp = out.push(responseOf({case: name, value: chunk}));
+    if (!keepsUp) {
       stream.pause();
       out.drained(() => {
         stream.resume();
@@ -297,14 +316,11 @@ function forward(
  */
 async function end(group: Group): Promise<void> {
   signalGroup(group.id, 'SIGTERM');
-  if (
-    !(await Promise.race([
-      group.gone.then(() => true),
-      delay(group.graceMs, false),
-    ]))
-  ) {
-    signalGroup(group.id, 'SIGKILL');
-  }
+  const isGone = await Promise.race([
+    group.gone.then(() => true),
+    delay(group.graceMs, false),
+  ]);
+  if (!isGone) signalGroup(group.id, 'SIGKILL');
   await group.gone;
 }
 
@@ -349,7 +365,8 @@ function groupExists(group: number): boolean {
 
 async function isExecutable(path: string): Promise<boolean> {
   try {
-    if (!(await stat(path)).isFile()) return false;
+    const info = await stat(path);
+    if (!info.isFile()) return false;
     await access(path, constants.X_OK);
     return true;
   } catch {

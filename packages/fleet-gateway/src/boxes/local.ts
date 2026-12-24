@@ -30,6 +30,7 @@ import {
   TOKEN_VARIABLE,
 } from '@sleepymug/fleet-protocol/layout';
 import type {IPty} from 'node-pty';
+import {messageOf} from '../util/error.ts';
 import type {
   BoxDriver,
   BoxPlatform,
@@ -196,10 +197,7 @@ export class LocalDriver implements BoxDriver {
       const {stdout} = await promisify(execFile)('/bin/sh', ['-c', script]);
       return {ran: true, stdout};
     } catch (error) {
-      return {
-        ran: false,
-        error: error instanceof Error ? error.message : String(error),
-      };
+      return {ran: false, error: messageOf(error)};
     }
   }
 
@@ -216,10 +214,7 @@ export class LocalDriver implements BoxDriver {
       });
       return {ran: true, stdout};
     } catch (error) {
-      return {
-        ran: false,
-        error: error instanceof Error ? error.message : String(error),
-      };
+      return {ran: false, error: messageOf(error)};
     }
   }
 

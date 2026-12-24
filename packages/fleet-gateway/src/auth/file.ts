@@ -28,6 +28,7 @@ import {dirname} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {messageOf} from '../util/error.ts';
 import {hashOf} from '../util/hash.ts';
+import {compareText} from '../util/order.ts';
 import {fields, text} from '../util/shape.ts';
 import type {Authenticator} from './authenticator.ts';
 import {USER_ID, type User} from './principal.ts';
@@ -82,11 +83,13 @@ export class FileUsers implements Authenticator {
   ) {}
 
   async authenticate(token: string): Promise<User | undefined> {
-    return (await this.current()).byHash.get(hashOf(token));
+    const {byHash} = await this.current();
+    return byHash.get(hashOf(token));
   }
 
   async admin(): Promise<string | undefined> {
-    return (await this.current()).admin;
+    const {admin} = await this.current();
+    return admin;
   }
 
   /** What the file says now, read again once it changed. */
@@ -101,18 +104,7 @@ export class FileUsers implements Authenticator {
     );
     if (this.known?.changed !== changed) {
       const file = await this.read();
-      const byHash = new Map<string, User>();
-      for (const [id, user] of Object.entries(file.users)) {
-        if ('removed' in user) continue;
-        for (const {sha256} of user.tokens) {
-          byHash.set(sha256, {id});
-        }
-      }
-      this.known = {
-        changed,
-        byHash,
-        ...(file.admin === undefined ? {} : {admin: file.admin}),
-      };
+      this.known = {changed, byHash: byHashOf(file.users), admin: file.admin};
     }
     return this.known;
   }
@@ -120,20 +112,9 @@ export class FileUsers implements Authenticator {
   /** Every user, by its id, those removed too. */
   async list(): Promise<UserEntry[]> {
     const file = await this.read();
-    return Object.entries(file.users)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([id, user]) =>
-        'removed' in user
-          ? {id, removed: user.removed}
-          : {
-              id,
-              admin: file.admin === id,
-              tokens: user.tokens.map(({name, createdAt}) => ({
-                name,
-                createdAt,
-              })),
-            },
-      );
+    const users = Object.entries(file.users);
+    users.sort(([a], [b]) => compareText(a, b));
+    return users.map(([id, user]) => entryOf(id, user, file.admin === id));
   }
 
   /**
@@ -278,6 +259,25 @@ export class FileUsers implements Authenticator {
       await rm(next, {force: true});
     }
   }
+}
+
+/** The users by their tokens' hashes, but those removed, who have none. */
+function byHashOf(users: UsersFile['users']): Map<string, User> {
+  const byHash = new Map<string, User>();
+  for (const [id, user] of Object.entries(users)) {
+    if ('removed' in user) continue;
+    for (const {sha256} of user.tokens) {
+      byHash.set(sha256, {id});
+    }
+  }
+  return byHash;
+}
+
+/** User `id`, as `list` says it, its tokens' hashes left out. */
+function entryOf(id: string, user: UserRecord, admin: boolean): UserEntry {
+  if ('removed' in user) return {id, removed: user.removed};
+  const tokens = user.tokens.map(({name, createdAt}) => ({name, createdAt}));
+  return {id, admin, tokens};
 }
 
 /** The file `value` is, as JSON parsed, checked. */

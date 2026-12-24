@@ -16,7 +16,7 @@ import {createRequire} from 'node:module';
 import {dirname} from 'node:path';
 import {create} from '@bufbuild/protobuf';
 import type {Interceptor} from '@connectrpc/connect';
-import {router} from '@sleepymug/tau/router';
+import {router, type Upstream as RouterUpstream} from '@sleepymug/tau/router';
 import {
   FLEET_BOX_CLIENT,
   FLEET_TAU_SERVICE as TAU_SERVICE,
@@ -89,18 +89,19 @@ export interface TauUpstream {
 export function tauFor(
   reached: () => Promise<readonly TauUpstream[]>,
 ): Backend {
-  return router(async () =>
-    (await reached()).map(({name, there}) => {
-      if (there === undefined) return {name};
-      const {upstream, caller} = there;
-      const told: Interceptor = next => request => {
-        request.header.set(HEADERS.caller, caller);
-        return next(request);
-      };
-      return {
-        name,
-        transport: connectTransport(upstream, '', [told]),
-      };
-    }),
-  );
+  return router(async () => {
+    const upstreams = await reached();
+    return upstreams.map(routed);
+  });
+}
+
+/** `upstream`, as tau's router takes it. */
+function routed({name, there}: TauUpstream): RouterUpstream {
+  if (there === undefined) return {name};
+  const {upstream, caller} = there;
+  const told: Interceptor = next => request => {
+    request.header.set(HEADERS.caller, caller);
+    return next(request);
+  };
+  return {name, transport: connectTransport(upstream, '', [told])};
 }

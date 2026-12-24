@@ -107,125 +107,213 @@ export async function* readTar(
   bytes: AsyncIterable<Uint8Array>,
   what = 'the archive',
 ): AsyncGenerator<TarEntry> {
-  const input = new Input(bytes);
-  const refuse = (problem: string): never => {
-    throw new ArchiveError(`${what} is not one fleet reads: ${problem}`);
-  };
-  let extended: Map<string, string> | undefined;
-  // GNU tar's long name and long link target, for the entry after them.
-  let gnu: {name?: string; target?: string} = {};
-  for (;;) {
-    const head = await input.exactly(BLOCK);
-    if (head === undefined) {
-      return refuse('it ends without the two zero blocks that end an archive');
+  yield* new Archive(bytes, what).entries();
+}
+
+/** A header read: its block, its type flag, and the size it says. */
+interface Head {
+  readonly block: Buffer;
+  readonly flag: string;
+  readonly size: number;
+}
+
+/** What a header, and those before it that say more of its entry, say. */
+interface Described {
+  /** As the archive has it, which a refusal names. */
+  readonly name: string;
+  readonly type: EntryType;
+  readonly size: number;
+  readonly target: string;
+}
+
+/** An archive, read an entry at a time, refused if it is not one. */
+class Archive {
+  private readonly input: Input;
+  /** The pax extended header's records, for the entry after it. */
+  private extended: Map<string, string> | undefined;
+  /** GNU tar's long name and long link target, for the entry after them. */
+  private gnu: {name?: string; target?: string} = {};
+
+  constructor(
+    bytes: AsyncIterable<Uint8Array>,
+    private readonly what: string,
+  ) {
+    this.input = new Input(bytes);
+  }
+
+  /** The entries, each with its bytes to read before the next. */
+  async *entries(): AsyncGenerator<TarEntry> {
+    for (
+      let head = await this.head();
+      head !== undefined;
+      head = await this.head()
+    ) {
+      if (isExtension(head.flag)) {
+        await this.extend(head);
+        continue;
+      }
+      const described = this.describe(head);
+      const {size} = described;
+      const name = withoutDot(described.name);
+      if (name === '' || name === '.') {
+        // The folder packed itself.
+        await this.input.exactly(size + padding(size));
+        continue;
+      }
+      const header = this.headerOf(described, name, head.block);
+      const body = this.input.take(size, () => {
+        throw this.refusal(`${described.name}: the archive ends in its bytes`);
+      });
+      yield {...header, body};
+      await body.skip();
+      await this.input.exactly(padding(size));
     }
-    if (head.every(byte => byte === 0)) {
-      const second = await input.exactly(BLOCK);
-      if (second === undefined || !second.every(byte => byte === 0)) {
-        return refuse('a zero block is not followed by another');
-      }
-      if (extended !== undefined) {
-        return refuse('it ends after a pax extended header');
-      }
-      if (!(await input.onlyZeros())) {
-        return refuse('there are bytes other than zeros after its end');
-      }
-      return;
+  }
+
+  /** The next header; undefined at the archive's end. */
+  private async head(): Promise<Head | undefined> {
+    const block = await this.input.exactly(BLOCK);
+    if (block === undefined) {
+      throw this.refusal(
+        'it ends without the two zero blocks that end an archive',
+      );
     }
-    const problem = headerProblem(head);
-    if (problem !== undefined) return refuse(problem);
-    const flag = String.fromCharCode(head[156] as number);
-    let size = octal(head, 124, 12);
-    if (size === undefined) return refuse("a header's size is not a number");
-    if (flag === 'L' || flag === 'K') {
-      const data = await input.exactly(size);
-      if (data === undefined) return refuse('it ends in a GNU long name');
-      await input.exactly(padding(size));
-      const end = data.indexOf(0);
-      let value: string;
-      try {
-        value = utf8.decode(end < 0 ? data : data.subarray(0, end));
-      } catch {
-        return refuse('a GNU long name is not UTF-8');
-      }
-      gnu = flag === 'L' ? {...gnu, name: value} : {...gnu, target: value};
-      continue;
+    if (isZero(block)) {
+      await this.end();
+      return undefined;
     }
-    if (flag === 'x' || flag === 'g') {
-      const records = await input.exactly(size);
-      if (records === undefined) return refuse('it ends in a pax header');
-      await input.exactly(padding(size));
-      if (flag === 'g') continue;
-      if (extended !== undefined) {
-        return refuse('a pax extended header follows another');
-      }
-      extended =
-        paxRecords(records) ?? refuse('a pax extended header is malformed');
-      continue;
+    const problem = headerProblem(block);
+    if (problem !== undefined) throw this.refusal(problem);
+    const flag = String.fromCharCode(block[156] as number);
+    const size = octal(block, 124, 12);
+    if (size === undefined) {
+      throw this.refusal("a header's size is not a number");
     }
-    const type = TYPES[flag];
+    return {block, flag, size};
+  }
+
+  /** Check what follows the first zero block: another, and zeros alone. */
+  private async end(): Promise<void> {
+    const second = await this.input.exactly(BLOCK);
+    if (second === undefined || !isZero(second)) {
+      throw this.refusal('a zero block is not followed by another');
+    }
+    if (this.extended !== undefined) {
+      throw this.refusal('it ends after a pax extended header');
+    }
+    if (!(await this.input.onlyZeros())) {
+      throw this.refusal('there are bytes other than zeros after its end');
+    }
+  }
+
+  /** Read a header that says more of the entry after it, and keep what. */
+  private async extend({flag, size}: Head): Promise<void> {
+    switch (flag) {
+      case 'L':
+        this.gnu.name = await this.gnuName(size);
+        break;
+      case 'K':
+        this.gnu.target = await this.gnuName(size);
+        break;
+      case 'x':
+        this.extended = await this.paxHeader(size);
+        break;
+      default:
+        // A pax global header, passed over.
+        await this.extension(size, 'a pax header');
+    }
+  }
+
+  /** GNU tar's long name, or link target, NUL-ended. */
+  private async gnuName(size: number): Promise<string> {
+    const data = await this.extension(size, 'a GNU long name');
+    const name = text(data, 0, size);
+    if (name === undefined) {
+      throw this.refusal('a GNU long name is not UTF-8');
+    }
+    return name;
+  }
+
+  private async paxHeader(size: number): Promise<Map<string, string>> {
+    const data = await this.extension(size, 'a pax header');
+    if (this.extended !== undefined) {
+      throw this.refusal('a pax extended header follows another');
+    }
+    const records = paxRecords(data);
+    if (records === undefined) {
+      throw this.refusal('a pax extended header is malformed');
+    }
+    return records;
+  }
+
+  /** The `size` bytes of `what`, a header that says more of an entry. */
+  private async extension(size: number, what: string): Promise<Buffer> {
+    const data = await this.input.exactly(size);
+    if (data === undefined) throw this.refusal(`it ends in ${what}`);
+    await this.input.exactly(padding(size));
+    return data;
+  }
+
+  /**
+   * What `head` says of its entry, but for what the headers before it say in
+   * its place, which are then done with.
+   */
+  private describe({block, flag, size}: Head): Described {
+    const {extended, gnu} = this;
+    this.extended = undefined;
+    this.gnu = {};
     // The ustar fields only where no pax record takes their place, since a
     // writer may cut them anywhere.
-    let name = extended?.get('path') ?? gnu.name;
-    if (name === undefined) {
-      const [short, prefix] = [text(head, 0, 100), text(head, 345, 155)];
-      if (short === undefined || prefix === undefined) {
-        return refuse('a name is not UTF-8');
-      }
-      name = prefix === '' || isGnu(head) ? short : `${prefix}/${short}`;
-    }
+    const name = extended?.get('path') ?? gnu.name ?? ustarName(block);
+    if (name === undefined) throw this.refusal('a name is not UTF-8');
     const target =
-      extended?.get('linkpath') ?? gnu.target ?? text(head, 157, 100);
-    gnu = {};
+      extended?.get('linkpath') ?? gnu.target ?? text(block, 157, 100);
     if (target === undefined) {
-      return refuse(`${name}: its symlink's target is not UTF-8`);
+      throw this.refusal(`${name}: its symlink's target is not UTF-8`);
     }
-    if (extended !== undefined) {
-      const paxSize = extended.get('size');
-      if (paxSize !== undefined) {
-        if (!/^[0-9]+$/u.test(paxSize)) {
-          return refuse(`${name}: its pax size is not a number`);
-        }
-        size = Number(paxSize);
-      }
-      extended = undefined;
+    const paxSize = extended?.get('size');
+    if (paxSize !== undefined && !/^[0-9]+$/u.test(paxSize)) {
+      throw this.refusal(`${name}: its pax size is not a number`);
     }
+    const type = TYPES[flag];
     if (type === undefined) {
-      return refuse(
-        `${name}: is ${OTHERS[flag] ?? `of type ${JSON.stringify(flag)}`}, which fleet does not read`,
-      );
+      const other = OTHERS[flag] ?? `of type ${JSON.stringify(flag)}`;
+      throw this.refusal(`${name}: is ${other}, which fleet does not read`);
     }
-    // `tar -c` names the folder it packs `./`, and what is in it `./<name>`.
-    const named = name.replace(/^(?:\.\/)+/u, '');
-    if (named === '' || named === '.') {
-      await input.exactly(size + padding(size));
-      continue;
-    }
-    const nameProblem = entryNameProblem(named, type);
-    if (nameProblem !== undefined) return refuse(`${name}: ${nameProblem}`);
-    if (type !== 'file' && size !== 0) {
-      return refuse(
-        `${name}: a ${type === 'dir' ? 'directory' : 'symlink'} has a size`,
-      );
-    }
-    if (type === 'symlink' && target === '') {
-      return refuse(`${name}: a symlink has no target`);
-    }
-    const mode =
-      (octal(head, 100, 8) ?? refuse(`${name}: its mode is not a number`)) &
-      0o777;
-    const header = {
-      name: named.replace(/\/$/u, ''),
+    return {
+      name,
       type,
-      mode,
-      size: type === 'file' ? size : 0,
+      size: paxSize === undefined ? size : Number(paxSize),
+      target,
     };
-    const body = input.take(size, () =>
-      refuse(`${name}: the archive ends in its bytes`),
-    );
-    yield type === 'symlink' ? {...header, target, body} : {...header, body};
-    await body.skip();
-    await input.exactly(padding(size));
+  }
+
+  /** The entry's header as it is read, checked, `name` its name in it. */
+  private headerOf(
+    described: Described,
+    name: string,
+    block: Buffer,
+  ): TarHeader {
+    const {type, size, target} = described;
+    const problem = entryProblem({...described, name});
+    if (problem !== undefined) {
+      throw this.refusal(`${described.name}: ${problem}`);
+    }
+    const mode = octal(block, 100, 8);
+    if (mode === undefined) {
+      throw this.refusal(`${described.name}: its mode is not a number`);
+    }
+    const header = {
+      name: name.replace(/\/$/u, ''),
+      type,
+      mode: mode & 0o777,
+      size,
+    };
+    return type === 'symlink' ? {...header, target} : header;
+  }
+
+  private refusal(problem: string): ArchiveError {
+    return new ArchiveError(`${this.what} is not one fleet reads: ${problem}`);
   }
 }
 
@@ -384,6 +472,31 @@ function headerProblem(head: Buffer): string | undefined {
   return undefined;
 }
 
+/** Whether a header of type `flag` says more of the entry after it. */
+function isExtension(flag: string): boolean {
+  return flag === 'L' || flag === 'K' || flag === 'x' || flag === 'g';
+}
+
+function isZero(bytes: Uint8Array): boolean {
+  return bytes.every(byte => byte === 0);
+}
+
+/** The name in a header's ustar fields, or undefined when it is not UTF-8. */
+function ustarName(head: Buffer): string | undefined {
+  const name = text(head, 0, 100);
+  const prefix = text(head, 345, 155);
+  if (name === undefined || prefix === undefined) return undefined;
+  return prefix === '' || isGnu(head) ? name : `${prefix}/${name}`;
+}
+
+/**
+ * `name` without a leading `./`: `tar -c` names the folder it packs `./`, and
+ * what is in it `./<name>`.
+ */
+function withoutDot(name: string): string {
+  return name.replace(/^(?:\.\/)+/u, '');
+}
+
 /** A NUL- or space-ended octal field, or undefined when it is not one. */
 function octal(
   head: Buffer,
@@ -394,11 +507,8 @@ function octal(
     .toString('latin1', offset, offset + length)
     .replace(/[\0 ]+$/u, '')
     .replace(/^ +/u, '');
-  return /^[0-7]+$/u.test(field)
-    ? Number.parseInt(field, 8)
-    : field === ''
-      ? 0
-      : undefined;
+  if (field === '') return 0;
+  return /^[0-7]+$/u.test(field) ? Number.parseInt(field, 8) : undefined;
 }
 
 /** A NUL-ended text field, or undefined when it is not UTF-8. */
@@ -414,6 +524,17 @@ function text(
   } catch {
     return undefined;
   }
+}
+
+/** Why an entry is not one this reader takes: its name, its size or target. */
+function entryProblem(entry: Described): string | undefined {
+  const {name, type, size, target} = entry;
+  const nameProblem = entryNameProblem(name, type);
+  if (nameProblem !== undefined) return nameProblem;
+  if (type === 'dir' && size !== 0) return 'a directory has a size';
+  if (type === 'symlink' && size !== 0) return 'a symlink has a size';
+  if (type === 'symlink' && target === '') return 'a symlink has no target';
+  return undefined;
 }
 
 /**
@@ -461,7 +582,7 @@ class Input {
   /** Whether every byte left, if any, is zero, reading them all. */
   async onlyZeros(): Promise<boolean> {
     for (;;) {
-      if (!this.buffered.every(byte => byte === 0)) return false;
+      if (!isZero(this.buffered)) return false;
       this.buffered = Buffer.alloc(0);
       if (!(await this.fill())) return true;
     }

@@ -45,23 +45,26 @@ export class Channel<T> implements AsyncIterable<T> {
     for (;;) {
       const value = this.waiting.shift();
       if (value !== undefined) {
-        if (this.waiting.length === 0) {
-          for (const listener of this.drains) {
-            listener();
-          }
-        }
-        if (this.waiting.length === 0) this.drains.clear();
+        if (this.waiting.length === 0) this.caughtUp();
         yield value;
-        continue;
-      }
-      if (this.ended) {
+      } else if (this.ended) {
         if (this.failure !== undefined) throw this.failure.error;
         return;
+      } else {
+        await new Promise<void>(resolve => {
+          this.wake = resolve;
+        });
       }
-      await new Promise<void>(resolve => {
-        this.wake = resolve;
-      });
     }
+  }
+
+  /** Tell those waiting that the reader has caught up. */
+  private caughtUp(): void {
+    for (const listener of this.drains) {
+      listener();
+    }
+    // Unless one pushed again as it was told.
+    if (this.waiting.length === 0) this.drains.clear();
   }
 
   private signal(): void {

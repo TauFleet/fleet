@@ -309,9 +309,8 @@ export function upgradeRequest(
       'Connection: close',
       ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`),
     ];
-    connection.end(
-      Buffer.concat([Buffer.from(`${lines.join('\r\n')}\r\n\r\n`), body]),
-    );
+    const answer = Buffer.from(`${lines.join('\r\n')}\r\n\r\n`);
+    connection.end(Buffer.concat([answer, body]));
   };
   const key = req.headers['sec-websocket-key'];
   if (
@@ -467,65 +466,98 @@ export interface KeepTunnel {
  * time, up to two seconds, until it opens again, as after its listener
  * restarts.
  */
-export function keepTunnel({
-  open,
-  log = () => {},
-  recover,
-  fatal,
-}: KeepTunnel): KeptTunnel {
-  let stopped = false;
-  let everOpened = false;
-  let current: Tunnel | undefined;
-  let wake: (() => void) | undefined;
-  const opened = Promise.withResolvers<void>();
-  void (async () => {
-    let pause = 100;
-    while (!stopped) {
-      try {
-        current = await open();
-        if (stopped) {
-          current.close();
-          break;
-        }
-        everOpened = true;
-        opened.resolve();
-        pause = 100;
-        await current.closed;
-        current = undefined;
-        if (stopped) break;
-        log('the tunnel closed; opening it again');
-      } catch (error) {
-        if (!everOpened && fatal?.(error) === true) {
-          stopped = true;
-          opened.reject(error);
-          break;
-        }
-        log(
-          `the tunnel did not open: ${error instanceof Error ? error.message : String(error)}`,
-        );
-        await recover?.(error).catch((failure: unknown) => {
-          log(
-            `could not recover: ${failure instanceof Error ? failure.message : String(failure)}`,
-          );
-        });
-      }
-      if (stopped) break;
-      await new Promise<void>(resolve => {
-        const timer = setTimeout(resolve, pause);
-        wake = () => {
-          clearTimeout(timer);
-          resolve();
-        };
-      });
-      pause = Math.min(pause * 2, 2000);
-    }
-  })();
+export function keepTunnel(options: KeepTunnel): KeptTunnel {
+  const keeper = new Keeper(options);
+  void keeper.run();
   return {
-    opened: opened.promise,
+    opened: keeper.opened,
     close: () => {
-      stopped = true;
-      current?.close();
-      wake?.();
+      keeper.close();
     },
   };
+}
+
+/** How long a kept tunnel first waits to open again, and at most. */
+const PAUSE_MS = {first: 100, most: 2000} as const;
+
+/** What keeps a tunnel open ({@link keepTunnel}). */
+class Keeper {
+  private readonly opening = Promise.withResolvers<void>();
+  readonly opened: Promise<void> = this.opening.promise;
+  private stopped = false;
+  private everOpened = false;
+  private current: Tunnel | undefined;
+  private pause: number = PAUSE_MS.first;
+  /** Ends the pause now waited out. */
+  private wake: (() => void) | undefined;
+
+  constructor(private readonly options: KeepTunnel) {}
+
+  /** Open the tunnel, again and again, until stopped. */
+  async run(): Promise<void> {
+    while (!this.stopped) {
+      try {
+        await this.openOnce();
+      } catch (error) {
+        await this.failed(error);
+      }
+      if (!this.stopped) await this.rest();
+    }
+  }
+
+  close(): void {
+    this.stopped = true;
+    this.current?.close();
+    this.wake?.();
+  }
+
+  /** Open the tunnel, and settle once it closes. */
+  private async openOnce(): Promise<void> {
+    const tunnel = await this.options.open();
+    this.current = tunnel;
+    if (this.stopped) {
+      tunnel.close();
+      return;
+    }
+    this.everOpened = true;
+    this.opening.resolve();
+    this.pause = PAUSE_MS.first;
+    await tunnel.closed;
+    this.current = undefined;
+    if (!this.stopped) this.log('the tunnel closed; opening it again');
+  }
+
+  /** The tunnel failed with `error`: stop, if for good, or recover. */
+  private async failed(error: unknown): Promise<void> {
+    const {fatal, recover} = this.options;
+    if (!this.everOpened && fatal?.(error) === true) {
+      this.stopped = true;
+      this.opening.reject(error);
+      return;
+    }
+    this.log(`the tunnel did not open: ${messageOf(error)}`);
+    await recover?.(error).catch((failure: unknown) => {
+      this.log(`could not recover: ${messageOf(failure)}`);
+    });
+  }
+
+  /** Wait before opening again, longer the next time, or until closed. */
+  private async rest(): Promise<void> {
+    await new Promise<void>(resolve => {
+      const timer = setTimeout(resolve, this.pause);
+      this.wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+    this.pause = Math.min(this.pause * 2, PAUSE_MS.most);
+  }
+
+  private log(message: string): void {
+    this.options.log?.(message);
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

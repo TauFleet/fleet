@@ -66,18 +66,14 @@ export function gatewayAddress(env: Env = process.env): GatewayAddress {
   const named = (env[GATEWAY_TOKEN_VARIABLE] ?? '').trim();
   const given = (env[ADDRESS_VARIABLE] ?? '').trim();
   if (given !== '') {
-    return {
-      address: addressOf(given, process.cwd()),
-      ...(named === '' ? {} : {token: named}),
-    };
+    const address = addressOf(given, process.cwd());
+    return named === '' ? {address} : {address, token: named};
   }
   if (existsSync(BOX_LAYOUT.socket)) return {address: BOX_LAYOUT.socket};
   const config = loadClientConfig(clientConfigFile(env));
   const token = named === '' ? config.token : named;
-  return {
-    address: config.address ?? join(homedir(), '.fleet', 'fleet.sock'),
-    ...(token === undefined ? {} : {token}),
-  };
+  const address = config.address ?? join(homedir(), '.fleet', 'fleet.sock');
+  return token === undefined ? {address} : {address, token};
 }
 
 /**
@@ -111,27 +107,7 @@ export function loadClientConfig(file: string): ClientConfig {
     throw new Error(`fleet: the config ${file}: ${messageOf(error)}`);
   }
   try {
-    const value: unknown = parse(text) ?? {};
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-      throw new Error('it is no mapping');
-    }
-    const config: {address?: string; token?: string} = {};
-    for (const [key, field] of Object.entries(value)) {
-      if (key !== 'address' && key !== 'token') {
-        throw new Error(`${key} is no field of it: address and token are`);
-      }
-      if (typeof field !== 'string' || field.trim() === '') {
-        throw new Error(`${key} is a string, not empty`);
-      }
-      if (key === 'token') {
-        config.token = field.trim();
-      } else {
-        config.address = addressOf(
-          field.trim().replace(/^~(?=$|\/)/u, homedir()),
-          dirname(file),
-        );
-      }
-    }
+    const config = configOf(text, dirname(file));
     if (config.token !== undefined && (statSync(file).mode & 0o077) !== 0) {
       throw new Error(
         "it holds a token, and others may read it: make it its owner's alone, chmod 600",
@@ -141,6 +117,31 @@ export function loadClientConfig(file: string): ClientConfig {
   } catch (error) {
     throw new Error(`fleet: the config ${file}: ${messageOf(error)}`);
   }
+}
+
+/** What `text`, a config file's in the folder `dir`, says. */
+function configOf(text: string, dir: string): ClientConfig {
+  const value: unknown = parse(text) ?? {};
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('it is no mapping');
+  }
+  const config: {address?: string; token?: string} = {};
+  for (const [key, field] of Object.entries(value)) {
+    if (key !== 'address' && key !== 'token') {
+      throw new Error(`${key} is no field of it: address and token are`);
+    }
+    if (typeof field !== 'string' || field.trim() === '') {
+      throw new Error(`${key} is a string, not empty`);
+    }
+    const said = field.trim();
+    config[key] = key === 'token' ? said : addressOf(fromHome(said), dir);
+  }
+  return config;
+}
+
+/** `path` with a leading `~` as the user's home. */
+function fromHome(path: string): string {
+  return path.replace(/^~(?=$|\/)/u, homedir());
 }
 
 /**

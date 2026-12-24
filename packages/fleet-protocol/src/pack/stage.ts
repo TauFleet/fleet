@@ -98,11 +98,7 @@ export async function stageModules(
   const places = await layOut(packages, target, undefined);
   for (const pkg of packages.slice(0, roots.length)) {
     const link = join(target, 'node_modules', pkg.name);
-    await mkdir(dirname(link), {recursive: true});
-    await symlink(
-      relative(dirname(link), (places.get(pkg) as Place).dir),
-      link,
-    );
+    await linkTo((places.get(pkg) as Place).dir, link);
   }
 }
 
@@ -126,76 +122,89 @@ async function installedClosure(
   roots: readonly string[],
   arch: string,
 ): Promise<Installed[]> {
-  const packages: Installed[] = [];
-  const byDir = new Map<string, Installed>();
-  const load = async (
-    dir: string,
-    optional: boolean,
-  ): Promise<Installed | undefined> => {
-    const known = byDir.get(dir);
+  const closure = new Closure(arch);
+  for (const root of roots) {
+    await closure.load(root, false);
+  }
+  // It grows while it is walked.
+  for (const pkg of closure.packages) {
+    await closure.loadDependencies(pkg);
+  }
+  return closure.packages;
+}
+
+/** Installed packages, each loaded once, in the order they were reached. */
+class Closure {
+  readonly packages: Installed[] = [];
+  private readonly byDir = new Map<string, Installed>();
+
+  /** @param arch - the box's architecture, which each package must be for. */
+  constructor(private readonly arch: string) {}
+
+  /**
+   * The package at `dir`; undefined for one not for the box's platform, if it
+   * is `optional`.
+   */
+  async load(dir: string, optional: boolean): Promise<Installed | undefined> {
+    const known = this.byDir.get(dir);
     if (known !== undefined) return known;
-    const manifest = JSON.parse(
-      await readFile(join(dir, 'package.json'), 'utf8'),
-    ) as Manifest;
+    const file = join(dir, 'package.json');
+    const manifest = JSON.parse(await readFile(file, 'utf8')) as Manifest;
     const {name, version} = manifest;
     if (typeof name !== 'string' || typeof version !== 'string') {
-      throw new Error(
-        `fleet: ${join(dir, 'package.json')} has no name or version`,
-      );
+      throw new Error(`fleet: ${file} has no name or version`);
     }
-    if (
-      !allows(manifest.os, 'linux') ||
-      !allows(manifest.cpu, arch) ||
-      !allows(manifest.libc, 'glibc')
-    ) {
+    if (!isFor(manifest, this.arch)) {
       if (optional) return undefined;
       throw new Error(
-        `fleet: ${name}@${version} is not for the box's platform, linux-${arch} with glibc`,
+        `fleet: ${name}@${version} is not for the box's platform, linux-${this.arch} with glibc`,
       );
     }
-    const installed: Installed = {
-      dir,
-      name,
-      version,
-      manifest,
-      dependencies: new Map(),
-    };
-    byDir.set(dir, installed);
-    packages.push(installed);
+    const dependencies = new Map<string, Installed>();
+    const installed = {dir, name, version, manifest, dependencies};
+    this.byDir.set(dir, installed);
+    this.packages.push(installed);
     return installed;
-  };
-  for (const root of roots) {
-    await load(root, false);
   }
-  // `packages` grows while it is walked.
-  for (const pkg of packages) {
-    const {
-      dependencies,
-      optionalDependencies,
-      peerDependencies,
-      peerDependenciesMeta,
-    } = pkg.manifest;
-    const names = new Set([
-      ...Object.keys(dependencies ?? {}),
-      ...Object.keys(optionalDependencies ?? {}),
-      ...Object.keys(peerDependencies ?? {}),
-    ]);
-    for (const name of names) {
-      const optional =
-        optionalDependencies?.[name] !== undefined ||
-        peerDependenciesMeta?.[name]?.optional === true;
+
+  /** Load what `pkg` depends on, and set it as its dependencies. */
+  async loadDependencies(pkg: Installed): Promise<void> {
+    for (const name of dependencyNames(pkg.manifest)) {
+      const optional = isOptional(pkg.manifest, name);
       const dir = await locate(pkg.dir, name);
-      if (dir === undefined && !optional) {
+      if (dir === undefined) {
+        if (optional) continue;
         throw new Error(
           `fleet: ${pkg.name}@${pkg.version} depends on ${name}, which is not installed where it can find it`,
         );
       }
-      const dependency =
-        dir === undefined ? undefined : await load(dir, optional);
+      const dependency = await this.load(dir, optional);
       if (dependency !== undefined) pkg.dependencies.set(name, dependency);
     }
   }
-  return packages;
+}
+
+/** The packages a manifest depends on, of whatever kind, each once. */
+function dependencyNames(manifest: Manifest): Set<string> {
+  return new Set([
+    ...Object.keys(manifest.dependencies ?? {}),
+    ...Object.keys(manifest.optionalDependencies ?? {}),
+    ...Object.keys(manifest.peerDependencies ?? {}),
+  ]);
+}
+
+/** Whether a manifest's dependency `name` may be missing. */
+function isOptional(manifest: Manifest, name: string): boolean {
+  const {optionalDependencies, peerDependenciesMeta} = manifest;
+  return (
+    optionalDependencies?.[name] !== undefined ||
+    peerDependenciesMeta?.[name]?.optional === true
+  );
+}
+
+/** Whether a package is for the box's platform: linux on `arch`, with glibc. */
+function isFor({os, cpu, libc}: Manifest, arch: string): boolean {
+  return allows(os, 'linux') && allows(cpu, arch) && allows(libc, 'glibc');
 }
 
 /**
@@ -245,6 +254,20 @@ async function layOut(
   target: string,
   top: Installed | undefined,
 ): Promise<Map<Installed, Place>> {
+  const places = placesOf(packages, target, top);
+  for (const pkg of packages) {
+    await copyPackage(pkg, (places.get(pkg) as Place).dir);
+    await linkDependencies(pkg, places);
+  }
+  return places;
+}
+
+/** Where each of `packages` goes, two of one name and version apart. */
+function placesOf(
+  packages: readonly Installed[],
+  target: string,
+  top: Installed | undefined,
+): Map<Installed, Place> {
   const places = new Map<Installed, Place>();
   const keys = new Set<string>();
   for (const pkg of packages) {
@@ -261,24 +284,33 @@ async function layOut(
     const modules = join(target, 'node_modules', '.store', key, 'node_modules');
     places.set(pkg, {dir: join(modules, pkg.name), modules});
   }
-  const placeOf = (pkg: Installed): Place => places.get(pkg) as Place;
-  for (const pkg of packages) {
-    const {dir, modules} = placeOf(pkg);
-    await copyPackage(pkg, dir);
-    for (const [name, dependency] of pkg.dependencies) {
-      const link = join(modules, name);
-      if (link === dir) {
-        // Where the package itself is: right only if it is the package itself.
-        if (dependency === pkg) continue;
-        throw new Error(
-          `fleet: ${pkg.name}@${pkg.version} depends on another ${name}, which this layout cannot hold`,
-        );
-      }
-      await mkdir(dirname(link), {recursive: true});
-      await symlink(relative(dirname(link), placeOf(dependency).dir), link);
-    }
-  }
   return places;
+}
+
+/** Link each of `pkg`'s dependencies, from where it is laid out. */
+async function linkDependencies(
+  pkg: Installed,
+  places: ReadonlyMap<Installed, Place>,
+): Promise<void> {
+  const {dir, modules} = places.get(pkg) as Place;
+  for (const [name, dependency] of pkg.dependencies) {
+    const link = join(modules, name);
+    // Where the package itself is: right only if it is the package itself.
+    if (link === dir && dependency === pkg) continue;
+    if (link === dir) {
+      throw new Error(
+        `fleet: ${pkg.name}@${pkg.version} depends on another ${name}, which this layout cannot hold`,
+      );
+    }
+    await linkTo((places.get(dependency) as Place).dir, link);
+  }
+}
+
+/** Make `link` a relative symlink to `dir`, and the folders it is in. */
+async function linkTo(dir: string, link: string): Promise<void> {
+  const from = dirname(link);
+  await mkdir(from, {recursive: true});
+  await symlink(relative(from, dir), link);
 }
 
 /**
@@ -318,15 +350,21 @@ async function copyPackage(pkg: Installed, to: string): Promise<void> {
     });
     return;
   }
-  const {files, main, bin} = pkg.manifest;
+  const {files} = pkg.manifest;
   if (files === undefined) {
     throw new Error(
       `fleet: ${pkg.name} at ${pkg.dir} is a source tree without "files", so what it publishes is unknown`,
     );
   }
-  const always = (await readdir(pkg.dir)).filter(name =>
-    ALWAYS_PACKED.test(name),
-  );
+  await copyAlwaysPacked(pkg, to);
+  await copyFiles(pkg, files, to);
+}
+
+/** Copy what `pnpm pack` takes of a source tree whatever its `files` say. */
+async function copyAlwaysPacked(pkg: Installed, to: string): Promise<void> {
+  const {main, bin} = pkg.manifest;
+  const names = await readdir(pkg.dir);
+  const always = names.filter(name => ALWAYS_PACKED.test(name));
   const entrypoints = [
     ...(main === undefined ? [] : [main]),
     ...(typeof bin === 'string' ? [bin] : Object.values(bin ?? {})),
@@ -337,6 +375,14 @@ async function copyPackage(pkg: Installed, to: string): Promise<void> {
       await copyPacked(source, join(to, entry), entry, []);
     }
   }
+}
+
+/** Copy a source tree's `files`, less those its `!` patterns exclude. */
+async function copyFiles(
+  pkg: Installed,
+  files: readonly string[],
+  to: string,
+): Promise<void> {
   const excluded = files
     .filter(entry => entry.startsWith('!'))
     .map(entry => entry.slice(1));
@@ -368,7 +414,8 @@ async function copyPacked(
   path: string,
   excluded: readonly string[],
 ): Promise<void> {
-  if (!(await stat(source)).isDirectory()) {
+  const info = await stat(source);
+  if (!info.isDirectory()) {
     if (excluded.some(pattern => matchesGlob(path, pattern))) return;
     await mkdir(dirname(target), {recursive: true});
     await cp(source, target, {dereference: true});

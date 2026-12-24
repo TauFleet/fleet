@@ -21,8 +21,11 @@ import {
   type TerminalRequest,
   type TerminalResponse,
   TerminalResponseSchema,
+  type TerminalSize,
+  type TerminalStart,
 } from '@sleepymug/fleet-protocol/box';
 import {principalOf} from '../auth/principal.ts';
+import type {DriverTerminal, TerminalSpec} from '../boxes/driver.ts';
 import type {FleetGateway} from '../gateway.ts';
 
 /** The box whose terminal a call runs, from the call's path. */
@@ -55,51 +58,14 @@ async function* terminal(
   if (first.done === true || first.value.request.case !== 'start') {
     throw invalid('a terminal starts with what to run');
   }
-  const {program, size, term, graceMs} = first.value.request.value;
-  const argv = program?.argv ?? [];
-  if (argv.length === 0 || argv[0] === '') {
-    throw invalid('a program is its argv, the program first');
-  }
-  const cwd =
-    program?.cwd === undefined || program.cwd === '' ? '/' : program.cwd;
-  if (!posix.isAbsolute(cwd)) {
-    throw invalid(`the working folder ${cwd} is not an absolute path`);
-  }
-  const running = await gateway.terminal(box, by, {
-    argv,
-    cwd,
-    env: {...program?.env, TERM: term === '' ? 'xterm-256color' : term},
-    cols: dimension(size?.cols, 80),
-    rows: dimension(size?.rows, 24),
-  });
-  const grace = graceMs === 0 ? DEFAULT_GRACE_MS : graceMs;
+  const start = first.value.request.value;
+  const running = await gateway.terminal(box, by, specOf(start));
+  const grace = start.graceMs === 0 ? DEFAULT_GRACE_MS : start.graceMs;
   const hangUp = (): void => {
     void running.end(grace);
   };
   ctx.signal.addEventListener('abort', hangUp);
-  void (async () => {
-    try {
-      for (
-        let next = await iterator.next();
-        next.done !== true;
-        next = await iterator.next()
-      ) {
-        const {request} = next.value;
-        if (request.case === 'input') {
-          running.write(request.value);
-        } else if (request.case === 'resize') {
-          await running
-            .resize(
-              dimension(request.value.cols, 80),
-              dimension(request.value.rows, 24),
-            )
-            .catch(() => {});
-        }
-      }
-    } catch {
-      // A caller that breaks off sends no more.
-    }
-  })();
+  void takeInput(running, iterator);
   try {
     yield response({case: 'started', value: {pid: running.pid}});
     for await (const chunk of running.output) {
@@ -109,6 +75,48 @@ async function* terminal(
   } finally {
     ctx.signal.removeEventListener('abort', hangUp);
     hangUp();
+  }
+}
+
+/** The terminal a call starts, as its driver runs it. */
+function specOf({program, size, term}: TerminalStart): TerminalSpec {
+  const argv = program?.argv ?? [];
+  if (argv.length === 0 || argv[0] === '') {
+    throw invalid('a program is its argv, the program first');
+  }
+  const cwd =
+    program?.cwd === undefined || program.cwd === '' ? '/' : program.cwd;
+  if (!posix.isAbsolute(cwd)) {
+    throw invalid(`the working folder ${cwd} is not an absolute path`);
+  }
+  return {
+    argv,
+    cwd,
+    env: {...program?.env, TERM: term === '' ? 'xterm-256color' : term},
+    cols: columns(size),
+    rows: rows(size),
+  };
+}
+
+/** Type and resize as the caller asks, until it sends no more. */
+async function takeInput(
+  running: DriverTerminal,
+  requests: AsyncIterator<TerminalRequest>,
+): Promise<void> {
+  try {
+    for (;;) {
+      const next = await requests.next();
+      if (next.done === true) return;
+      const {request} = next.value;
+      if (request.case === 'input') {
+        running.write(request.value);
+      } else if (request.case === 'resize') {
+        const size = request.value;
+        await running.resize(columns(size), rows(size)).catch(() => {});
+      }
+    }
+  } catch {
+    // A caller that breaks off sends no more.
   }
 }
 
@@ -122,6 +130,12 @@ function invalid(message: string): ConnectError {
   return new ConnectError(`fleet: ${message}`, Code.InvalidArgument);
 }
 
-function dimension(value: number | undefined, otherwise: number): number {
-  return value === undefined || value === 0 ? otherwise : value;
+/** The columns `size` says, 80 unless it says some. */
+function columns(size: TerminalSize | undefined): number {
+  return size === undefined || size.cols === 0 ? 80 : size.cols;
+}
+
+/** The rows `size` says, 24 unless it says some. */
+function rows(size: TerminalSize | undefined): number {
+  return size === undefined || size.rows === 0 ? 24 : size.rows;
 }

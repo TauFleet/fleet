@@ -15,13 +15,14 @@ import {readFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
-import {endpointOf} from '@sleepymug/fleet-protocol/net';
+import {endpointOf, type Endpoint} from '@sleepymug/fleet-protocol/net';
 import {parse} from 'yaml';
 import {fleetHome} from './home.ts';
 import {readProviders, type ProviderConfig} from './models/providers.ts';
 import {readMs, readRetry, type RetryPolicy} from './models/retries.ts';
 import {messageOf} from './util/error.ts';
 import {fields, text} from './util/shape.ts';
+import type {Writable} from './util/writable.ts';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -148,17 +149,18 @@ export function mergeConfig(layers: readonly ConfigLayer[]): GatewayConfig {
   const lanes = first('lanes');
   const retry = first('retry');
   const stallMs = first('stallMs');
-  return {
+  const config: Writable<GatewayConfig> = {
     home,
-    ...(listen === undefined ? {} : {listen}),
     image: first('image') ?? DEFAULT_IMAGE,
     driver: first('driver') ?? 'docker',
     auth: {kind: 'file', path: first('auth')?.path ?? join(home, 'users.json')},
-    ...(lanes === undefined ? {} : {lanes}),
-    ...(retry === undefined ? {} : {retry}),
-    ...(stallMs === undefined ? {} : {stallMs}),
     providers: first('providers') ?? {},
   };
+  if (listen !== undefined) config.listen = listen;
+  if (lanes !== undefined) config.lanes = lanes;
+  if (retry !== undefined) config.retry = retry;
+  if (stallMs !== undefined) config.stallMs = stallMs;
+  return config;
 }
 
 /**
@@ -216,41 +218,27 @@ export async function loadGatewayConfig(file: string): Promise<ConfigLayer> {
     throw new Error(`fleet: the config ${file}: ${messageOf(error)}`);
   }
   try {
-    const top = fields(parse(source) ?? {}, 'it', FIELDS);
-    return {
-      ...layerOf(
-        {
-          ...top,
-          tls:
-            top.tls === undefined
-              ? undefined
-              : fields(top.tls, 'tls', ['cert', 'key']),
-        },
-        {
-          listen: 'listen',
-          tls: 'tls',
-          cert: 'tls.cert',
-          key: 'tls.key',
-          image: 'image',
-          driver: 'driver',
-          auth: 'auth',
-        },
-        dirname(file),
-      ),
-      ...(top.lanes === undefined ? {} : {lanes: lanesOf(top.lanes)}),
-      ...(top.retry === undefined
-        ? {}
-        : {retry: readRetry(top.retry, 'retry')}),
-      ...(top.stallMs === undefined
-        ? {}
-        : {stallMs: readMs(top.stallMs, 'stallMs')}),
-      ...(top.providers === undefined
-        ? {}
-        : {providers: readProviders(top.providers, 'providers')}),
-    };
+    return fileLayer(source, dirname(file));
   } catch (error) {
     throw new Error(`fleet: the config ${file}: ${messageOf(error)}`);
   }
+}
+
+/** What a config file in `dir` says, `source`. */
+function fileLayer(source: string, dir: string): ConfigLayer {
+  const top = fields(parse(source) ?? {}, 'it', FIELDS);
+  const tls =
+    top.tls === undefined ? undefined : fields(top.tls, 'tls', ['cert', 'key']);
+  const layer = layerOf({...top, tls}, FILE_NAMES, dir);
+  if (top.lanes !== undefined) layer.lanes = lanesOf(top.lanes);
+  if (top.retry !== undefined) layer.retry = readRetry(top.retry, 'retry');
+  if (top.stallMs !== undefined) {
+    layer.stallMs = readMs(top.stallMs, 'stallMs');
+  }
+  if (top.providers !== undefined) {
+    layer.providers = readProviders(top.providers, 'providers');
+  }
+  return layer;
 }
 
 const FIELDS = [
@@ -292,21 +280,27 @@ type Names = Readonly<
   Record<Exclude<keyof Unread, 'home'> | 'cert' | 'key', string>
 >;
 
+const FILE_NAMES: Names = {
+  listen: 'listen',
+  tls: 'tls',
+  cert: 'tls.cert',
+  key: 'tls.key',
+  image: 'image',
+  driver: 'driver',
+  auth: 'auth',
+};
+
 /** Read a layer, each thing by its reader, its paths relative to `dir`. */
-function layerOf(unread: Unread, names: Names, dir: string): ConfigLayer {
-  const path = (value: unknown, what: string): string =>
-    resolve(dir, text(value, what).replace(/^~(?=$|\/)/u, homedir()));
-  const layer: {-readonly [K in keyof ConfigLayer]: ConfigLayer[K]} = {};
-  if (unread.home !== undefined) layer.home = path(unread.home, 'home');
+function layerOf(
+  unread: Unread,
+  names: Names,
+  dir: string,
+): Writable<ConfigLayer> {
+  const layer: Writable<ConfigLayer> = {};
+  if (unread.home !== undefined) layer.home = pathOf(unread.home, 'home', dir);
   if (unread.listen !== undefined) {
-    const {tls} = unread;
-    layer.listen = listenOf(
-      text(unread.listen, names.listen),
-      tls === undefined
-        ? undefined
-        : {cert: path(tls.cert, names.cert), key: path(tls.key, names.key)},
-      names,
-    );
+    const address = text(unread.listen, names.listen);
+    layer.listen = listenOf(address, tlsOf(unread.tls, names, dir), names);
   } else if (unread.tls !== undefined) {
     throw new Error(
       `a certificate, ${names.tls}, is for an https:// ${names.listen} beside it`,
@@ -316,36 +310,48 @@ function layerOf(unread: Unread, names: Names, dir: string): ConfigLayer {
     layer.image = text(unread.image, names.image);
   }
   if (unread.driver !== undefined) {
-    if (unread.driver !== 'docker' && unread.driver !== 'local') {
-      throw new Error(`${names.driver} is docker or local`);
-    }
-    layer.driver = unread.driver;
+    layer.driver = driverOf(unread.driver, names.driver);
   }
   if (unread.auth !== undefined) {
-    const auth = text(unread.auth, names.auth);
-    if (auth === 'file') {
-      layer.auth = {kind: 'file'};
-    } else if (auth.startsWith('file:') && auth.length > 'file:'.length) {
-      layer.auth = {
-        kind: 'file',
-        path: path(auth.slice('file:'.length), names.auth),
-      };
-    } else {
-      throw new Error(`${names.auth} is file, or file:<path>, not ${auth}`);
-    }
+    layer.auth = authOf(unread.auth, names.auth, dir);
   }
   return layer;
 }
 
+/** The path `value` says, relative to `dir`, a leading `~` the user's home. */
+function pathOf(value: unknown, what: string, dir: string): string {
+  return resolve(dir, text(value, what).replace(/^~(?=$|\/)/u, homedir()));
+}
+
+/** The certificate and key `tls` says, if it says them. */
+function tlsOf(tls: Unread['tls'], names: Names, dir: string): Listen['tls'] {
+  if (tls === undefined) return undefined;
+  const cert = pathOf(tls.cert, names.cert, dir);
+  const key = pathOf(tls.key, names.key, dir);
+  return {cert, key};
+}
+
+function driverOf(value: unknown, what: string): DriverName {
+  if (value !== 'docker' && value !== 'local') {
+    throw new Error(`${what} is docker or local`);
+  }
+  return value;
+}
+
+/** The authenticator `value` says, `file`, or `file:<path>`. */
+function authOf(value: unknown, what: string, dir: string): AuthSpec {
+  const auth = text(value, what);
+  if (auth === 'file') return {kind: 'file'};
+  const path = auth.startsWith('file:') ? auth.slice('file:'.length) : '';
+  if (path === '') {
+    throw new Error(`${what} is file, or file:<path>, not ${auth}`);
+  }
+  return {kind: 'file', path: pathOf(path, what, dir)};
+}
+
 /** The TCP port `address` names, with its certificate, `tls`, if it has one. */
 function listenOf(address: string, tls: Listen['tls'], names: Names): Listen {
-  const endpoint = (() => {
-    try {
-      return endpointOf(address);
-    } catch {
-      return undefined;
-    }
-  })();
+  const endpoint = endpointIn(address);
   if (endpoint?.kind !== 'tcp') {
     throw new Error(
       `${names.listen} is http://host:port or https://host:port, not ${address}`,
@@ -356,5 +362,15 @@ function listenOf(address: string, tls: Listen['tls'], names: Names): Listen {
       `an https:// ${names.listen} takes a certificate and its key, ${names.tls}, an http:// one neither`,
     );
   }
-  return {address, host: endpoint.host, ...(tls === undefined ? {} : {tls})};
+  const {host} = endpoint;
+  return tls === undefined ? {address, host} : {address, host, tls};
+}
+
+/** The endpoint `address` names, if it names one. */
+function endpointIn(address: string): Endpoint | undefined {
+  try {
+    return endpointOf(address);
+  } catch {
+    return undefined;
+  }
 }

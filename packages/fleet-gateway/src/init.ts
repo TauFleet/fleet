@@ -54,7 +54,8 @@ export async function init({
       `fleet: the gateway's admin is ${admin}: init it, or make ${user} the admin with \`fleet-gateway user add ${user} --admin\``,
     );
   }
-  const entry = (await users.list()).find(each => each.id === user);
+  const known = await users.list();
+  const entry = known.find(each => each.id === user);
   const added = entry === undefined;
   await users.setUser(user, true);
   const taken = new Set(

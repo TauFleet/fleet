@@ -163,12 +163,14 @@ export class Fleet {
   async create(
     spec: MessageInitShape<typeof CreateBoxRequestSchema> = {},
   ): Promise<FleetBox> {
-    return this.box((await this.boxes.create(spec)).id);
+    const {id} = await this.boxes.create(spec);
+    return this.box(id);
   }
 
   /** Every box, oldest first, or those whose labels hold each of `labels`. */
   async list(labels: Record<string, string> = {}): Promise<Box[]> {
-    return (await this.boxes.list({labels})).boxes;
+    const {boxes} = await this.boxes.list({labels});
+    return boxes;
   }
 
   /** A box, to ask of. */
@@ -178,12 +180,14 @@ export class Fleet {
 
   /** The images admitted, `default` first. */
   async imageList(): Promise<Image[]> {
-    return (await this.images.list({})).images;
+    const {images} = await this.images.list({});
+    return images;
   }
 
   /** The services registered now. */
   async serviceList(): Promise<Service[]> {
-    return (await this.services.list({})).services;
+    const {services} = await this.services.list({});
+    return services;
   }
 
   /**

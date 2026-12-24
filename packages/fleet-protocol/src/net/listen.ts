@@ -12,10 +12,12 @@ import {chmod, rm} from 'node:fs/promises';
 import {
   createServer as createHttp1Server,
   type IncomingMessage,
+  type Server as Http1Server,
   type ServerResponse,
 } from 'node:http';
 import {
   createServer as createHttp2Server,
+  type Http2Server,
   type Http2ServerRequest,
   type Http2ServerResponse,
 } from 'node:http2';
@@ -28,7 +30,7 @@ import {
 } from 'node:net';
 import type {Duplex} from 'node:stream';
 import {createServer as createTlsServer, type TLSSocket} from 'node:tls';
-import {endpointOf} from './endpoint.ts';
+import {endpointOf, type Endpoint} from './endpoint.ts';
 import {connectRequest, upgradeRequest, type TunnelHandler} from './tunnel.ts';
 import {widen} from './window.ts';
 
@@ -77,81 +79,9 @@ export async function listen(
   if (endpoint.kind === 'tcp' && endpoint.tls && options.tls === undefined) {
     throw new Error(`fleet: ${address} needs a certificate and its key`);
   }
-  const {tunnel} = options;
-  const http2 = createHttp2Server(
-    {settings: {enableConnectProtocol: tunnel !== undefined}},
-    options.request,
-  );
-  http2.on('session', widen);
-  const http1 = createHttp1Server(options.request);
-  http1.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    if (tunnel === undefined) {
-      socket.destroy();
-      return;
-    }
-    const request = upgradeRequest(req, socket, head);
-    if (request !== undefined) tunnel(request);
-  });
-  // A CONNECT is a tunnel's, or refused.
-  http2.on('connect', (req: Http2ServerRequest, res: Http2ServerResponse) => {
-    if (tunnel === undefined) {
-      res.writeHead(405).end();
-      return;
-    }
-    const request = connectRequest(req.stream, req.headers);
-    if (request !== undefined) tunnel(request);
-  });
-  // A client that breaks its protocol loses its connection, not the listener.
-  http2.on('sessionError', () => {});
-  http1.on('clientError', (_error, socket: Duplex) => {
-    socket.destroy();
-  });
-  const sockets = new Set<Socket>();
-  const kept = (socket: Socket): void => {
-    sockets.add(socket);
-    socket.once('close', () => {
-      sockets.delete(socket);
-    });
-    socket.on('error', () => {
-      socket.destroy();
-    });
-  };
-  let server: Server;
-  if (endpoint.kind === 'tcp' && endpoint.tls) {
-    // TLS says which protocol by ALPN, so nothing is sniffed.
-    server = createTlsServer(
-      {...options.tls, ALPNProtocols: ['h2', 'http/1.1'], noDelay: true},
-      (socket: TLSSocket) => {
-        kept(socket);
-        (socket.alpnProtocol === 'h2' ? http2 : http1).emit(
-          'connection',
-          socket,
-        );
-      },
-    );
-  } else {
-    server = createServer({noDelay: true}, socket => {
-      kept(socket);
-      sniff(socket).then(
-        isHttp2 => (isHttp2 ? http2 : http1).emit('connection', socket),
-        () => {
-          socket.destroy();
-        },
-      );
-    });
-  }
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    const listening = (): void => {
-      server.off('error', reject);
-      resolve();
-    };
-    if (endpoint.kind === 'unix') {
-      server.listen(endpoint.path, listening);
-    } else {
-      server.listen(endpoint.port, endpoint.host, listening);
-    }
-  });
+  const connections = new Connections(options);
+  const server = serverOf(endpoint, options, connections);
+  await bind(server, endpoint);
   let listened = address;
   if (endpoint.kind === 'unix') {
     await chmod(endpoint.path, options.mode ?? 0o600);
@@ -164,23 +94,154 @@ export async function listen(
   return {
     address: listened,
     close: () => {
-      closing ??= (async () => {
-        const closed = new Promise<void>(resolve => {
-          server.close(() => {
-            resolve();
-          });
-        });
-        for (const socket of sockets) {
-          socket.destroy();
-        }
-        http2.close();
-        http1.closeAllConnections();
-        await closed;
-        if (endpoint.kind === 'unix') await rm(endpoint.path, {force: true});
-      })();
+      closing ??= end(server, endpoint, connections);
       return closing;
     },
   };
+}
+
+/** The server `endpoint` asks for, handing its connections on. */
+function serverOf(
+  endpoint: Endpoint,
+  options: ListenOptions,
+  connections: Connections,
+): Server {
+  if (endpoint.kind === 'tcp' && endpoint.tls) {
+    return createTlsServer(
+      {...options.tls, ALPNProtocols: ['h2', 'http/1.1'], noDelay: true},
+      socket => {
+        connections.takeTls(socket);
+      },
+    );
+  }
+  return createServer({noDelay: true}, socket => {
+    connections.takePlain(socket);
+  });
+}
+
+/** Have `server` listen on `endpoint`; fails if it cannot. */
+function bind(server: Server, endpoint: Endpoint): Promise<void> {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    const listening = (): void => {
+      server.off('error', reject);
+      resolve();
+    };
+    if (endpoint.kind === 'unix') {
+      server.listen(endpoint.path, listening);
+    } else {
+      server.listen(endpoint.port, endpoint.host, listening);
+    }
+  });
+}
+
+/** Stop `server`, end its connections, and remove its socket. */
+async function end(
+  server: Server,
+  endpoint: Endpoint,
+  connections: Connections,
+): Promise<void> {
+  const closed = new Promise<void>(resolve => {
+    server.close(() => {
+      resolve();
+    });
+  });
+  connections.end();
+  await closed;
+  if (endpoint.kind === 'unix') await rm(endpoint.path, {force: true});
+}
+
+/** A listener's connections, each handed to the server of its protocol. */
+class Connections {
+  private readonly open = new Set<Socket>();
+  private readonly http1: Http1Server;
+  private readonly http2: Http2Server;
+
+  constructor(options: ListenOptions) {
+    this.http1 = http1Server(options);
+    this.http2 = http2Server(options);
+  }
+
+  /** Take a connection over TLS, whose ALPN says its protocol. */
+  takeTls(socket: TLSSocket): void {
+    this.keep(socket);
+    this.serve(socket, socket.alpnProtocol === 'h2');
+  }
+
+  /** Take a connection whose first bytes tell its protocol. */
+  takePlain(socket: Socket): void {
+    this.keep(socket);
+    sniff(socket).then(
+      isHttp2 => {
+        this.serve(socket, isHttp2);
+      },
+      () => {
+        socket.destroy();
+      },
+    );
+  }
+
+  /** End every connection, and the servers with them. */
+  end(): void {
+    for (const socket of this.open) {
+      socket.destroy();
+    }
+    this.http2.close();
+    this.http1.closeAllConnections();
+  }
+
+  private keep(socket: Socket): void {
+    this.open.add(socket);
+    socket.once('close', () => {
+      this.open.delete(socket);
+    });
+    socket.on('error', () => {
+      socket.destroy();
+    });
+  }
+
+  private serve(socket: Socket, isHttp2: boolean): void {
+    const server = isHttp2 ? this.http2 : this.http1;
+    server.emit('connection', socket);
+  }
+}
+
+/** Serves HTTP/1.1, and takes the tunnels asked for by an upgrade. */
+function http1Server({request, tunnel}: ListenOptions): Http1Server {
+  const server = createHttp1Server(request);
+  server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    if (tunnel === undefined) {
+      socket.destroy();
+      return;
+    }
+    const asked = upgradeRequest(req, socket, head);
+    if (asked !== undefined) tunnel(asked);
+  });
+  server.on('clientError', (_error, socket: Duplex) => {
+    socket.destroy();
+  });
+  return server;
+}
+
+/** Serves HTTP/2, and takes the tunnels asked for by an extended CONNECT. */
+function http2Server({request, tunnel}: ListenOptions): Http2Server {
+  const server = createHttp2Server(
+    {settings: {enableConnectProtocol: tunnel !== undefined}},
+    request,
+  );
+  server.on('session', widen);
+  // A CONNECT is a tunnel's, or refused.
+  server.on('connect', (req: Http2ServerRequest, res: Http2ServerResponse) => {
+    if (tunnel === undefined) {
+      res.writeHead(405).end();
+      return;
+    }
+    const asked = connectRequest(req.stream, req.headers);
+    if (asked !== undefined) tunnel(asked);
+  });
+  // A client that breaks its protocol loses its connection, not the listener.
+  server.on('sessionError', () => {});
+  return server;
 }
 
 /**

@@ -147,9 +147,10 @@ async function failing<T>(run: () => Promise<T>): Promise<T> {
  */
 function callError(error: unknown): unknown {
   if (!(error instanceof ConnectError)) return error;
-  const code = (Code[error.code] ?? 'Unknown').replace(
-    /[A-Z]/gu,
-    (letter, at: number) => `${at === 0 ? '' : '_'}${letter.toLowerCase()}`,
-  );
+  const name = Code[error.code] ?? 'Unknown';
+  const code = name.replace(/[A-Z]/gu, (letter, at: number) => {
+    const lower = letter.toLowerCase();
+    return at === 0 ? lower : `_${lower}`;
+  });
   return new CallError(error.rawMessage, code, {cause: error});
 }

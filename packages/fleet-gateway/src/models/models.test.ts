@@ -13,6 +13,7 @@ import {
   normalizeContext,
   type AssistantMessage,
   type Model,
+  type SimpleStreamOptions,
 } from '@earendil-works/pi-ai';
 import {stream} from '@earendil-works/pi-ai/api/pi-messages';
 import {builtinProviders} from '@earendil-works/pi-ai/providers/all';
@@ -35,11 +36,8 @@ type Scripted =
 
 /** A chunk of an OpenAI-compatible streamed answer, saying `text`. */
 function saying(text: string, role = false): object {
-  return {
-    choices: [
-      {index: 0, delta: {...(role ? {role: 'assistant'} : {}), content: text}},
-    ],
-  };
+  const delta = role ? {role: 'assistant', content: text} : {content: text};
+  return {choices: [{index: 0, delta}]};
 }
 
 /**
@@ -165,13 +163,11 @@ async function gatewayWith(
     models: {
       providers: {local, ...options.providers},
       env: {LOCAL_KEY: 'sk-public', ...options.env},
-      ...(options.lanes === undefined ? {} : {lanes: options.lanes}),
+      lanes: options.lanes,
       // Waits short enough for a test, but as long as a test needs.
       retry: options.retry ?? {retries: 5, delayMs: 1, maxDelayMs: 1000},
       stallMs: options.stallMs ?? 2000,
-      ...(options.heartbeatMs === undefined
-        ? {}
-        : {heartbeatMs: options.heartbeatMs}),
+      heartbeatMs: options.heartbeatMs,
     },
   });
   t.after(() => gateway.close());
@@ -212,19 +208,14 @@ async function call(
   const context = normalizeContext({
     messages: [{role: 'user', content: 'Hi', timestamp: Date.now()}],
   });
-  return await stream(described, context, {
-    apiKey,
-    fetch,
-    headers,
-    ...(signal === undefined ? {} : {signal}),
-    ...(heard === undefined
-      ? {}
-      : {
-          onProviderStreamEvent: event => {
-            heard(event as {type: string; failure?: ModelFailure});
-          },
-        }),
-  }).result();
+  const options: SimpleStreamOptions = {apiKey, fetch, headers};
+  if (signal !== undefined) options.signal = signal;
+  if (heard !== undefined) {
+    options.onProviderStreamEvent = event => {
+      heard(event as {type: string; failure?: ModelFailure});
+    };
+  }
+  return await stream(described, context, options).result();
 }
 
 /**

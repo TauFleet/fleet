@@ -13,12 +13,18 @@ import {create} from '@bufbuild/protobuf';
 import type {Client} from '@connectrpc/connect';
 import {
   type AuthEvent as AuthEventMessage,
+  type AuthLink,
   AuthMethod,
+  type AuthOption,
+  type AuthPrompt as AuthPromptMessage,
   CredentialSource,
+  type DeviceCode,
   type LoginRequest,
   LoginRequestSchema,
+  type LoginResponse,
   type Models,
   PromptKind,
+  type PromptOption,
 } from '@sleepymug/fleet-protocol/gateway';
 
 /** How one logs in to a provider: with an API key, or by OAuth. */
@@ -148,9 +154,11 @@ export class FleetModels {
    * gives the call up.
    */
   async list({signal}: {signal?: AbortSignal} = {}): Promise<ModelInfo[]> {
-    return (
-      await this.api.list({}, signal === undefined ? {} : {signal})
-    ).models.map(({id, description}) => ({
+    const {models} = await this.api.list(
+      {},
+      signal === undefined ? {} : {signal},
+    );
+    return models.map(({id, description}) => ({
       id,
       description: JSON.parse(description) as Record<string, unknown>,
     }));
@@ -158,15 +166,11 @@ export class FleetModels {
 
   /** Every provider the gateway offers, by name. */
   async providers(): Promise<ProviderInfo[]> {
-    return (await this.api.providers({})).providers.map(provider => ({
+    const {providers} = await this.api.providers({});
+    return providers.map(provider => ({
       name: provider.name,
       title: provider.title,
-      auth: provider.auth.map(option => ({
-        method: option.method === AuthMethod.OAUTH ? 'oauth' : 'api_key',
-        name: option.name,
-        ...(option.loginLabel === '' ? {} : {loginLabel: option.loginLabel}),
-        login: option.login,
-      })),
+      auth: provider.auth.map(authOf),
       credential: SOURCES[provider.credential],
     }));
   }
@@ -186,104 +190,24 @@ export class FleetModels {
     interaction: AuthInteraction,
     {public: isPublic = false}: {public?: boolean} = {},
   ): Promise<StoredCredential> {
-    const call = new AbortController();
-    const signal =
-      interaction.signal === undefined
-        ? call.signal
-        : AbortSignal.any([interaction.signal, call.signal]);
-    const requests = new Requests();
-    requests.push({
+    const relay = new LoginRelay(interaction);
+    relay.requests.push({
       step: {
         case: 'start',
         value: {provider, method: METHODS[method], public: isPublic},
       },
     });
-    /** Each prompt waited on, by its id: what withdraws it. */
-    const waiting = new Map<number, AbortController>();
-    /** Why the client gave the login up, if it did. */
-    let failed: {error: unknown} | undefined;
     try {
-      for await (const {step} of this.api.login(requests, {signal})) {
-        switch (step.case) {
-          case 'event': {
-            const event = eventOf(step.value);
-            if (event !== undefined) interaction.notify(event);
-            break;
-          }
-          case 'prompt': {
-            const {id, kind, message, placeholder, options} = step.value;
-            const withdraw = new AbortController();
-            waiting.set(id, withdraw);
-            const said = placeholder === '' ? {} : {placeholder};
-            const prompt: AuthPrompt =
-              kind === PromptKind.SELECT
-                ? {
-                    type: 'select',
-                    message,
-                    options: options.map(option => ({
-                      id: option.id,
-                      label: option.label,
-                      ...(option.description === ''
-                        ? {}
-                        : {description: option.description}),
-                    })),
-                    signal: withdraw.signal,
-                  }
-                : {
-                    type:
-                      kind === PromptKind.SECRET
-                        ? 'secret'
-                        : kind === PromptKind.MANUAL_CODE
-                          ? 'manual_code'
-                          : 'text',
-                    message,
-                    ...said,
-                    signal: withdraw.signal,
-                  };
-            interaction.prompt(prompt).then(
-              value => {
-                if (!waiting.delete(id)) return;
-                requests.push({
-                  step: {case: 'answer', value: {prompt: id, value}},
-                });
-              },
-              (error: unknown) => {
-                if (!waiting.delete(id)) return;
-                failed = {error};
-                call.abort(error);
-              },
-            );
-            break;
-          }
-          case 'withdrawn':
-            waiting
-              .get(step.value)
-              ?.abort(new Error('the login no longer waits on it'));
-            waiting.delete(step.value);
-            break;
-          case 'done':
-            return {
-              provider: step.value.provider,
-              method:
-                step.value.method === AuthMethod.OAUTH ? 'oauth' : 'api_key',
-              public: step.value.public,
-            };
-          case undefined:
-            break;
-          default:
-            throw new TypeError(
-              `no login step ${JSON.stringify(step satisfies never)}`,
-            );
-        }
+      const responses = this.api.login(relay.requests, {signal: relay.signal});
+      for await (const {step} of responses) {
+        const stored = relay.take(step);
+        if (stored !== undefined) return stored;
       }
       throw new Error('fleet: the gateway ended the login without its end');
     } catch (error) {
-      throw failed === undefined ? error : failed.error;
+      throw relay.failed === undefined ? error : relay.failed.error;
     } finally {
-      for (const withdraw of waiting.values()) {
-        withdraw.abort(new Error('the login ended'));
-      }
-      requests.end();
+      relay.end();
     }
   }
 
@@ -299,46 +223,153 @@ export class FleetModels {
   }
 }
 
+/** A login going on: its steps put to `interaction`, its answers sent back. */
+class LoginRelay {
+  /** What the gateway is sent. */
+  readonly requests = new Requests();
+  /** Aborted once the user, or a prompt that failed, gives the login up. */
+  readonly signal: AbortSignal;
+  /** Why the client gave the login up, if it did. */
+  failed: {error: unknown} | undefined;
+  private readonly call = new AbortController();
+  /** Each prompt waited on, by its id: what withdraws it. */
+  private readonly waiting = new Map<number, AbortController>();
+
+  constructor(private readonly interaction: AuthInteraction) {
+    this.signal =
+      interaction.signal === undefined
+        ? this.call.signal
+        : AbortSignal.any([interaction.signal, this.call.signal]);
+  }
+
+  /** Take the login's next step; the last gives the credential stored. */
+  take(step: LoginResponse['step']): StoredCredential | undefined {
+    switch (step.case) {
+      case 'event': {
+        const event = eventOf(step.value);
+        if (event !== undefined) this.interaction.notify(event);
+        return undefined;
+      }
+      case 'prompt':
+        this.ask(step.value);
+        return undefined;
+      case 'withdrawn':
+        this.withdraw(step.value);
+        return undefined;
+      case 'done':
+        return {
+          provider: step.value.provider,
+          method: authTypeOf(step.value.method),
+          public: step.value.public,
+        };
+      case undefined:
+        return undefined;
+      default:
+        throw new TypeError(
+          `no login step ${JSON.stringify(step satisfies never)}`,
+        );
+    }
+  }
+
+  /** Withdraw the prompts still waited on, and end the requests. */
+  end(): void {
+    for (const withdraw of this.waiting.values()) {
+      withdraw.abort(new Error('the login ended'));
+    }
+    this.requests.end();
+  }
+
+  /** Ask what `prompt` does; its answer is sent once it comes. */
+  private ask(prompt: AuthPromptMessage): void {
+    const {id} = prompt;
+    const withdraw = new AbortController();
+    this.waiting.set(id, withdraw);
+    this.interaction.prompt(promptOf(prompt, withdraw.signal)).then(
+      value => {
+        if (!this.waiting.delete(id)) return;
+        this.requests.push({
+          step: {case: 'answer', value: {prompt: id, value}},
+        });
+      },
+      (error: unknown) => {
+        if (!this.waiting.delete(id)) return;
+        this.failed = {error};
+        this.call.abort(error);
+      },
+    );
+  }
+
+  private withdraw(id: number): void {
+    const withdraw = this.waiting.get(id);
+    withdraw?.abort(new Error('the login no longer waits on it'));
+    this.waiting.delete(id);
+  }
+}
+
+function authTypeOf(method: AuthMethod): AuthType {
+  return method === AuthMethod.OAUTH ? 'oauth' : 'api_key';
+}
+
+/** A way a provider's credentials are had, its label left out if empty. */
+function authOf({
+  method,
+  name,
+  loginLabel,
+  login,
+}: AuthOption): ProviderInfo['auth'][number] {
+  const type = authTypeOf(method);
+  if (loginLabel === '') return {method: type, name, login};
+  return {method: type, name, loginLabel, login};
+}
+
+/** A login's question, as pi-ai has it, withdrawn as `signal` aborts. */
+function promptOf(
+  {kind, message, placeholder, options}: AuthPromptMessage,
+  signal: AbortSignal,
+): AuthPrompt {
+  if (kind === PromptKind.SELECT) {
+    return {type: 'select', message, options: options.map(optionOf), signal};
+  }
+  const prompt: Exclude<AuthPrompt, {type: 'select'}> = {
+    type: typedAs(kind),
+    message,
+    signal,
+  };
+  if (placeholder !== '') prompt.placeholder = placeholder;
+  return prompt;
+}
+
+/** What a question answered by typing is typed as; text, unless it says. */
+function typedAs(kind: PromptKind): 'text' | 'secret' | 'manual_code' {
+  if (kind === PromptKind.SECRET) return 'secret';
+  if (kind === PromptKind.MANUAL_CODE) return 'manual_code';
+  return 'text';
+}
+
+/** A choice of a login's question, as pi-ai has it. */
+function optionOf({id, label, description}: PromptOption): {
+  id: string;
+  label: string;
+  description?: string;
+} {
+  return description === '' ? {id, label} : {id, label, description};
+}
+
 /** A login's event, as pi-ai has it; none for one that says nothing. */
 function eventOf({event}: AuthEventMessage): AuthEvent | undefined {
   switch (event.case) {
-    case 'info':
-      return {
-        type: 'info',
-        message: event.value.message,
-        links: event.value.links.map(({url, label}) => ({
-          url,
-          ...(label === '' ? {} : {label}),
-        })),
-      };
-    case 'authUrl':
-      return {
-        type: 'auth_url',
-        url: event.value.url,
-        ...(event.value.instructions === ''
-          ? {}
-          : {instructions: event.value.instructions}),
-      };
-    case 'deviceCode': {
-      const code = event.value;
-      return {
-        type: 'device_code',
-        userCode: code.userCode,
-        verificationUri: code.verificationUri,
-        ...(code.openBrowserOnConfirm === undefined
-          ? {}
-          : {openBrowserOnConfirm: code.openBrowserOnConfirm}),
-        ...(code.copyCodeOnConfirm === undefined
-          ? {}
-          : {copyCodeOnConfirm: code.copyCodeOnConfirm}),
-        ...(code.intervalSeconds === 0
-          ? {}
-          : {intervalSeconds: code.intervalSeconds}),
-        ...(code.expiresInSeconds === 0
-          ? {}
-          : {expiresInSeconds: code.expiresInSeconds}),
-      };
+    case 'info': {
+      const {message, links} = event.value;
+      return {type: 'info', message, links: links.map(linkOf)};
     }
+    case 'authUrl': {
+      const {url, instructions} = event.value;
+      return instructions === ''
+        ? {type: 'auth_url', url}
+        : {type: 'auth_url', url, instructions};
+    }
+    case 'deviceCode':
+      return deviceCodeOf(event.value);
     case 'progress':
       return {type: 'progress', message: event.value};
     case undefined:
@@ -348,6 +379,29 @@ function eventOf({event}: AuthEventMessage): AuthEvent | undefined {
         `no login event ${JSON.stringify(event satisfies never)}`,
       );
   }
+}
+
+function linkOf({url, label}: AuthLink): {url: string; label?: string} {
+  return label === '' ? {url} : {url, label};
+}
+
+function deviceCodeOf(code: DeviceCode): AuthEvent {
+  const event: Extract<AuthEvent, {type: 'device_code'}> = {
+    type: 'device_code',
+    userCode: code.userCode,
+    verificationUri: code.verificationUri,
+  };
+  if (code.openBrowserOnConfirm !== undefined) {
+    event.openBrowserOnConfirm = code.openBrowserOnConfirm;
+  }
+  if (code.copyCodeOnConfirm !== undefined) {
+    event.copyCodeOnConfirm = code.copyCodeOnConfirm;
+  }
+  if (code.intervalSeconds !== 0) event.intervalSeconds = code.intervalSeconds;
+  if (code.expiresInSeconds !== 0) {
+    event.expiresInSeconds = code.expiresInSeconds;
+  }
+  return event;
 }
 
 /** A login's requests, sent as they are pushed, until they end. */

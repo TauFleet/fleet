@@ -16,7 +16,7 @@ import {parseArgs} from 'node:util';
 import {cleanupSessionResources} from '@earendil-works/pi-ai';
 import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
 import {clientConfigFile} from '@sleepymug/fleet-service-client/address';
-import {FileUsers} from './auth/file.ts';
+import {FileUsers, type UserEntry} from './auth/file.ts';
 import {
   commandLineLayer,
   gatewayConfig,
@@ -29,8 +29,8 @@ import {DockerDriver} from './boxes/docker.ts';
 import type {BoxDriver} from './boxes/driver.ts';
 import {LocalDriver} from './boxes/local.ts';
 import {FleetGateway} from './gateway.ts';
-import {fleetPaths} from './home.ts';
-import {serve} from './http/server.ts';
+import {fleetPaths, type FleetPaths} from './home.ts';
+import {serve, type TcpOptions} from './http/server.ts';
 import {init} from './init.ts';
 import {systemPlatform} from './platform.ts';
 import {messageOf} from './util/error.ts';
@@ -139,84 +139,40 @@ async function run(args: string[]): Promise<void> {
   if (positionals.length > 0) {
     throw new UsageError(`no command ${positionals[0] ?? ''}`);
   }
-  const config = await configOf(values);
+  await serveUntilStopped(await configOf(values));
+}
+
+/** Serve the gateway the config says, until interrupted. */
+async function serveUntilStopped(config: GatewayConfig): Promise<void> {
   const paths = fleetPaths(config.home);
   const platform = systemPlatform();
-  const driver: BoxDriver =
-    config.driver === 'docker'
-      ? new DockerDriver({gatewayDir: paths.gatewayDir})
-      : new LocalDriver({
-          dir: join(paths.home, 'local-boxes'),
-          gatewaySocket: paths.gatewaySocket,
-          log: platform.log,
-        });
-  const {listen} = config;
-  if (listen !== undefined && !driver.isolates) {
-    // A user over the port would make a box, and from it read the users'
-    // file, or the gateway's home, as this machine's user.
-    throw new Error(
-      `fleet: the ${config.driver} driver's boxes run as this machine's user that runs the gateway, which nothing isolates, so a user over ${listen.address} would do everything from one; serve a TCP port with the docker driver`,
-    );
-  }
-  const tcp =
-    listen === undefined
-      ? undefined
-      : listen.tls === undefined
-        ? {address: listen.address}
-        : {
-            address: listen.address,
-            tls: {
-              cert: await readFile(listen.tls.cert),
-              key: await readFile(listen.tls.key),
-            },
-          };
-  if (listen !== undefined && !listen.tls && !isLoopback(listen.host)) {
-    platform.log(
-      `${listen.address} is plain TCP off this machine's loopback: its calls' tokens cross the network in the clear`,
-    );
-  }
+  const driver = driverOf(config, paths, platform.log);
+  const tcp = await tcpOf(config, driver, platform.log);
   const users = usersOf(config);
-  if (
-    !(await users.list()).some(
-      entry => !('removed' in entry) && entry.tokens.length > 0,
-    )
-  ) {
+  const canCall = await hasToken(users);
+  if (!canCall) {
     platform.log(
       `no user in ${users.path} has a token, so nobody can call yet: run \`fleet-gateway init\`, or \`fleet-gateway user add\` and \`fleet-gateway token create\``,
     );
   }
+  const {image, providers, lanes, retry, stallMs} = config;
   const gateway = await FleetGateway.open({
     paths,
     driver,
     platform,
-    image: config.image,
-    models: {
-      providers: config.providers,
-      ...(config.lanes === undefined ? {} : {lanes: config.lanes}),
-      ...(config.retry === undefined ? {} : {retry: config.retry}),
-      ...(config.stallMs === undefined ? {} : {stallMs: config.stallMs}),
-    },
+    image,
+    models: {providers, lanes, retry, stallMs},
   });
   const served = await serve(
     gateway,
     {clients: paths.socket, boxes: paths.gatewaySocket},
-    {
-      authenticator: users,
-      log: platform.log,
-      ...(tcp === undefined ? {} : {tcp}),
-    },
+    {authenticator: users, log: platform.log, tcp},
   );
   // Before it says it serves, so that whoever reads so may interrupt it.
-  const interrupted = new Promise<void>(resolve => {
-    for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-      process.once(signal, () => {
-        resolve();
-      });
-    }
-    stopServing = resolve;
-  });
+  const interrupted = interruption();
+  const clients = [paths.socket, served.tcp].filter(at => at !== undefined);
   platform.log(
-    `serving on ${paths.socket}${served.tcp === undefined ? '' : ` and ${served.tcp}`}, and to its boxes on ${paths.gatewaySocket}`,
+    `serving on ${clients.join(' and ')}, and to its boxes on ${paths.gatewaySocket}`,
   );
   if (!driver.isolates) {
     platform.log('its boxes are folders here, which nothing isolates');
@@ -229,6 +185,68 @@ async function run(args: string[]): Promise<void> {
   // The connections pi-ai keeps to providers for their next call, minutes
   // after the last, which would keep the process as long.
   cleanupSessionResources();
+}
+
+/** The driver the config names. */
+function driverOf(
+  {driver}: GatewayConfig,
+  {gatewayDir, gatewaySocket, home}: FleetPaths,
+  log: (message: string) => void,
+): BoxDriver {
+  if (driver === 'docker') return new DockerDriver({gatewayDir});
+  return new LocalDriver({dir: join(home, 'local-boxes'), gatewaySocket, log});
+}
+
+/**
+ * The TCP port the config says, if it says one, its certificate and key read;
+ * refused beside a driver that isolates nothing, and told of when it is plain
+ * off the loopback.
+ */
+async function tcpOf(
+  {listen, driver: driverName}: GatewayConfig,
+  driver: BoxDriver,
+  log: (message: string) => void,
+): Promise<TcpOptions | undefined> {
+  if (listen === undefined) return undefined;
+  const {address, host, tls} = listen;
+  if (!driver.isolates) {
+    // A user over the port would make a box, and from it read the users'
+    // file, or the gateway's home, as this machine's user.
+    throw new Error(
+      `fleet: the ${driverName} driver's boxes run as this machine's user that runs the gateway, which nothing isolates, so a user over ${address} would do everything from one; serve a TCP port with the docker driver`,
+    );
+  }
+  if (tls !== undefined) {
+    const cert = await readFile(tls.cert);
+    const key = await readFile(tls.key);
+    return {address, tls: {cert, key}};
+  }
+  if (!isLoopback(host)) {
+    log(
+      `${address} is plain TCP off this machine's loopback: its calls' tokens cross the network in the clear`,
+    );
+  }
+  return {address};
+}
+
+/** Whether any user has a token, to call with. */
+async function hasToken(users: FileUsers): Promise<boolean> {
+  const entries = await users.list();
+  return entries.some(
+    entry => !('removed' in entry) && entry.tokens.length > 0,
+  );
+}
+
+/** Settles once the serving is stopped, by a signal or {@link stopServing}. */
+function interruption(): Promise<void> {
+  return new Promise(resolve => {
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+      process.once(signal, () => {
+        resolve();
+      });
+    }
+    stopServing = resolve;
+  });
 }
 
 /** Whether `host` is this machine's loopback. */
@@ -260,8 +278,9 @@ async function initCommand(args: string[]): Promise<void> {
   const configFile = clientConfigFile();
   const socket = fleetPaths(config.home).socket;
   const {added, tokenName} = await init({users, user, socket, configFile});
+  const did = added ? 'added the admin' : 'made a token of the admin';
   process.stdout.write(
-    `${added ? 'added the admin' : 'made a token of the admin'} ${user}, ${tokenName}, in ${users.path}, and wrote ${configFile}, which reaches ${socket} as ${user}\n`,
+    `${did} ${user}, ${tokenName}, in ${users.path}, and wrote ${configFile}, which reaches ${socket} as ${user}\n`,
   );
 }
 
@@ -292,16 +311,8 @@ async function user(args: string[]): Promise<void> {
       return;
     }
     case 'list': {
-      const rows = (await users.list()).map(entry =>
-        'removed' in entry
-          ? [entry.id, 'removed', '-']
-          : [
-              entry.id,
-              entry.admin ? 'admin' : '-',
-              entry.tokens.map(token => token.name).join(' ') || '-',
-            ],
-      );
-      table([['USER', 'ADMIN', 'TOKENS'], ...rows]);
+      const entries = await users.list();
+      table([['USER', 'ADMIN', 'TOKENS'], ...entries.map(rowOf)]);
       return;
     }
     default:
@@ -311,6 +322,13 @@ async function user(args: string[]): Promise<void> {
           : `no command user ${verb}`,
       );
   }
+}
+
+/** A user, as a row of the table of them. */
+function rowOf(entry: UserEntry): string[] {
+  if ('removed' in entry) return [entry.id, 'removed', '-'];
+  const names = entry.tokens.map(token => token.name).join(' ');
+  return [entry.id, entry.admin ? 'admin' : '-', names || '-'];
 }
 
 /** `fleet-gateway token …`: the file's users' tokens. */
@@ -344,9 +362,10 @@ function table(rows: string[][]): void {
     Math.max(...rows.map(row => (row[column] ?? '').length)),
   );
   for (const row of rows) {
-    process.stdout.write(
-      `${row.map((cell, column) => (column === row.length - 1 ? cell : cell.padEnd(widths[column] ?? 0))).join('  ')}\n`,
+    const cells = row.map((cell, column) =>
+      column === row.length - 1 ? cell : cell.padEnd(widths[column] ?? 0),
     );
+    process.stdout.write(`${cells.join('  ')}\n`);
   }
 }
 
@@ -379,8 +398,7 @@ try {
     (error as {code?: unknown}).code
       ?.toString()
       .startsWith('ERR_PARSE_ARGS') === true;
-  process.stderr.write(
-    `fleet-gateway: ${messageOf(error)}${usage ? '\nRun `fleet-gateway --help` for its commands.' : ''}\n`,
-  );
+  const pointer = usage ? '\nRun `fleet-gateway --help` for its commands.' : '';
+  process.stderr.write(`fleet-gateway: ${messageOf(error)}${pointer}\n`);
   process.exitCode = usage ? 2 : 1;
 }

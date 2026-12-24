@@ -67,92 +67,6 @@ export interface BoxImage {
   nodeVersion: string;
 }
 
-/** The tree of a box with `specs`, in that order, from `image`. */
-export async function contentsOf(
-  specs: readonly Spec[],
-  image: BoxImage,
-  {store, specs: all, runtime}: ContentsDeps,
-): Promise<Contents> {
-  // A command is the first service's that has it, in the order given.
-  const linked = new Set<string>();
-  const commands = (await Promise.all(specs.map(spec => all.bin(spec)))).map(
-    bin =>
-      Object.fromEntries(
-        Object.entries(bin).filter(([command]) => {
-          if (linked.has(command)) return false;
-          linked.add(command);
-          return true;
-        }),
-      ),
-  );
-  const clients = await Promise.all(specs.map(spec => clientOf(spec, all)));
-  const taken = new Set<string>();
-  for (const client of clients) {
-    if (client.kind !== 'package') continue;
-    // A package linked over another in node_modules would leave the other's
-    // importers without it.
-    if (
-      client.name.startsWith(`${CLIENT_SCOPE}/`) ||
-      taken.has(client.name) ||
-      existsSync(join(store.path(runtime), TREE.modules, client.name))
-    ) {
-      throw new ConnectError(
-        `fleet: ${client.name}, a service's client, is another package's name in the box's node_modules`,
-        Code.FailedPrecondition,
-      );
-    }
-    taken.add(client.name);
-  }
-  const digest = createHash('sha256')
-    .update(
-      JSON.stringify({
-        generator: GENERATOR,
-        runtime,
-        image,
-        services: specs.map(spec => [
-          spec.name,
-          spec.generated,
-          spec.client,
-          spec.package,
-          spec.commands,
-        ]),
-      }),
-    )
-    .digest('hex');
-  const readme = await readmeOf(image, specs, clients, commands, store);
-  async function* entries(): AsyncGenerator<WriteEntry> {
-    yield bytesEntry(TREE.readme, readme);
-    yield* treeEntries(store.path(runtime));
-    for (const [index, spec] of specs.entries()) {
-      const client = clients[index] as Client;
-      const at = posix.join(TREE.services, spec.name);
-      if (client.kind !== 'none') {
-        const modules = posix.join(TREE.modules, client.name);
-        yield* client.kind === 'generated'
-          ? treeEntries(store.path(spec.generated), modules)
-          : [linkEntry(modules, posix.relative(posix.dirname(modules), at))];
-      }
-      if (spec.package === '') continue;
-      const programs = new Set(Object.values(commands[index] ?? {}));
-      for await (const entry of treeEntries(store.path(spec.package), at)) {
-        // A command is made executable, whatever its mode where its server
-        // installed it.
-        yield programs.has(posix.relative(at, entry.name)) &&
-        entry.type === 'file'
-          ? {...entry, mode: entry.mode | 0o111}
-          : entry;
-      }
-      for (const [command, path] of Object.entries(commands[index] ?? {})) {
-        yield linkEntry(
-          posix.join(TREE.bin, command),
-          posix.join('..', at, path),
-        );
-      }
-    }
-  }
-  return {digest, archive: () => writeTar(entries())};
-}
-
 /**
  * A service's client in the box's node_modules, by its name: made from its
  * schema, or its package; or none, for a service whose spec says how programs
@@ -161,6 +75,54 @@ export async function contentsOf(
 type Client =
   | {readonly kind: 'generated' | 'package'; readonly name: string}
   | {readonly kind: 'none'};
+
+/** The commands a service has in the box, each the path of its program. */
+type Commands = Readonly<Record<string, string>>;
+
+/** A service, as the box has it. */
+interface Part {
+  readonly spec: Spec;
+  readonly client: Client;
+  readonly commands: Commands;
+}
+
+/** The tree of a box with `specs`, in that order, from `image`. */
+export async function contentsOf(
+  specs: readonly Spec[],
+  image: BoxImage,
+  deps: ContentsDeps,
+): Promise<Contents> {
+  const {store, runtime} = deps;
+  const parts = await partsOf(specs, deps.specs);
+  checkPackages(parts, join(store.path(runtime), TREE.modules));
+  const digest = digestOf(specs, image, runtime);
+  const readme = await readmeOf(image, parts, store);
+  return {digest, archive: () => writeTar(entriesOf(readme, parts, deps))};
+}
+
+/** Each of `specs`, with its client and its commands. */
+async function partsOf(specs: readonly Spec[], all: Specs): Promise<Part[]> {
+  const bins = await Promise.all(specs.map(spec => all.bin(spec)));
+  const clients = await Promise.all(specs.map(spec => clientOf(spec, all)));
+  const commands = firstOnly(bins);
+  return specs.map((spec, i) => ({
+    spec,
+    client: clients[i] as Client,
+    commands: commands[i] as Commands,
+  }));
+}
+
+/** Services' commands, one that several have left the first of them alone. */
+function firstOnly(bins: readonly Commands[]): Commands[] {
+  const linked = new Set<string>();
+  return bins.map(bin => {
+    const fresh = Object.entries(bin).filter(([name]) => !linked.has(name));
+    for (const [name] of fresh) {
+      linked.add(name);
+    }
+    return Object.fromEntries(fresh);
+  });
+}
 
 async function clientOf(spec: Spec, specs: Specs): Promise<Client> {
   if (spec.client === '') {
@@ -178,6 +140,100 @@ async function clientOf(spec: Spec, specs: Specs): Promise<Client> {
 }
 
 /**
+ * Refuse a client whose package has the name of another in node_modules, a
+ * service's before it or one of `modules`, what the made clients import:
+ * linked over the other, it would leave the other's importers without it.
+ */
+function checkPackages(parts: readonly Part[], modules: string): void {
+  const taken = new Set<string>();
+  for (const {client} of parts) {
+    if (client.kind !== 'package') continue;
+    const {name} = client;
+    const isTaken =
+      name.startsWith(`${CLIENT_SCOPE}/`) ||
+      taken.has(name) ||
+      existsSync(join(modules, name));
+    if (isTaken) {
+      throw new ConnectError(
+        `fleet: ${name}, a service's client, is another package's name in the box's node_modules`,
+        Code.FailedPrecondition,
+      );
+    }
+    taken.add(name);
+  }
+}
+
+/** The digest of what a tree is made from. */
+function digestOf(
+  specs: readonly Spec[],
+  image: BoxImage,
+  runtime: string,
+): string {
+  const services = specs.map(spec => [
+    spec.name,
+    spec.generated,
+    spec.client,
+    spec.package,
+    spec.commands,
+  ]);
+  const madeFrom = {generator: GENERATOR, runtime, image, services};
+  return createHash('sha256').update(JSON.stringify(madeFrom)).digest('hex');
+}
+
+/** The tree's entries. */
+async function* entriesOf(
+  readme: string,
+  parts: readonly Part[],
+  {store, runtime}: ContentsDeps,
+): AsyncGenerator<WriteEntry> {
+  yield bytesEntry(TREE.readme, readme);
+  yield* treeEntries(store.path(runtime));
+  for (const part of parts) {
+    yield* clientEntries(part, store);
+    yield* packageEntries(part, store);
+  }
+}
+
+/** A service's client in node_modules, its package linked. */
+async function* clientEntries(
+  {spec, client}: Part,
+  store: Store,
+): AsyncGenerator<WriteEntry> {
+  if (client.kind === 'none') return;
+  const at = posix.join(TREE.modules, client.name);
+  if (client.kind === 'generated') {
+    yield* treeEntries(store.path(spec.generated), at);
+  } else {
+    yield linkEntry(at, posix.relative(posix.dirname(at), packagePlace(spec)));
+  }
+}
+
+/** A service's package, if it has one, and its commands, linked. */
+async function* packageEntries(
+  {spec, commands}: Part,
+  store: Store,
+): AsyncGenerator<WriteEntry> {
+  if (spec.package === '') return;
+  const at = packagePlace(spec);
+  const programs = new Set(Object.values(commands));
+  for await (const entry of treeEntries(store.path(spec.package), at)) {
+    const isProgram =
+      entry.type === 'file' && programs.has(posix.relative(at, entry.name));
+    // A command is made executable, whatever its mode where its server
+    // installed it.
+    yield isProgram ? {...entry, mode: entry.mode | 0o111} : entry;
+  }
+  for (const [command, path] of Object.entries(commands)) {
+    yield linkEntry(posix.join(TREE.bin, command), posix.join('..', at, path));
+  }
+}
+
+/** Where a service's own package is in the tree. */
+function packagePlace(spec: Spec): string {
+  return posix.join(TREE.services, spec.name);
+}
+
+/**
  * The box's README: what it runs, its image, and what every box has, as the
  * compatibility check holds an image to; then what it has, and how a program
  * uses it, each service's part as its made client says it, or its spec, of a
@@ -186,69 +242,69 @@ async function clientOf(spec: Spec, specs: Specs): Promise<Client> {
  */
 async function readmeOf(
   image: BoxImage,
-  specs: readonly Spec[],
-  clients: readonly Client[],
-  commands: ReadonlyArray<Record<string, string>>,
+  parts: readonly Part[],
   store: Store,
 ): Promise<string> {
-  const layout = BOX_LAYOUT;
+  const about = image.description === '' ? '.' : `: ${image.description}`;
   const lines = [
     '# This box',
     '',
-    `It runs the image \`${image.name}\`, \`${image.ref}\`${image.description === '' ? '.' : `: ${image.description}`}`,
+    `It runs the image \`${image.name}\`, \`${image.ref}\`${about}`,
     `Its programs run as root, with Node.js ${image.nodeVersion} at ${image.node}, and \`/bin/sh\`, \`kill\`, \`bash\` and \`tar\` on the PATH.`,
     '',
-    ...(specs.length === 0
-      ? ['This box has no services.']
-      : [
-          `Each service has a client in ${layout.modules}: \`@fleet/<name>\`, whose \`index.d.ts\` declares its methods and the plain objects each takes and gives, unless its part below names its own; a service's own package, if it has one, is in ${layout.services}/<name>. A program below ${layout.fleet} imports the clients by name; one elsewhere needs a \`node_modules\` above it that links them. Run programs with \`node\`:`,
-          '',
-          '```sh',
-          `cat > ${layout.programs}/<task>.mjs <<'EOF'`,
-          "import { <client> } from '@fleet/<name>'",
-          'console.log(await <client>.<method>({ /* the request */ }))',
-          'EOF',
-          `node ${layout.programs}/<task>.mjs`,
-          '```',
-          '',
-          'curl calls a method that answers once: `<package>.<Service>` as a heading below names it, `<Method>` capitalized, and the request JSON as protobuf maps it: fields in lower camel case, bytes in base64, 64-bit integers as strings, dates as RFC 3339.',
-          '',
-          '```sh',
-          `curl -s --unix-socket ${layout.socket} -H 'content-type: application/json' -d '<request>' http://fleet/services/<name>/<package>.<Service>/<Method>`,
-          '```',
-          '',
-          `The clients reach the gateway on this box's own socket, ${layout.socket}, which \`$${ADDRESS_VARIABLE}\` names for every program, as the box.`,
-        ]),
+    ...(parts.length === 0 ? ['This box has no services.'] : USING_SERVICES),
   ];
-  for (const [index, spec] of specs.entries()) {
-    const client = clients[index] as Client;
-    if (client.kind === 'generated') {
-      lines.push(
-        '',
-        (
-          await readFile(join(store.path(spec.generated), 'README.md'), 'utf8')
-        ).trimEnd(),
-      );
-    } else {
-      lines.push(
-        '',
-        `## ${spec.name}`,
-        '',
-        spec.description,
-        '',
-        client.kind === 'package'
-          ? `Its client is its package, \`${client.name}\`, typed beside its code: ${spec.client}`
-          : spec.client,
-      );
-    }
-    const names = Object.keys(commands[index] ?? {}).sort();
-    if (names.length > 0) {
-      lines.push('', 'Its commands, on the PATH:', '');
-      for (const name of names) {
-        const does = spec.commands[name] ?? '';
-        lines.push(`- \`${name}\`${does === '' ? '' : `: ${does}`}`);
-      }
-    }
+  for (const part of parts) {
+    lines.push('', ...(await clientLines(part, store)), ...commandLines(part));
   }
   return `${lines.join('\n')}\n`;
+}
+
+/** How a box's programs use its services, whichever they are. */
+const USING_SERVICES: readonly string[] = [
+  `Each service has a client in ${BOX_LAYOUT.modules}: \`@fleet/<name>\`, whose \`index.d.ts\` declares its methods and the plain objects each takes and gives, unless its part below names its own; a service's own package, if it has one, is in ${BOX_LAYOUT.services}/<name>. A program below ${BOX_LAYOUT.fleet} imports the clients by name; one elsewhere needs a \`node_modules\` above it that links them. Run programs with \`node\`:`,
+  '',
+  '```sh',
+  `cat > ${BOX_LAYOUT.programs}/<task>.mjs <<'EOF'`,
+  "import { <client> } from '@fleet/<name>'",
+  'console.log(await <client>.<method>({ /* the request */ }))',
+  'EOF',
+  `node ${BOX_LAYOUT.programs}/<task>.mjs`,
+  '```',
+  '',
+  'curl calls a method that answers once: `<package>.<Service>` as a heading below names it, `<Method>` capitalized, and the request JSON as protobuf maps it: fields in lower camel case, bytes in base64, 64-bit integers as strings, dates as RFC 3339.',
+  '',
+  '```sh',
+  `curl -s --unix-socket ${BOX_LAYOUT.socket} -H 'content-type: application/json' -d '<request>' http://fleet/services/<name>/<package>.<Service>/<Method>`,
+  '```',
+  '',
+  `The clients reach the gateway on this box's own socket, ${BOX_LAYOUT.socket}, which \`$${ADDRESS_VARIABLE}\` names for every program, as the box.`,
+];
+
+/** A service's part of the README: what it is, and how its client is used. */
+async function clientLines(
+  {spec, client}: Part,
+  store: Store,
+): Promise<string[]> {
+  if (client.kind === 'generated') {
+    const file = join(store.path(spec.generated), 'README.md');
+    const readme = await readFile(file, 'utf8');
+    return [readme.trimEnd()];
+  }
+  const use =
+    client.kind === 'package'
+      ? `Its client is its package, \`${client.name}\`, typed beside its code: ${spec.client}`
+      : spec.client;
+  return [`## ${spec.name}`, '', spec.description, '', use];
+}
+
+/** A service's commands, each with what its spec says it does. */
+function commandLines({spec, commands}: Part): string[] {
+  const names = Object.keys(commands).sort();
+  if (names.length === 0) return [];
+  const listed = names.map(name => {
+    const does = spec.commands[name] ?? '';
+    return does === '' ? `- \`${name}\`` : `- \`${name}\`: ${does}`;
+  });
+  return ['', 'Its commands, on the PATH:', '', ...listed];
 }

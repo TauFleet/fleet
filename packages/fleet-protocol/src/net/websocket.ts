@@ -31,13 +31,9 @@ export function webSocketAccept(key: string): string {
 export function webSocketProtocols(
   header: string | string[] | undefined,
 ): string[] {
-  const values = Array.isArray(header)
-    ? header
-    : header === undefined
-      ? []
-      : [header];
-  return values
-    .flatMap(value => value.split(','))
+  const offered = Array.isArray(header) ? header.join(',') : (header ?? '');
+  return offered
+    .split(',')
     .map(value => value.trim())
     .filter(value => value !== '');
 }
@@ -50,6 +46,9 @@ const OP = {
   ping: 0x9,
   pong: 0xa,
 } as const;
+
+/** How long a frame's mask is. */
+const MASK_BYTES = 4;
 
 /**
  * What the ends say when they close: all went well, or the other end broke the
@@ -193,9 +192,9 @@ class WebSocketStream extends Duplex {
   private headerLength(): number {
     const header = this.header;
     if (header.length < 2) return 2;
-    const length = (header[1] as number) & 0x7f;
-    const masked = ((header[1] as number) & 0x80) !== 0;
-    return 2 + (length === 126 ? 2 : length === 127 ? 8 : 0) + (masked ? 4 : 0);
+    const second = header[1] as number;
+    const masked = (second & 0x80) !== 0;
+    return 2 + extendedBytes(second & 0x7f) + (masked ? MASK_BYTES : 0);
   }
 
   private startFrame(): void {
@@ -239,7 +238,7 @@ class WebSocketStream extends Duplex {
     this.frame = {
       opcode,
       remaining: length,
-      mask: masked ? header.subarray(at, at + 4) : undefined,
+      mask: masked ? header.subarray(at, at + MASK_BYTES) : undefined,
       at: 0,
       control: [],
     };
@@ -272,22 +271,37 @@ class WebSocketStream extends Duplex {
 
   private frameOf(opcode: number, payload: Buffer): Buffer {
     const length = payload.length;
-    const extended = length < 126 ? 0 : length < 0x10000 ? 2 : 8;
-    const header = Buffer.alloc(2 + extended + (this.masks ? 4 : 0));
+    const field = lengthField(length);
+    const extended = extendedBytes(field);
+    const header = Buffer.alloc(2 + extended + (this.masks ? MASK_BYTES : 0));
     header[0] = 0x80 | opcode;
-    header[1] =
-      (this.masks ? 0x80 : 0) |
-      (extended === 0 ? length : extended === 2 ? 126 : 127);
+    header[1] = (this.masks ? 0x80 : 0) | field;
     if (extended === 2) {
       header.writeUInt16BE(length, 2);
     } else if (extended === 8) {
       header.writeBigUInt64BE(BigInt(length), 2);
     }
     if (!this.masks) return Buffer.concat([header, payload]);
-    const mask = randomBytes(4);
+    const mask = randomBytes(MASK_BYTES);
     mask.copy(header, 2 + extended);
     return Buffer.concat([header, unmask(payload, mask, 0)]);
   }
+}
+
+/**
+ * What a header's 7 bits of length say for a payload of `length`: it, if it
+ * fits, or that it follows them, in 16 bits or 64.
+ */
+function lengthField(length: number): number {
+  if (length < 126) return length;
+  return length < 0x10000 ? 126 : 127;
+}
+
+/** How many bytes of length follow a header whose 7 bits say `field`. */
+function extendedBytes(field: number): number {
+  if (field === 126) return 2;
+  if (field === 127) return 8;
+  return 0;
 }
 
 /**

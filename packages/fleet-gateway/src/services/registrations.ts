@@ -11,6 +11,7 @@
 
 import type {AcceptedTunnel, Upstream} from '@sleepymug/fleet-protocol/net';
 import {nameTaken} from '../failure.ts';
+import {compareText} from '../util/order.ts';
 import type {Spec} from './specs.ts';
 
 /** A service registered. */
@@ -55,7 +56,7 @@ export class Registrations {
     if (this.live.has(key)) throw nameTaken(spec.name);
     const registration: Registration = {
       spec,
-      ...(id === undefined ? {} : {id}),
+      id,
       owner,
       upstream: tunnel.upstream,
     };
@@ -90,27 +91,16 @@ export class Registrations {
   }
 
   /**
-   * The services user `owner` reaches by name, one a name, as its names
-   * resolve: its own, else the public one.
+   * The services user `owner` reaches by name, one a name, in their order, as
+   * its names resolve: its own, else the public one.
    */
   resolved(owner: string): Registration[] {
-    const names = new Set(this.list(owner).map(({spec}) => spec.name));
-    return [...names].map(name => this.resolve(name, owner) as Registration);
-  }
-
-  /** The services user `owner` reaches, its own and the public, by name. */
-  private list(owner: string): Registration[] {
-    return [...this.live.values()]
-      .filter(({spec, owner: of}) => spec.public || of === owner)
-      .sort((a, b) =>
-        a.spec.name !== b.spec.name
-          ? a.spec.name < b.spec.name
-            ? -1
-            : 1
-          : a.spec.public
-            ? 1
-            : -1,
-      );
+    const reached = [...this.live.values()].filter(
+      ({spec, owner: of}) => spec.public || of === owner,
+    );
+    const names = new Set(reached.map(({spec}) => spec.name));
+    const inOrder = [...names].sort(compareText);
+    return inOrder.map(name => this.resolve(name, owner) as Registration);
   }
 }
 

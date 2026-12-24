@@ -13,7 +13,8 @@ import {join} from 'node:path';
 export async function digestOf(dir: string): Promise<string> {
   const hash = createHash('sha256');
   const walk = async (at: string, path: string): Promise<void> => {
-    const names = (await readdir(at)).sort();
+    const names = await readdir(at);
+    names.sort();
     for (const name of names) {
       const file = join(at, name);
       const relative = path === '' ? name : `${path}/${name}`;

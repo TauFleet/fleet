@@ -65,6 +65,59 @@ export interface TestGatewayOptions {
 /** The admin of a test's gateway whose users are in memory, by its id. */
 export const ADMIN = 'admin';
 
+/** A gateway, and it served. */
+interface Served {
+  gateway: FleetGateway;
+  serving: Serving;
+}
+
+/** What a test's gateway is served with, each time it is. */
+interface ServedWith {
+  paths: FleetPaths;
+  driver: LocalDriver;
+  authenticator: Authenticator;
+  log: (message: string) => void;
+  /** Its own environment. */
+  env: Readonly<Record<string, string>>;
+  options: TestGatewayOptions;
+}
+
+/** Open a gateway in its home, and serve it on its sockets. */
+async function serveGateway({
+  paths,
+  driver,
+  authenticator,
+  log,
+  env,
+  options,
+}: ServedWith): Promise<Served> {
+  const gateway = await FleetGateway.open({
+    paths,
+    driver,
+    platform: systemPlatform(log),
+    image: 'local',
+    models: {
+      providers: options.models?.providers,
+      lanes: options.models?.lanes,
+      retry: options.models?.retry,
+      stallMs: options.models?.stallMs,
+      heartbeatMs: options.models?.heartbeatMs,
+      ambient: {
+        env: async name => env[name],
+        fileExists: async () => false,
+      },
+    },
+  });
+  const tcp =
+    options.tcp === true ? {address: 'http://127.0.0.1:0'} : undefined;
+  const serving = await serve(
+    gateway,
+    {clients: paths.socket, boxes: paths.gatewaySocket},
+    {authenticator, log, tcp},
+  );
+  return {gateway, serving};
+}
+
 /** A gateway of a test's, until it is closed. */
 export class TestGateway {
   private programs = 0;
@@ -83,11 +136,8 @@ export class TestGateway {
     readonly token: string,
     /** Its users, unless the test gave its own. */
     private readonly users: MemoryUsers | undefined,
-    private current: {gateway: FleetGateway; serving: Serving},
-    private readonly reopen: () => Promise<{
-      gateway: FleetGateway;
-      serving: Serving;
-    }>,
+    private current: Served,
+    private readonly reopen: () => Promise<Served>,
   ) {}
 
   /** A gateway in a folder of its own, served on its sockets. */
@@ -108,49 +158,10 @@ export class TestGateway {
       log,
     });
     const env = options.models?.env ?? {};
-    const reopen = async () => {
-      const gateway = await FleetGateway.open({
-        paths,
-        driver,
-        platform: systemPlatform(log),
-        image: 'local',
-        models: {
-          ...(options.models?.providers === undefined
-            ? {}
-            : {providers: options.models.providers}),
-          ...(options.models?.lanes === undefined
-            ? {}
-            : {lanes: options.models.lanes}),
-          ...(options.models?.retry === undefined
-            ? {}
-            : {retry: options.models.retry}),
-          ...(options.models?.stallMs === undefined
-            ? {}
-            : {stallMs: options.models.stallMs}),
-          ...(options.models?.heartbeatMs === undefined
-            ? {}
-            : {heartbeatMs: options.models.heartbeatMs}),
-          ambient: {
-            env: async name => env[name],
-            fileExists: async () => false,
-          },
-        },
-      });
-      const serving = await serve(
-        gateway,
-        {clients: paths.socket, boxes: paths.gatewaySocket},
-        {
-          authenticator,
-          log,
-          ...(options.tcp === true
-            ? {tcp: {address: 'http://127.0.0.1:0'}}
-            : {}),
-        },
-      );
-      return {gateway, serving};
-    };
+    const reopen = () =>
+      serveGateway({paths, driver, authenticator, log, env, options});
     // What is opened is closed again if what follows fails.
-    let current: {gateway: FleetGateway; serving: Serving} | undefined;
+    let current: Served | undefined;
     try {
       current = await reopen();
       return new TestGateway(

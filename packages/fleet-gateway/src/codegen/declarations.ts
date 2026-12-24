@@ -96,7 +96,7 @@ function signature(
   typeNames: ReadonlyMap<string, string>,
 ): string {
   const input = typeNames.get(method.input.typeName) as string;
-  const output = typeNames.get(method.output.typeName) as string;
+  const answer = typeNames.get(method.output.typeName) as string;
   const streamsIn =
     method.methodKind === 'client_streaming' ||
     method.methodKind === 'bidi_streaming';
@@ -104,10 +104,12 @@ function signature(
     method.methodKind === 'server_streaming' ||
     method.methodKind === 'bidi_streaming';
   // A request with nothing in it need not be given.
+  const optional = method.input.fields.length === 0 ? '?' : '';
   const parameter = streamsIn
     ? `requests: Iterable<${input}> | AsyncIterable<${input}>`
-    : `request${method.input.fields.length === 0 ? '?' : ''}: ${input}`;
-  return `${method.localName}(${parameter}): ${streamsOut ? `AsyncIterable<${output}>` : `Promise<${output}>`}`;
+    : `request${optional}: ${input}`;
+  const result = streamsOut ? `AsyncIterable<${answer}>` : `Promise<${answer}>`;
+  return `${method.localName}(${parameter}): ${result}`;
 }
 
 function message(
@@ -117,25 +119,33 @@ function message(
   const name = typeNames.get(desc.typeName) as string;
   const fields = desc.fields
     .filter(field => field.oneof === undefined)
-    .flatMap(field => [
-      ...doc(fieldComment(field), '  '),
-      `  ${field.jsonName}${hasPresence(field) ? '?' : ''}: ${fieldType(field, typeNames)}`,
-    ]);
+    .flatMap(field => property(field, typeNames));
   const lines = doc(comment(desc), '');
   if (desc.oneofs.length === 0) {
     return fields.length === 0
       ? [...lines, `export interface ${name} {}`]
       : [...lines, `export interface ${name} {`, ...fields, '}'];
   }
-  lines.push(
-    `export type ${name} = ${fields.length > 0 ? `{\n${fields.join('\n')}\n} & ` : ''}(`,
-  );
+  const common = fields.length === 0 ? '' : `{\n${fields.join('\n')}\n} & `;
+  lines.push(`export type ${name} = ${common}(`);
   desc.oneofs.forEach((oneof, i) => {
     if (i > 0) lines.push(') & (');
     lines.push(...oneofAlternatives(oneof, typeNames));
   });
   lines.push(')');
   return lines;
+}
+
+/** A field as its message's plain object has it, after its comment. */
+function property(
+  field: DescField,
+  typeNames: ReadonlyMap<string, string>,
+): string[] {
+  const optional = hasPresence(field) ? '?' : '';
+  return [
+    ...doc(fieldComment(field), '  '),
+    `  ${field.jsonName}${optional}: ${fieldType(field, typeNames)}`,
+  ];
 }
 
 /**
@@ -146,54 +156,60 @@ function oneofAlternatives(
   oneof: DescOneof,
   typeNames: ReadonlyMap<string, string>,
 ): string[] {
-  const lines =
-    comment(oneof) === ''
-      ? []
-      : comment(oneof)
-          .split('\n')
-          .map(line => `  // ${line}`);
-  for (const field of oneof.fields) {
-    const others = oneof.fields
-      .filter(other => other !== field)
-      .map(other => `${other.jsonName}?: never`);
-    const about = fieldComment(field);
-    const given = `${field.jsonName}: ${fieldType(field, typeNames)}`;
-    if (about.includes('\n')) {
-      lines.push(
-        '  | {',
-        ...doc(about, '      '),
-        `      ${given}`,
-        ...others.map(other => `      ${other}`),
-        '    }',
-      );
-    } else {
-      lines.push(
-        `  | { ${about === '' ? '' : `/** ${about} */ `}${[given, ...others].join('; ')} }`,
-      );
-    }
+  const about = comment(oneof);
+  const heading = about === '' ? [] : about.split('\n');
+  const none = oneof.fields.map(notGiven).join('; ');
+  return [
+    ...heading.map(line => `  // ${line}`),
+    ...oneof.fields.flatMap(field => alternative(oneof, field, typeNames)),
+    `  | { ${none} }`,
+  ];
+}
+
+/** The alternative of `oneof` with `field` given, and its others not. */
+function alternative(
+  oneof: DescOneof,
+  field: DescField,
+  typeNames: ReadonlyMap<string, string>,
+): string[] {
+  const others = oneof.fields.filter(other => other !== field);
+  const properties = [
+    `${field.jsonName}: ${fieldType(field, typeNames)}`,
+    ...others.map(notGiven),
+  ];
+  const about = fieldComment(field);
+  if (about.includes('\n')) {
+    return [
+      '  | {',
+      ...doc(about, '      '),
+      ...properties.map(line => `      ${line}`),
+      '    }',
+    ];
   }
-  lines.push(
-    `  | { ${oneof.fields.map(field => `${field.jsonName}?: never`).join('; ')} }`,
-  );
-  return lines;
+  const note = about === '' ? '' : `/** ${about} */ `;
+  return [`  | { ${note}${properties.join('; ')} }`];
+}
+
+/** A oneof's field, in an alternative without it. */
+function notGiven(field: DescField): string {
+  return `${field.jsonName}?: never`;
 }
 
 function enumeration(
   desc: DescEnum,
   typeNames: ReadonlyMap<string, string>,
 ): string[] {
-  const values = desc.values
+  const name = typeNames.get(desc.typeName) as string;
+  const union = desc.values.map(value => `'${value.name}'`).join(' | ');
+  const explained = desc.values
     .filter(value => comment(value) !== '')
     .map(
       value => `- \`'${value.name}'\`: ${comment(value).replace(/\n/gu, ' ')}`,
     );
-  const about = [comment(desc), values.join('\n')]
+  const about = [comment(desc), ...explained]
     .filter(part => part !== '')
     .join('\n');
-  return [
-    ...doc(about, ''),
-    `export type ${typeNames.get(desc.typeName) as string} = ${desc.values.map(value => `'${value.name}'`).join(' | ')}`,
-  ];
+  return [...doc(about, ''), `export type ${name} = ${union}`];
 }
 
 /** A field's type, as its plain object has it. */
@@ -246,15 +262,23 @@ function messageType(
     case 'duration':
       return 'number';
     case 'json':
-      return desc.typeName === 'google.protobuf.Struct'
-        ? '{ [key: string]: unknown }'
-        : desc.typeName === 'google.protobuf.ListValue'
-          ? 'unknown[]'
-          : 'unknown';
+      return jsonType(desc);
     case 'wrapper':
       return scalarType((desc.fields[0] as DescField).scalar as ScalarType);
     default:
       return typeNames.get(desc.typeName) as string;
+  }
+}
+
+/** The type of one of the messages that are JSON. */
+function jsonType(desc: DescMessage): string {
+  switch (desc.typeName) {
+    case 'google.protobuf.Struct':
+      return '{ [key: string]: unknown }';
+    case 'google.protobuf.ListValue':
+      return 'unknown[]';
+    default:
+      return 'unknown';
   }
 }
 
@@ -356,34 +380,33 @@ const TAKEN = new Set([
 function namesOf(
   types: ReadonlyArray<DescMessage | DescEnum>,
 ): Map<string, string> {
-  const own = (desc: DescMessage | DescEnum): string => {
-    const parts: string[] = [];
-    for (
-      let at: DescMessage | DescEnum | undefined = desc;
-      at !== undefined;
-      at = at.parent
-    ) {
-      parts.unshift(at.name);
-    }
-    return parts.join('_');
-  };
   const counts = new Map<string, number>();
   for (const type of types) {
-    counts.set(own(type), (counts.get(own(type)) ?? 0) + 1);
+    const name = nestedName(type);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   return new Map(
     types.map(type => {
-      const name = own(type);
-      if ((counts.get(name) ?? 0) === 1 && !TAKEN.has(name)) {
-        return [type.typeName, name];
-      }
-      const prefix = type.file.proto.package
-        .split('.')
-        .map(part => part.replace(/^[a-z]/u, letter => letter.toUpperCase()))
-        .join('');
+      const name = nestedName(type);
+      const isItsOwn = counts.get(name) === 1 && !TAKEN.has(name);
+      const prefix = isItsOwn ? '' : pascalCase(type.file.proto.package);
       return [type.typeName, `${prefix}${name}`];
     }),
   );
+}
+
+/** A type's name after its parents', `Outer_Inner`. */
+function nestedName(desc: DescMessage | DescEnum): string {
+  const {name, parent} = desc;
+  return parent === undefined ? name : `${nestedName(parent)}_${name}`;
+}
+
+/** A dotted name's parts as one, each capitalized: `notes.v1` as `NotesV1`. */
+export function pascalCase(dotted: string): string {
+  return dotted
+    .split('.')
+    .map(part => part.replace(/^[a-z]/u, letter => letter.toUpperCase()))
+    .join('');
 }
 
 /** A descriptor's leading comment, as the schema has it, its lines trimmed. */

@@ -63,18 +63,20 @@ export function wellKnown(desc: DescMessage): WellKnown | undefined {
   }
 }
 
+const LONGS: ReadonlySet<ScalarType> = new Set([
+  ScalarType.INT64,
+  ScalarType.UINT64,
+  ScalarType.SINT64,
+  ScalarType.FIXED64,
+  ScalarType.SFIXED64,
+]);
+
 /**
  * Whether a scalar is a 64-bit integer, a `bigint` in protobuf-es and a
  * `number` when plain.
  */
 export function isLong(scalar: ScalarType): boolean {
-  return (
-    scalar === ScalarType.INT64 ||
-    scalar === ScalarType.UINT64 ||
-    scalar === ScalarType.SINT64 ||
-    scalar === ScalarType.FIXED64 ||
-    scalar === ScalarType.SFIXED64
-  );
+  return LONGS.has(scalar);
 }
 
 /**
@@ -264,9 +266,8 @@ function enumIn(desc: DescEnum, value: unknown, at: string): number {
   if (typeof value === 'number') return value;
   const found = desc.values.find(each => each.name === value);
   if (found === undefined) {
-    throw new TypeError(
-      `${at}: is one of ${desc.values.map(each => `'${each.name}'`).join(', ')}`,
-    );
+    const names = desc.values.map(each => `'${each.name}'`);
+    throw new TypeError(`${at}: is one of ${names.join(', ')}`);
   }
   return found.number;
 }
@@ -279,13 +280,8 @@ function messageIn(
 ): unknown {
   switch (wellKnown(desc)) {
     case 'date': {
-      const date =
-        value instanceof Date
-          ? value
-          : typeof value === 'string'
-            ? new Date(value)
-            : undefined;
-      if (date === undefined || Number.isNaN(date.getTime())) {
+      const date = typeof value === 'string' ? new Date(value) : value;
+      if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
         throw new TypeError(`${at}: is a Date`);
       }
       return timestampFromDate(date);

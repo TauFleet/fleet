@@ -30,35 +30,17 @@
  *   its lineage as the gateway knows them (docs/fleet-gateway/fleet.md).
  *
  * Nothing else is taken on either, and what a caller says of fleet's own,
- * in its `fleet-` headers, is said again by the gateway alone.
+ * in its `fleet-` headers, is said again by the gateway alone. A call is
+ * routed in ./calls.ts, a tunnel taken in ./tunnels.ts, each once its caller
+ * is found (./callers.ts).
  * @module @sleepymug/fleet-gateway/http/server
  */
 
 import {mkdir} from 'node:fs/promises';
 import {dirname} from 'node:path';
-import {
-  Code,
-  ConnectError,
-  createContextValues,
-  type ConnectRouter,
-  type Interceptor,
-} from '@connectrpc/connect';
-import {connectNodeAdapter} from '@connectrpc/connect-node';
-import {Box} from '@sleepymug/fleet-protocol/box';
+import {Code, ConnectError} from '@connectrpc/connect';
 import {BOX_LAYOUT} from '@sleepymug/fleet-protocol/layout';
 import {
-  HEADERS,
-  HELPER_PROTOCOL,
-  routeOf,
-  tokenOf,
-  TUNNEL_PATH,
-  TUNNEL_PROTOCOL,
-  type TunnelKind,
-} from '@sleepymug/fleet-protocol/wire';
-import {Reason} from '@sleepymug/fleet-protocol/gateway';
-import {FLEET_TAU_SERVICE as TAU_SERVICE} from '@sleepymug/tau/fleet';
-import {
-  forward,
   listen,
   refuse,
   type Listener,
@@ -66,19 +48,11 @@ import {
   type Response,
   type TunnelRequest,
 } from '@sleepymug/fleet-protocol/net';
-import {tauRoutes} from '../api/tau.ts';
 import type {Authenticator} from '../auth/authenticator.ts';
-import {PRINCIPAL, type Principal, type User} from '../auth/principal.ts';
-import {boxesRoutes} from '../api/boxes.ts';
-import {capsRoutes} from '../api/caps.ts';
-import {imagesRoutes} from '../api/images.ts';
-import {modelsRoutes} from '../api/models.ts';
-import {servicesRoutes} from '../api/services.ts';
-import {TERMINAL_BOX, terminalRoutes} from '../api/terminal.ts';
-import {reasonOf} from '../failure.ts';
-import type {FleetGateway} from '../gateway.ts';
-import {messageOf} from '../util/error.ts';
-import {messages} from './messages.ts';
+import type {BoxSockets, FleetGateway} from '../gateway.ts';
+import {Callers} from './callers.ts';
+import {Calls} from './calls.ts';
+import {Tunnels} from './tunnels.ts';
 
 /** Where the gateway listens. */
 export interface Sockets {
@@ -121,219 +95,24 @@ export async function serve(
   sockets: Sockets,
   {authenticator, tcp: tcpOptions, log = () => {}}: ServeOptions,
 ): Promise<Serving> {
-  // A failure that is no ConnectError is the gateway's own bug, which its
-  // caller sees only as internal.
-  const interceptors: Interceptor[] = [
-    next => async req => {
-      try {
-        return await next(req);
-      } catch (error) {
-        if (!(error instanceof ConnectError)) {
-          log(
-            `${req.method.name} failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
-          );
-        }
-        throw error;
-      }
+  const callers = new Callers(gateway, authenticator, log);
+  const calls = new Calls(gateway, callers, log);
+  const tunnels = new Tunnels(gateway, callers, log);
+  const toClients = {
+    request: (req: Request, res: Response): void => {
+      void calls.fromClients(req, res);
     },
-  ];
-  // Each call's principal, found before it is routed.
-  const principals = new WeakMap<Request, Principal>();
-  const api = connectNodeAdapter({
-    interceptors,
-    contextValues: req =>
-      createContextValues().set(PRINCIPAL, principals.get(req as Request)),
-    routes: (router: ConnectRouter) => {
-      boxesRoutes(gateway)(router);
-      imagesRoutes(gateway)(router);
-      servicesRoutes(gateway)(router);
-      modelsRoutes(gateway)(router);
-      capsRoutes(gateway)(router);
+    tunnel: (request: TunnelRequest): void => {
+      void tunnels.fromClients(request);
     },
-  });
-  // A terminal's box, from its call's path, which the adapter is given
-  // without it.
-  const terminalBoxes = new WeakMap<Request, string>();
-  const terminals = connectNodeAdapter({
-    interceptors,
-    routes: terminalRoutes(gateway),
-    contextValues: req =>
-      createContextValues()
-        .set(TERMINAL_BOX, terminalBoxes.get(req as Request) ?? '')
-        .set(PRINCIPAL, principals.get(req as Request)),
-  });
-  // The gateway's own service, `tau`, each call as its principal's.
-  const tau = connectNodeAdapter({
-    interceptors,
-    routes: tauRoutes(gateway),
-    contextValues: req =>
-      createContextValues().set(PRINCIPAL, principals.get(req as Request)),
-  });
-  /**
-   * A call of `principal`'s, routed: a service's, which needs its `call`, as
-   * the box's for a box; and, for one holding `fleet:call`, the models, a
-   * terminal, the gateway's API, or a box's.
-   */
-  const route = (principal: Principal, req: Request, res: Response): void => {
-    const to = routeOf(req.url ?? '');
-    principals.set(req, principal);
-    if (to !== undefined && to.kind !== 'service') {
-      try {
-        gateway.needOwn(principal, 'call', "calling the gateway's API");
-      } catch (error) {
-        if (to.kind === 'models') {
-          // Refused as the models' wire has it.
-          messages(
-            gateway,
-            () => {
-              throw error;
-            },
-            to.path,
-            req,
-            res,
-            log,
-          );
-        } else {
-          refuse(req, res, ConnectError.from(error));
-        }
-        return;
-      }
-    }
-    if (to?.kind === 'service') {
-      if (to.name === TAU_SERVICE) {
-        req.url = to.path;
-        tau(req, res);
-        return;
-      }
-      toService(gateway, principal, to.name, to.path, req, res);
-      return;
-    }
-    if (to?.kind === 'models') {
-      messages(gateway, () => principal, to.path, req, res, log);
-      return;
-    }
-    if (to === undefined) {
-      refuse(
-        req,
-        res,
-        new ConnectError(
-          `fleet: nothing is at ${req.url ?? ''}`,
-          Code.NotFound,
-        ),
-      );
-      return;
-    }
-    if (to.kind === 'gateway') {
-      api(req, res);
-      return;
-    }
-    if (to.path === TERMINAL_PATH) {
-      terminalBoxes.set(req, to.box);
-      req.url = to.path;
-      terminals(req, res);
-      return;
-    }
-    toBox(gateway, principal, to.box, to.path, req, res);
   };
-  /**
-   * The principal of a call, or a tunnel, as it says: undefined, refused
-   * `unauthenticated`; an authenticator that fails is logged, its failure
-   * no caller's to see.
-   */
-  const findPrincipal = async (
-    authorization: string | undefined,
-  ): Promise<Principal | undefined> => {
-    try {
-      const user = await principalFor(authenticator, authorization);
-      if (user === undefined) return undefined;
-      await gateway.caps.know(user.id, await authenticator.admin());
-      return {id: user.id};
-    } catch (error) {
-      log(`could not authenticate: ${messageOf(error)}`);
-      throw new ConnectError(
-        'fleet: the gateway could not authenticate the call',
-        Code.Internal,
-      );
-    }
-  };
-  /** A client's call, on the socket, or over TCP, saying a user's token. */
-  const fromClients = (req: Request, res: Response): void => {
-    void (async () => {
-      try {
-        const principal = await findPrincipal(req.headers.authorization);
-        if (principal !== undefined) {
-          route(principal, req, res);
-          return;
-        }
-        const to = routeOf(req.url ?? '');
-        if (to?.kind === 'models') {
-          // Refused as the models' wire has it.
-          messages(
-            gateway,
-            () => {
-              throw unauthenticated();
-            },
-            to.path,
-            req,
-            res,
-            log,
-          );
-          return;
-        }
-        refuse(req, res, unauthenticated());
-      } catch (error) {
-        refuse(req, res, internal(error, log));
-      }
-    })();
-  };
-  /**
-   * A call on box `id`'s own socket, the box's, whatever it says of a token:
-   * the socket says the box.
-   */
-  const fromBox = (id: string, req: Request, res: Response): void => {
-    let principal: Principal;
-    try {
-      principal = gateway.principalOfBox(id);
-    } catch (error) {
-      refuse(req, res, ConnectError.from(error));
-      return;
-    }
-    route(principal, req, res);
-  };
-  /** A service's server's tunnel, as its principal's. */
-  const tunnelOf = (request: TunnelRequest): void => {
-    void (async () => {
-      try {
-        const principal = await findPrincipal(request.headers.authorization);
-        if (principal === undefined) {
-          request.refuse(
-            statusOf(Code.Unauthenticated),
-            unauthenticated().message,
-          );
-          return;
-        }
-        await serviceTunnel(gateway, principal, request, log);
-      } catch (error) {
-        const refusal = internal(error, log);
-        request.refuse(statusOf(refusal.code), refusal.message);
-      }
-    })();
-  };
-  const clients = await listen(sockets.clients, {
-    mode: 0o600,
-    request: fromClients,
-    tunnel: tunnelOf,
-  });
+  const clients = await listen(sockets.clients, {mode: 0o600, ...toClients});
   let tcp: Listener | undefined;
   try {
-    tcp =
-      tcpOptions === undefined
-        ? undefined
-        : await listen(tcpOptions.address, {
-            request: fromClients,
-            tunnel: tunnelOf,
-            ...(tcpOptions.tls === undefined ? {} : {tls: tcpOptions.tls}),
-          });
+    if (tcpOptions !== undefined) {
+      const {address, tls} = tcpOptions;
+      tcp = await listen(address, {...toClients, tls});
+    }
   } catch (error) {
     await clients.close();
     throw error;
@@ -345,18 +124,9 @@ export async function serve(
     // folder the box mounts.
     boxes = await listen(sockets.boxes, {
       mode: 0o666,
-      request: (req, res) => {
-        refuse(
-          req,
-          res,
-          new ConnectError(
-            `fleet: a box's programs reach the gateway on its own socket, ${BOX_LAYOUT.socket}`,
-            Code.NotFound,
-          ),
-        );
-      },
+      request: refuseOnHelpers,
       tunnel: request => {
-        boxTunnel(gateway, request, log);
+        tunnels.fromBoxes(request);
       },
     });
   } catch (error) {
@@ -364,258 +134,64 @@ export async function serve(
     await tcp?.close();
     throw error;
   }
-  // Each box's own, which anyone in the box may open, since the box is its
-  // own; it takes no tunnel, so no box serves a service.
-  const own = new Map<string, Listener>();
-  const stop = await gateway.serveSockets({
-    open: async (id, path) => {
-      own.set(
-        id,
-        await listen(path, {
-          mode: 0o666,
-          request: (req, res) => {
-            fromBox(id, req, res);
-          },
-        }),
-      );
-    },
-    close: async id => {
-      const listener = own.get(id);
-      own.delete(id);
-      await listener?.close();
-    },
-  });
+  const own = new OwnSockets(calls);
+  const stop = await gateway.serveSockets(own);
   return {
     tcp: tcp?.address,
     close: async () => {
       stop();
       await Promise.allSettled([
         clients.close(),
-        ...(tcp === undefined ? [] : [tcp.close()]),
+        tcp?.close(),
         boxes.close(),
-        ...[...own.values()].map(listener => listener.close()),
+        own.closeAll(),
       ]);
-      own.clear();
     },
   };
 }
 
-/** The path of `Box.Terminal` in a box's API. */
-const TERMINAL_PATH = `/${Box.typeName}/${Box.method.terminal.name}`;
-
-/** Whether a header is fleet's own, which only the gateway says. */
-function fleets(name: string): boolean {
-  return name.startsWith('fleet-');
-}
-
-/**
- * Who a client's call is from: the user its bearer token is of, if the
- * authenticator knows it; undefined, for no token, a token none is of, or an
- * authorization that says no bearer token.
- */
-async function principalFor(
-  authenticator: Authenticator,
-  authorization: string | undefined,
-): Promise<User | undefined> {
-  const token = tokenOf(authorization);
-  return token === '' ? undefined : await authenticator.authenticate(token);
-}
-
-/**
- * What a caller is told of a failure the gateway did not mean: a ConnectError
- * as it is; anything else, its own bug, logged, and said to be internal alone.
- */
-function internal(
-  error: unknown,
-  log: (message: string) => void,
-): ConnectError {
-  if (error instanceof ConnectError) return error;
-  log(
-    `a call failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
-  );
-  return new ConnectError('fleet: the gateway failed', Code.Internal);
-}
-
-/** Why a call with no principal is refused, and what it is to say. */
-function unauthenticated(): ConnectError {
-  return new ConnectError(
-    "fleet: the call says no user's token: say one as its bearer, made with `fleet-gateway token create`, or `fleet-gateway init`",
-    Code.Unauthenticated,
+/** Refuse a call on the socket of the boxes' helpers, which takes none. */
+function refuseOnHelpers(req: Request, res: Response): void {
+  refuse(
+    req,
+    res,
+    new ConnectError(
+      `fleet: a box's programs reach the gateway on its own socket, ${BOX_LAYOUT.socket}`,
+      Code.NotFound,
+    ),
   );
 }
 
 /**
- * A call of service `name`, at `path` in it, as `principal`'s, which holds its
- * `call`: its user's own, else the public one; carried to its server, told
- * who calls, and the caps it holds of the service.
+ * Each box's own socket, which anyone in the box may open, since the box is
+ * its own; it takes no tunnel, so no box serves a service.
  */
-function toService(
-  gateway: FleetGateway,
-  principal: Principal,
-  name: string,
-  path: string,
-  req: Request,
-  res: Response,
-): void {
-  try {
-    const {registration, caller} = gateway.serviceFor(name, principal);
-    // A token the call says is no server's to see.
-    forward(req, res, registration.upstream, {
-      path,
-      drop: name => fleets(name) || name === 'authorization',
-      headers: {[HEADERS.caller]: caller},
+class OwnSockets implements BoxSockets {
+  /** Each socket served, by its box's id. */
+  private readonly listeners = new Map<string, Listener>();
+
+  constructor(private readonly calls: Calls) {}
+
+  async open(id: string, path: string): Promise<void> {
+    const listener = await listen(path, {
+      mode: 0o666,
+      request: (req, res) => {
+        this.calls.fromBox(id, req, res);
+      },
     });
-  } catch (error) {
-    refuse(req, res, ConnectError.from(error));
+    this.listeners.set(id, listener);
   }
-}
 
-/**
- * A call of a box's API, carried to its helper: the box must be one its
- * principal reaches, and started, which the call does not do.
- */
-function toBox(
-  gateway: FleetGateway,
-  principal: Principal,
-  box: string,
-  path: string,
-  req: Request,
-  res: Response,
-): void {
-  try {
-    forward(req, res, gateway.boxFor(box, principal).started().upstream, {
-      path,
-      drop: name => fleets(name) || name === 'authorization',
-    });
-  } catch (error) {
-    refuse(req, res, ConnectError.from(error));
+  async close(id: string): Promise<void> {
+    const listener = this.listeners.get(id);
+    this.listeners.delete(id);
+    await listener?.close();
   }
-}
 
-/**
- * A service's server's tunnel, on the clients' socket, or over TCP, naming
- * the service, its spec and its id, if it has one: served as its principal's,
- * a private service's name its user's alone; a public service, a holder's of
- * `fleet:services.public`.
- */
-async function serviceTunnel(
-  gateway: FleetGateway,
-  principal: Principal,
-  request: TunnelRequest,
-  log: (message: string) => void,
-): Promise<void> {
-  if (!isTunnel(request, 'service')) {
-    request.refuse(
-      400,
-      `fleet: a service's tunnel is a WebSocket at ${TUNNEL_PATH}, its subprotocol ${TUNNEL_PROTOCOL}, naming the service and its spec`,
-    );
-    return;
-  }
-  const name = String(request.headers[HEADERS.service] ?? '');
-  try {
-    const spec = await gateway.specForTunnel(
-      name,
-      String(request.headers[HEADERS.spec] ?? ''),
-    );
-    if (spec.public) {
-      gateway.needOwn(principal, 'publicServices', 'serving a public service');
-    }
-    const id = request.headers[HEADERS.serviceId];
-    await gateway.register(
-      spec,
-      id === undefined ? undefined : String(id),
-      principal.id,
-      () => request.accept(TUNNEL_PROTOCOL),
-    );
-  } catch (error) {
-    const reason = reasonOf(error);
-    const status = error instanceof ConnectError ? statusOf(error.code) : 500;
-    if (status === 500) {
-      log(`could not take the tunnel of ${name}: ${messageOf(error)}`);
-    }
-    request.refuse(
-      status,
-      messageOf(error),
-      reason === undefined ? {} : {[HEADERS.reason]: Reason[reason]},
-    );
-  }
-}
-
-/** A box's helper's tunnel, on the boxes' socket, saying its box's token. */
-function boxTunnel(
-  gateway: FleetGateway,
-  request: TunnelRequest,
-  log: (message: string) => void,
-): void {
-  const box = gateway.boxOfToken(tokenOf(request.headers.authorization));
-  if (!isTunnel(request, 'box')) {
-    request.refuse(
-      400,
-      `fleet: a box's tunnel is a WebSocket at ${TUNNEL_PATH}, its subprotocol ${TUNNEL_PROTOCOL}, saying its box's token`,
-    );
-    return;
-  }
-  if (request.headers[HEADERS.helperProtocol] !== String(HELPER_PROTOCOL)) {
-    request.refuse(
-      426,
-      `fleet: the box's helper speaks version ${String(request.headers[HEADERS.helperProtocol] ?? 'none')}, not ${HELPER_PROTOCOL}: make the box from a newer image`,
-    );
-    return;
-  }
-  if (box === undefined) {
-    request.refuse(
-      404,
-      'fleet: no box known here has the token the tunnel says',
-      {[HEADERS.reason]: Reason[Reason.NO_BOX]},
-    );
-    return;
-  }
-  try {
-    gateway.attachHelper(box, request.accept(TUNNEL_PROTOCOL));
-  } catch (error) {
-    log(`could not take the tunnel of ${box}: ${messageOf(error)}`);
-    request.refuse(500, messageOf(error));
-  }
-}
-
-/**
- * Whether `request` asks for a tunnel of `kind`, at fleet's path, speaking
- * fleet's subprotocol.
- */
-function isTunnel(request: TunnelRequest, kind: TunnelKind): boolean {
-  return (
-    request.path === TUNNEL_PATH &&
-    request.headers[HEADERS.tunnel] === kind &&
-    request.protocols.includes(TUNNEL_PROTOCOL)
-  );
-}
-
-/** The HTTP status of a refused tunnel, by its error's code. */
-function statusOf(code: Code): number {
-  switch (code) {
-    case Code.InvalidArgument:
-    case Code.OutOfRange:
-      return 400;
-    case Code.Unauthenticated:
-      return 401;
-    case Code.PermissionDenied:
-      return 403;
-    case Code.NotFound:
-      return 404;
-    case Code.AlreadyExists:
-    case Code.Aborted:
-      return 409;
-    case Code.FailedPrecondition:
-      return 412;
-    case Code.ResourceExhausted:
-      return 429;
-    case Code.Unimplemented:
-      return 501;
-    case Code.Unavailable:
-      return 503;
-    case Code.DeadlineExceeded:
-      return 504;
-    default:
-      return 500;
+  /** Stop serving every one. */
+  async closeAll(): Promise<void> {
+    const listeners = [...this.listeners.values()];
+    await Promise.allSettled(listeners.map(listener => listener.close()));
+    this.listeners.clear();
   }
 }

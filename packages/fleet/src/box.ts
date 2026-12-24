@@ -101,29 +101,7 @@ export class FleetBox {
   watch(listener: BoxListener): () => void {
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, this.closing]);
-    void (async () => {
-      for (let pause = 100; !signal.aborted;) {
-        try {
-          for await (const {state} of this.boxes.watch(
-            {box: this.id},
-            {signal},
-          )) {
-            listener(state);
-            pause = 100;
-          }
-          if (!signal.aborted) listener('removed');
-          return;
-        } catch (error) {
-          if (signal.aborted) return;
-          if (gone(error)) {
-            listener('removed');
-            return;
-          }
-        }
-        await sleep(pause, signal);
-        pause = Math.min(pause * 2, 2000);
-      }
-    })();
+    void this.follow(listener, signal);
     return () => {
       controller.abort();
     };
@@ -139,9 +117,7 @@ export class FleetBox {
   ): Promise<ExecResponse> {
     return this.api.exec({
       program: {argv, cwd: cwd ?? '/', env: env ?? {}},
-      ...(stdin === undefined
-        ? {}
-        : {stdin: typeof stdin === 'string' ? Buffer.from(stdin) : stdin}),
+      stdin: typeof stdin === 'string' ? Buffer.from(stdin) : stdin,
     });
   }
 
@@ -152,14 +128,9 @@ export class FleetBox {
   async output(argv: string[], options: ExecOptions = {}): Promise<string> {
     const {exit, stdout, stderr} = await this.exec(argv, options);
     if (exit?.code !== 0) {
-      const how =
-        exit?.signal !== undefined && exit.signal !== ''
-          ? `was ended by ${exit.signal}`
-          : `exited with ${String(exit?.code)}`;
       const said = Buffer.from(stderr).toString().trim();
-      throw new Error(
-        `fleet: ${argv[0] ?? ''} in ${this.id} ${how}${said === '' ? '' : `: ${said}`}`,
-      );
+      const failure = `fleet: ${argv[0] ?? ''} in ${this.id} ${endOf(exit)}`;
+      throw new Error(said === '' ? failure : `${failure}: ${said}`);
     }
     return Buffer.from(stdout).toString();
   }
@@ -182,7 +153,8 @@ export class FleetBox {
    * file into it under its own name.
    */
   async putPath(from: string, to: string): Promise<void> {
-    if ((await lstat(from)).isDirectory()) {
+    const stats = await lstat(from);
+    if (stats.isDirectory()) {
       await this.put(packTree(from), to);
       return;
     }
@@ -232,6 +204,45 @@ export class FleetBox {
       });
     }
   }
+
+  /**
+   * Tell `listener` the box's state until it is gone or `signal` aborts, the
+   * watch taken again, after a pause, as it is lost.
+   */
+  private async follow(
+    listener: BoxListener,
+    signal: AbortSignal,
+  ): Promise<void> {
+    for (let pause = 100; !signal.aborted;) {
+      try {
+        for await (const {state} of this.boxes.watch(
+          {box: this.id},
+          {signal},
+        )) {
+          listener(state);
+          pause = 100;
+        }
+        if (!signal.aborted) listener('removed');
+        return;
+      } catch (error) {
+        if (signal.aborted) return;
+        if (gone(error)) {
+          listener('removed');
+          return;
+        }
+      }
+      await sleep(pause, signal);
+      pause = Math.min(pause * 2, 2000);
+    }
+  }
+}
+
+/** How a program that failed ended, as told after its name. */
+function endOf(exit: ExecResponse['exit']): string {
+  const signal = exit?.signal ?? '';
+  return signal === ''
+    ? `exited with ${String(exit?.code)}`
+    : `was ended by ${signal}`;
 }
 
 /**

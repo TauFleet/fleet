@@ -38,6 +38,7 @@ import {
   HELPER_ENTRY,
   TOKEN_VARIABLE,
 } from '@sleepymug/fleet-protocol/layout';
+import {messageOf} from '../util/error.ts';
 import {DockerEngine} from './docker-engine.ts';
 import type {
   BoxDriver,
@@ -342,9 +343,8 @@ export class DockerDriver implements BoxDriver {
     await pipeline(Readable.from(input), child.stdin).catch(() => {});
     const code = await closed;
     if (code !== 0) {
-      throw new Error(
-        `fleet: docker ${args[0]} failed: ${stderr.trim() || `exit ${String(code)}`}`,
-      );
+      const why = stderr.trim() || `exit ${String(code)}`;
+      throw new Error(`fleet: docker ${args[0]} failed: ${why}`);
     }
   }
 
@@ -413,11 +413,6 @@ async function* helperEntries(helper: string): AsyncGenerator<WriteEntry> {
 function platformOf(found: string): BoxPlatform {
   const [os = '', arch = ''] = found.trim().split(' ');
   return {os, arch: NODE_ARCH[arch] ?? arch};
-}
-
-/** An error's message, as the Docker CLI said it. */
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /**

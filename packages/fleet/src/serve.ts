@@ -14,7 +14,11 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {createServer} from 'node:http2';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {create, type DescService} from '@bufbuild/protobuf';
+import {
+  create,
+  type DescService,
+  type MessageInitShape,
+} from '@bufbuild/protobuf';
 import type {FileDescriptorSet} from '@bufbuild/protobuf/wkt';
 import type {Client, ConnectRouter} from '@connectrpc/connect';
 import {connectNodeAdapter} from '@connectrpc/connect-node';
@@ -23,6 +27,8 @@ import {
   CapClassSchema,
   Reason,
   type Services,
+  type StageServiceRequestSchema,
+  type UploadPackageRequest,
   UploadPackageRequestSchema,
 } from '@sleepymug/fleet-protocol/gateway';
 import {
@@ -166,37 +172,8 @@ export async function serveService(
     definition.package === undefined
       ? undefined
       : await stage(definition.package);
-  const request = {
-    name: definition.name,
-    description: definition.description,
-    schema: definition.schema,
-    services: definition.services.map(service =>
-      typeof service === 'string' ? service : service.typeName,
-    ),
-    package: staged?.digest ?? '',
-    env: definition.env ?? {},
-    commands: definition.commands ?? {},
-    client: definition.client ?? '',
-    public: definition.public ?? false,
-    caps: capClasses({[CALL_CAP]: DEFAULT_CALL, ...definition.caps}),
-  };
-  const register = async (): Promise<string> => {
-    const {spec, upload} = await services.stage(request);
-    if (upload && staged !== undefined) {
-      async function* parts() {
-        yield create(UploadPackageRequestSchema, {
-          part: {case: 'digest', value: staged?.digest ?? ''},
-        });
-        for await (const chunk of packTree(staged?.dir ?? '')) {
-          yield create(UploadPackageRequestSchema, {
-            part: {case: 'chunk', value: chunk},
-          });
-        }
-      }
-      await services.upload(parts());
-    }
-    return spec;
-  };
+  const request = specOf(definition, staged?.digest ?? '');
+  const register = (): Promise<string> => stageSpec(services, request, staged);
   let spec = await register();
   const server = createServer(connectNodeAdapter({routes: definition.routes}));
   server.on('sessionError', () => {});
@@ -207,33 +184,15 @@ export async function serveService(
         address,
         path: TUNNEL_PATH,
         protocol: TUNNEL_PROTOCOL,
-        headers: {
-          ...(token === undefined ? {} : {authorization: `Bearer ${token}`}),
-          [HEADERS.tunnel]: 'service',
-          [HEADERS.service]: definition.name,
-          [HEADERS.spec]: spec,
-          ...(id === undefined ? {} : {[HEADERS.serviceId]: id}),
-        },
+        headers: tunnelHeaders({name: definition.name, id, spec, token}),
         server,
       }),
     // Another server serving the name is not waited out.
-    fatal: error =>
-      error instanceof TunnelRefused &&
-      error.headers[HEADERS.reason] === Reason[Reason.NAME_TAKEN],
+    fatal: isNameTaken,
     // A gateway that lost the spec or the package, as one started afresh, is
     // given them again.
     recover: async error => {
-      const reason =
-        error instanceof TunnelRefused
-          ? error.headers[HEADERS.reason]
-          : undefined;
-      if (
-        reason === Reason[Reason.UNKNOWN_SPEC] ||
-        reason === Reason[Reason.NO_PACKAGE] ||
-        !(error instanceof TunnelRefused)
-      ) {
-        spec = await register();
-      }
+      if (needsSpec(error)) spec = await register();
     },
   });
   try {
@@ -256,12 +215,111 @@ export async function serveService(
   };
 }
 
+/** A service's spec, as the gateway is given it; `digest`, its package's. */
+function specOf(
+  definition: ServiceDefinition,
+  digest: string,
+): MessageInitShape<typeof StageServiceRequestSchema> {
+  return {
+    name: definition.name,
+    description: definition.description,
+    schema: definition.schema,
+    services: definition.services.map(service =>
+      typeof service === 'string' ? service : service.typeName,
+    ),
+    package: digest,
+    env: definition.env ?? {},
+    commands: definition.commands ?? {},
+    client: definition.client ?? '',
+    public: definition.public ?? false,
+    caps: capClasses({[CALL_CAP]: DEFAULT_CALL, ...definition.caps}),
+  };
+}
+
+/**
+ * Give the gateway a spec, and its package, `staged`, if the gateway lacks it;
+ * gives the spec's digest.
+ */
+async function stageSpec(
+  services: Client<typeof Services>,
+  request: MessageInitShape<typeof StageServiceRequestSchema>,
+  staged: StagedPackage | undefined,
+): Promise<string> {
+  const {spec, upload} = await services.stage(request);
+  if (upload && staged !== undefined) await services.upload(partsOf(staged));
+  return spec;
+}
+
+/** A package as it is uploaded: its digest, then its archive. */
+async function* partsOf({
+  digest,
+  dir,
+}: StagedPackage): AsyncGenerator<UploadPackageRequest> {
+  yield create(UploadPackageRequestSchema, {
+    part: {case: 'digest', value: digest},
+  });
+  for await (const chunk of packTree(dir)) {
+    yield create(UploadPackageRequestSchema, {
+      part: {case: 'chunk', value: chunk},
+    });
+  }
+}
+
+/** What a service's tunnel says of it, and of who serves it. */
+function tunnelHeaders({
+  name,
+  id,
+  spec,
+  token,
+}: {
+  name: string;
+  id: string | undefined;
+  spec: string;
+  token: string | undefined;
+}): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (token !== undefined) headers.authorization = `Bearer ${token}`;
+  headers[HEADERS.tunnel] = 'service';
+  headers[HEADERS.service] = name;
+  headers[HEADERS.spec] = spec;
+  if (id !== undefined) headers[HEADERS.serviceId] = id;
+  return headers;
+}
+
+/** Whether a tunnel was refused as another server serves the name. */
+function isNameTaken(error: unknown): boolean {
+  return (
+    error instanceof TunnelRefused &&
+    error.headers[HEADERS.reason] === Reason[Reason.NAME_TAKEN]
+  );
+}
+
+/**
+ * Whether a tunnel lost, or not opened, may have been so as the gateway has
+ * not the spec or its package: refused for that, or not refused at all.
+ */
+function needsSpec(error: unknown): boolean {
+  if (!(error instanceof TunnelRefused)) return true;
+  const reason = error.headers[HEADERS.reason];
+  return (
+    reason === Reason[Reason.UNKNOWN_SPEC] ||
+    reason === Reason[Reason.NO_PACKAGE]
+  );
+}
+
+/** A package staged in a folder of its own. */
+interface StagedPackage {
+  /** The package's folder, with what it depends on. */
+  dir: string;
+  digest: string;
+  /** Remove what was staged. */
+  cleanup: () => Promise<void>;
+}
+
 /**
  * A package as installed here, staged with what it depends on, and its digest.
  */
-async function stage(
-  root: string,
-): Promise<{dir: string; digest: string; cleanup: () => Promise<void>}> {
+async function stage(root: string): Promise<StagedPackage> {
   const dir = await mkdtemp(join(tmpdir(), 'fleet-package-'));
   try {
     await stagePackage(root, join(dir, 'package'));
@@ -281,23 +339,26 @@ async function stage(
 function capClasses(
   classes: Readonly<Record<string, CapClassDefinition>>,
 ): CapClass[] {
-  return Object.entries(classes)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([name, of]) =>
-      create(CapClassSchema, {
-        name,
-        description: of.description,
-        kind:
-          of.parameterized === true
-            ? {case: 'parameterized', value: {}}
-            : {
-                case: 'singular',
-                value: {
-                  admin: of.defaults?.admin ?? false,
-                  user: of.defaults?.user ?? false,
-                  box: of.defaults?.box ?? false,
-                },
-              },
-      }),
-    );
+  const byName = Object.entries(classes).sort(([a], [b]) => compareText(a, b));
+  return byName.map(([name, of]) =>
+    create(CapClassSchema, {
+      name,
+      description: of.description,
+      kind: kindOf(of),
+    }),
+  );
+}
+
+function kindOf(
+  of: CapClassDefinition,
+): MessageInitShape<typeof CapClassSchema>['kind'] {
+  if (of.parameterized === true) return {case: 'parameterized', value: {}};
+  const {admin = false, user = false, box = false} = of.defaults ?? {};
+  return {case: 'singular', value: {admin, user, box}};
+}
+
+/** The order of text by its code units, the same in every locale. */
+function compareText(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
 }

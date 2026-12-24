@@ -198,7 +198,7 @@ fleet-gateway token rm <user> <name>
 
 Every call of a client's, on its clients' socket or over TCP alike, is a
 user's: its **principal**, found before the call goes anywhere
-(`auth/principal.ts`, `http/server.ts`), and handed to what serves it in
+(`auth/principal.ts`, `http/callers.ts`), and handed to what serves it in
 its context, is the user of the token it says, `authorization: Bearer
 <token>`, the scheme in any case, as the authenticator finds it, by its
 id. The gateway's **admin** is the one user `fleet-gateway init` makes, or
@@ -308,7 +308,7 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
 - **Two layers.** The domain, `gateway.ts` with `boxes/`, `images/` and
   `services/`, keeps the boxes, the images and the services and never sees
   HTTP; the surface,
-  `http/server.ts` with `api/`, holds nothing, and asks the domain where
+  `http/` with `api/`, holds nothing, and asks the domain where
   each call goes. Each part is given what it uses: `FleetGateway` its home's
   paths, its `BoxDriver`, and its `Platform` (`platform.ts`: `log`, `now`,
   `newId`, `newToken` and `after`, a timer that keeps nothing alive).

@@ -81,8 +81,7 @@ const RESTRICTED = [
 
 /**
  * What keeps code easy to read, as far as a linter can check it; AGENTS.md
- * says the rest. eslint-suppressions.json counts what broke these before they
- * were set, and only shrinks.
+ * says the rest.
  */
 const READABLE = {
   'max-depth': ['error', 3],

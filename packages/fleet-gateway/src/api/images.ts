@@ -37,9 +37,10 @@ export function imagesRoutes(
           await gateway.images.admit(req.name, req.image, req.description),
         );
       },
-      list: async () => ({
-        images: (await gateway.images.list()).map(imageOf),
-      }),
+      list: async () => {
+        const images = await gateway.images.list();
+        return {images: images.map(imageOf)};
+      },
       remove: async (req, ctx) => {
         gateway.needOwn(principalOf(ctx), 'images', 'forgetting an image');
         await gateway.images.remove(req.name);

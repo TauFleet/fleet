@@ -7,7 +7,7 @@
  */
 
 import {createRequire} from 'node:module';
-import {dirname} from 'node:path';
+import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {locate} from '@sleepymug/fleet-protocol/pack';
 import {CLIENT_RUNTIME} from './generate.ts';
@@ -28,7 +28,7 @@ export {
 export const RUNTIME: readonly string[] = [CLIENT_RUNTIME];
 
 /** The gateway's package, as installed: lib/codegen/ is two below it. */
-const PACKAGE_DIR = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /**
  * Who makes the clients, so that a client made by another is another: the

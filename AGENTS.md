@@ -25,5 +25,3 @@
     many that share its variables is a class or a module.
   - Say what is meant, not a trick that does it: `filter`, not a `flatMap`
     of `?? []`.
-- eslint-suppressions.json counts what broke the limits before they were set:
-  never add to it. Fix what you touch, then `pnpm lint --prune-suppressions`.

@@ -16,9 +16,17 @@ import {createHash} from 'node:crypto';
 import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
 import {dirname, join, posix} from 'node:path';
 import {toBinary} from '@bufbuild/protobuf';
-import {FileDescriptorSetSchema} from '@bufbuild/protobuf/wkt';
+import {
+  FileDescriptorSetSchema,
+  type FileDescriptorSet,
+} from '@bufbuild/protobuf/wkt';
 import {Code, ConnectError} from '@connectrpc/connect';
-import {generateClient, GENERATOR, SchemaError} from '../codegen/index.ts';
+import {
+  generateClient,
+  GENERATOR,
+  SchemaError,
+  type ClientSpec,
+} from '../codegen/index.ts';
 import type {
   CapClass,
   StageServiceRequest,
@@ -27,6 +35,7 @@ import {boxLayout, clientPackage} from '@sleepymug/fleet-protocol/layout';
 import {CALL_CAP, SERVICE_NAME} from '@sleepymug/fleet-protocol/wire';
 import {checkClasses, type CapClassSpec} from '../caps/caps.ts';
 import type {Store} from '../store.ts';
+import {compareText} from '../util/order.ts';
 
 /** A spec, as the gateway keeps it. */
 export interface Spec {
@@ -82,119 +91,67 @@ export class Specs {
    * the one kept.
    */
   async stage(request: StageServiceRequest): Promise<Spec> {
-    const {
-      name,
-      description,
-      schema,
-      services,
-      package: pkg,
-      env,
-      commands,
-      client,
-      public: isPublic,
-    } = request;
     const caps = request.caps.map(classOf);
-    checkClasses(caps);
-    if (caps.find(({name}) => name === CALL_CAP)?.defaults === undefined) {
-      throw invalid(
-        `${name} declares no singular class of caps ${CALL_CAP}, which the gateway checks, as the fleet SDK declares it`,
-      );
-    }
-    if (!SERVICE_NAME.test(name)) {
-      throw invalid(
-        `${JSON.stringify(name)} is no service's name: lowercase letters, digits and hyphens, a letter first`,
-      );
-    }
-    if (schema === undefined || schema.file.length === 0) {
-      throw invalid(`${name} has no schema`);
-    }
-    if (services.length === 0) {
-      throw invalid(`${name} serves no protobuf service`);
-    }
-    if (pkg !== '' && !DIGEST.test(pkg)) {
-      throw invalid(`${JSON.stringify(pkg)} is no package's digest`);
-    }
-    for (const key of Object.keys(env)) {
-      if (!ENV_NAME.test(key)) {
-        throw invalid(
-          `${JSON.stringify(key)} is no environment variable's name`,
-        );
-      }
-    }
-    for (const command of Object.keys(commands)) {
-      if (!isCommand(command)) {
-        throw invalid(`${JSON.stringify(command)} is no command's name`);
-      }
-    }
-    const sortedEnv = sorted(env);
-    const sortedCommands = sorted(commands);
-    const schemaBytes = toBinary(FileDescriptorSetSchema, schema);
-    const digest = createHash('sha256')
-      .update(
-        JSON.stringify({
-          name,
-          description,
-          services,
-          package: pkg,
-          env: sortedEnv,
-          commands: sortedCommands,
-          client,
-          public: isPublic,
-          caps,
-          generator: GENERATOR,
-        }),
-      )
-      .update(schemaBytes)
-      .digest('hex');
-    const kept = await this.get(digest);
-    if (kept !== undefined) return kept;
-    const layout = boxLayout();
-    let generated = '';
-    if (client === '') {
-      try {
-        const made = generateClient(
-          {name, description, schema, services},
-          {
-            package: clientPackage(name),
-            dir: posix.join(layout.modules, clientPackage(name)),
-          },
-        );
-        generated = await this.store.make(async dir => {
-          for (const [path, content] of made.files) {
-            await mkdir(dirname(join(dir, path)), {recursive: true});
-            await writeFile(join(dir, path), content);
-          }
-        });
-      } catch (error) {
-        if (error instanceof SchemaError) throw invalid(error.message);
-        throw error;
-      }
-    }
-    const spec: Spec = {
-      digest,
-      name,
-      description,
-      services: [...services],
-      package: pkg,
-      env: sortedEnv,
-      commands: sortedCommands,
-      client,
-      generated,
-      public: isPublic,
+    checkCaps(request.name, caps);
+    check(request);
+    const said: Said = {
+      name: request.name,
+      description: request.description,
+      services: [...request.services],
+      package: request.package,
+      env: sorted(request.env),
+      commands: sorted(request.commands),
+      client: request.client,
+      public: request.public,
       caps,
     };
-    await mkdir(this.dir, {recursive: true, mode: 0o700});
-    await writeFile(join(this.dir, `${digest}.binpb`), schemaBytes);
-    await writeFile(
-      join(this.dir, `${digest}.json.new`),
-      `${JSON.stringify(spec, null, 2)}\n`,
-    );
-    await rename(
-      join(this.dir, `${digest}.json.new`),
-      join(this.dir, `${digest}.json`),
-    );
+    const schemaBytes = toBinary(FileDescriptorSetSchema, request.schema);
+    const digest = digestOf(said, schemaBytes);
+    const kept = await this.get(digest);
+    if (kept !== undefined) return kept;
+    const generated = said.client === '' ? await this.makeClient(request) : '';
+    // Its fields in the order its file has them.
+    const spec: Spec = {
+      digest,
+      name: said.name,
+      description: said.description,
+      services: said.services,
+      package: said.package,
+      env: said.env,
+      commands: said.commands,
+      client: said.client,
+      generated,
+      public: said.public,
+      caps: said.caps,
+    };
+    await this.write(spec, schemaBytes);
     this.known.set(digest, spec);
     return spec;
+  }
+
+  /** A service's client, made from its schema, in the store, by its digest. */
+  private async makeClient(spec: ClientSpec): Promise<string> {
+    const name = clientPackage(spec.name);
+    const place = {
+      package: name,
+      dir: posix.join(boxLayout().modules, name),
+    };
+    try {
+      const {files} = generateClient(spec, place);
+      return await this.store.make(dir => writeFiles(dir, files));
+    } catch (error) {
+      if (error instanceof SchemaError) throw invalid(error.message);
+      throw error;
+    }
+  }
+
+  /** Write a spec and its schema in the folder, the spec whole, or not. */
+  private async write(spec: Spec, schemaBytes: Uint8Array): Promise<void> {
+    const file = join(this.dir, `${spec.digest}.json`);
+    await mkdir(this.dir, {recursive: true, mode: 0o700});
+    await writeFile(join(this.dir, `${spec.digest}.binpb`), schemaBytes);
+    await writeFile(`${file}.new`, `${JSON.stringify(spec, null, 2)}\n`);
+    await rename(`${file}.new`, file);
   }
 
   /**
@@ -229,12 +186,7 @@ export class Specs {
     if (spec.client === '' || !(await this.store.has(spec.package))) {
       return undefined;
     }
-    const {name} = JSON.parse(
-      await readFile(
-        join(this.store.path(spec.package), 'package.json'),
-        'utf8',
-      ),
-    ) as {name?: unknown};
+    const {name} = await this.manifestOf(spec);
     return typeof name === 'string' && PACKAGE_NAME.test(name)
       ? name
       : undefined;
@@ -246,32 +198,97 @@ export class Specs {
    */
   async bin(spec: Spec): Promise<Record<string, string>> {
     if (spec.package === '' || !(await this.store.has(spec.package))) return {};
-    const manifest = JSON.parse(
-      await readFile(
-        join(this.store.path(spec.package), 'package.json'),
-        'utf8',
-      ),
-    ) as {name?: string; bin?: string | Record<string, string>};
-    const bin =
-      typeof manifest.bin === 'string'
-        ? {
-            [(manifest.name ?? spec.name).replace(/^@[^/]+\//u, '')]:
-              manifest.bin,
-          }
-        : (manifest.bin ?? {});
+    const bin = binOf(await this.manifestOf(spec), spec.name);
     const commands: Record<string, string> = {};
     for (const [command, path] of Object.entries(bin)) {
       const inside = posix.normalize(path).replace(/^\.\//u, '');
-      if (
-        !isCommand(command) ||
-        inside.startsWith('../') ||
-        posix.isAbsolute(inside)
-      ) {
-        continue;
-      }
-      commands[command] = inside;
+      const isInside = !inside.startsWith('../') && !posix.isAbsolute(inside);
+      if (isCommand(command) && isInside) commands[command] = inside;
     }
     return commands;
+  }
+
+  /** The package.json of a spec's package, which the store has. */
+  private async manifestOf(spec: Spec): Promise<Manifest> {
+    const file = join(this.store.path(spec.package), 'package.json');
+    return JSON.parse(await readFile(file, 'utf8')) as Manifest;
+  }
+}
+
+/** What of a package.json is read, as it should be, not checked. */
+interface Manifest {
+  name?: string;
+  bin?: string | Record<string, string>;
+}
+
+/** A package's `bin`, one program's alone by the package's name, unscoped. */
+function binOf({name, bin}: Manifest, service: string): Record<string, string> {
+  if (typeof bin !== 'string') return bin ?? {};
+  return {[(name ?? service).replace(/^@[^/]+\//u, '')]: bin};
+}
+
+/** A spec as its request says it, without what the gateway adds. */
+type Said = Omit<Spec, 'digest' | 'generated'>;
+
+/** A spec's digest, its client's maker's version in it. */
+function digestOf(said: Said, schemaBytes: Uint8Array): string {
+  return createHash('sha256')
+    .update(JSON.stringify({...said, generator: GENERATOR}))
+    .update(schemaBytes)
+    .digest('hex');
+}
+
+/** Refuse classes of caps that are none, or without the `call` it needs. */
+function checkCaps(service: string, caps: readonly CapClassSpec[]): void {
+  checkClasses(caps);
+  const call = caps.find(({name}) => name === CALL_CAP);
+  if (call?.defaults === undefined) {
+    throw invalid(
+      `${service} declares no singular class of caps ${CALL_CAP}, which the gateway checks, as the fleet SDK declares it`,
+    );
+  }
+}
+
+/** Refuse a request that says no spec. */
+function check(
+  request: StageServiceRequest,
+): asserts request is StageServiceRequest & {schema: FileDescriptorSet} {
+  const {name, schema, services, package: pkg, env, commands} = request;
+  if (!SERVICE_NAME.test(name)) {
+    throw invalid(
+      `${JSON.stringify(name)} is no service's name: lowercase letters, digits and hyphens, a letter first`,
+    );
+  }
+  if (schema === undefined || schema.file.length === 0) {
+    throw invalid(`${name} has no schema`);
+  }
+  if (services.length === 0) {
+    throw invalid(`${name} serves no protobuf service`);
+  }
+  if (pkg !== '' && !DIGEST.test(pkg)) {
+    throw invalid(`${JSON.stringify(pkg)} is no package's digest`);
+  }
+  const variable = Object.keys(env).find(key => !ENV_NAME.test(key));
+  if (variable !== undefined) {
+    throw invalid(
+      `${JSON.stringify(variable)} is no environment variable's name`,
+    );
+  }
+  const command = Object.keys(commands).find(key => !isCommand(key));
+  if (command !== undefined) {
+    throw invalid(`${JSON.stringify(command)} is no command's name`);
+  }
+}
+
+/** Write `files` below `dir`, each by its path there. */
+async function writeFiles(
+  dir: string,
+  files: ReadonlyMap<string, string>,
+): Promise<void> {
+  for (const [path, content] of files) {
+    const file = join(dir, path);
+    await mkdir(dirname(file), {recursive: true});
+    await writeFile(file, content);
   }
 }
 
@@ -284,7 +301,7 @@ function sorted(
   record: Readonly<Record<string, string>>,
 ): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    Object.entries(record).sort(([a], [b]) => compareText(a, b)),
   );
 }
 

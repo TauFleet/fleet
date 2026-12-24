@@ -6,7 +6,7 @@
  */
 
 import {connect, isIP, type Socket} from 'node:net';
-import {connect as connectTls} from 'node:tls';
+import {connect as connectTls, type ConnectionOptions} from 'node:tls';
 
 /** The authority a call names on a socket, since a socket names its server. */
 export const AUTHORITY = 'fleet';
@@ -32,11 +32,12 @@ export function endpointOf(address: string): Endpoint {
   if ((url.pathname !== '/' && url.pathname !== '') || url.search !== '') {
     throw new Error(`fleet: ${address} names a host and a port alone`);
   }
+  const defaultPort = tls ? 443 : 80;
   return {
     kind: 'tcp',
     // A URL's IPv6 host is bracketed, as Node's sockets do not take it.
     host: url.hostname.replace(/^\[(.*)\]$/u, '$1'),
-    port: url.port === '' ? (tls ? 443 : 80) : Number(url.port),
+    port: url.port === '' ? defaultPort : Number(url.port),
     tls,
   };
 }
@@ -65,12 +66,13 @@ export function connectTo(
   if (!endpoint.tls) {
     return connect(endpoint.port, endpoint.host).setNoDelay();
   }
-  return connectTls({
+  const options: ConnectionOptions = {
     host: endpoint.host,
     port: endpoint.port,
-    // A host named by its IP address is checked against the certificate's IP
-    // addresses, and SNI names no IP address.
-    ...(isIP(endpoint.host) === 0 ? {servername: endpoint.host} : {}),
     ALPNProtocols: [protocol],
-  }).setNoDelay();
+  };
+  // A host named by its IP address is checked against the certificate's IP
+  // addresses, and SNI names no IP address.
+  if (isIP(endpoint.host) === 0) options.servername = endpoint.host;
+  return connectTls(options).setNoDelay();
 }

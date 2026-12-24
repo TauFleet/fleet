@@ -12,8 +12,7 @@ try {
     process.stdout.write(bytes);
   });
 } catch (error) {
-  process.stderr.write(
-    `protoc-gen-fleet: ${error instanceof Error ? error.message : String(error)}\n`,
-  );
+  const message = error instanceof Error ? error.message : String(error);
+  process.stderr.write(`protoc-gen-fleet: ${message}\n`);
   process.exitCode = 1;
 }

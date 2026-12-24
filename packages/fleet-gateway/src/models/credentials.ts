@@ -37,7 +37,8 @@ export class FileCredentials implements CredentialStore {
     options?: AuthOperationOptions,
   ): Promise<Credential | undefined> {
     options?.signal?.throwIfAborted();
-    return (await this.load()).get(providerId);
+    const held = await this.load();
+    return held.get(providerId);
   }
 
   async list(options?: AuthOperationOptions): Promise<CredentialInfo[]> {
