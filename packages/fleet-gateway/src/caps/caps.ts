@@ -27,6 +27,7 @@ import {
 } from '@sleepymug/fleet-protocol/wire';
 import type {Principal} from '../auth/principal.ts';
 import {noBox} from '../failure.ts';
+import {compareText} from '../util/order.ts';
 import {Queue} from '../util/queue.ts';
 
 /** Whom a singular cap is granted as it is made. */
@@ -185,33 +186,7 @@ export class Caps {
     for (const box of boxes) {
       this.boxes.set(box.id, box);
     }
-    if (kept === undefined) return;
-    for (const [holder, held] of Object.entries(kept.grants)) {
-      const box = holder.startsWith('box:') ? holder.slice(4) : undefined;
-      if (box === undefined || this.boxes.has(box)) {
-        this.grants.set(holder, new Set(held));
-      }
-    }
-    for (const [key, user] of Object.entries(kept.instances)) {
-      const box = key.startsWith(boxKey(''))
-        ? key.slice(boxKey('').length)
-        : '';
-      if (box === '' || this.boxes.has(box)) {
-        this.instances.set(key, user);
-      } else {
-        this.dropKey(key);
-      }
-    }
-    for (const [key, space] of Object.entries(kept.spaces)) {
-      this.spaces.set(key, space);
-    }
-    for (const [name, key] of Object.entries(kept.last)) {
-      this.last.set(name, key);
-    }
-    for (const user of kept.users) {
-      this.users.add(user);
-    }
-    this.admin = kept.admin;
+    if (kept !== undefined) this.restore(kept);
   }
 
   /** What the caps' file `file` holds; none for a file not there. */
@@ -229,13 +204,10 @@ export class Caps {
   /** Whether `holder` holds `cap`, of a service registered now. */
   holds(holder: Principal, cap: CapName): boolean {
     const space = this.deps.resolve(cap.service, holder.id);
-    return (
-      space !== undefined &&
-      classOf(space, cap.class) !== undefined &&
-      this.grants
-        .get(holderKey(holder))
-        ?.has(capKey(space, cap.class, cap.param)) === true
-    );
+    if (space === undefined || classOf(space, cap.class) === undefined) {
+      return false;
+    }
+    return this.isGranted(holder, capKey(space, cap.class, cap.param));
   }
 
   /** Refuse, unless `holder` holds `cap`; `what` says what needs it. */
@@ -249,11 +221,14 @@ export class Caps {
    */
   heldOf(holder: Principal, space: Space): string[] {
     const prefix = `${spaceKey(space)}:`;
-    return [...(this.grants.get(holderKey(holder)) ?? [])]
+    const granted = [...(this.grants.get(holderKey(holder)) ?? [])];
+    const names = granted
       .filter(key => key.startsWith(prefix))
-      .map(key => key.slice(prefix.length))
-      .filter(name => classOf(space, name.split('/')[0] ?? '') !== undefined)
-      .sort();
+      .map(key => key.slice(prefix.length));
+    const declared = names.filter(
+      name => classNamed(space, name) !== undefined,
+    );
+    return declared.sort();
   }
 
   /**
@@ -261,18 +236,17 @@ export class Caps {
    * ({@link named}), by name, each with what its class lets it do.
    */
   list(holder: Principal): HeldCap[] {
-    return this.reached(holder.id)
-      .flatMap(space => {
-        const registered =
-          this.deps.resolve(space.service, holder.id) !== undefined;
-        return this.heldOf(holder, space).map(name => ({
-          cap: `${space.service}:${name}`,
-          description:
-            classOf(space, name.split('/')[0] ?? '')?.description ?? '',
-          registered,
-        }));
-      })
-      .sort((a, b) => (a.cap < b.cap ? -1 : a.cap > b.cap ? 1 : 0));
+    const listed: HeldCap[] = [];
+    for (const space of this.reached(holder.id)) {
+      const registered =
+        this.deps.resolve(space.service, holder.id) !== undefined;
+      for (const name of this.heldOf(holder, space)) {
+        const cap = `${space.service}:${name}`;
+        const description = classNamed(space, name)?.description ?? '';
+        listed.push({cap, description, registered});
+      }
+    }
+    return listed.sort((a, b) => compareText(a.cap, b.cap));
   }
 
   /**
@@ -281,18 +255,10 @@ export class Caps {
    * the public ones, each by name.
    */
   callsOf(holder: Principal): Space[] {
-    const held = this.grants.get(holderKey(holder));
-    return this.reached(holder.id)
-      .filter(
-        space =>
-          classOf(space, 'call') !== undefined &&
-          held?.has(capKey(space, 'call')) === true,
-      )
-      .sort(
-        (a, b) =>
-          rank(a) - rank(b) ||
-          (a.service < b.service ? -1 : a.service > b.service ? 1 : 0),
-      );
+    const holdsCall = (space: Space): boolean =>
+      classOf(space, 'call') !== undefined &&
+      this.isGranted(holder, capKey(space, 'call'));
+    return this.reached(holder.id).filter(holdsCall).sort(compareSpaces);
   }
 
   // Granting and revoking, as asked.
@@ -324,7 +290,7 @@ export class Caps {
   async revoke(by: Principal, to: Principal, name: string): Promise<void> {
     const {space, cap} = this.capOf(by, to, name);
     if (!this.serves(by, space, to)) this.needManages(by, to);
-    this.grants.get(holderKey(to))?.delete(capKey(space, cap.class, cap.param));
+    this.drop(to, capKey(space, cap.class, cap.param));
     await this.save();
   }
 
@@ -344,13 +310,7 @@ export class Caps {
         Code.PermissionDenied,
       );
     }
-    if (cap.param === undefined) {
-      throw new ConnectError(
-        `fleet: ${name} names no instance: <service>:<class>/<param>`,
-        Code.InvalidArgument,
-      );
-    }
-    const key = capKey(space, cap.class, cap.param);
+    const key = instanceKey(space, cap, name);
     const user = this.instances.get(key);
     if (user !== undefined && user !== to.id) {
       throw new ConnectError(
@@ -365,13 +325,7 @@ export class Caps {
   /** Destroy the instance `name`, as its service's server `by` asks. */
   async destroy(by: Principal, name: string): Promise<void> {
     const {space, cap} = this.servedBy(by, name);
-    if (cap.param === undefined) {
-      throw new ConnectError(
-        `fleet: ${name} names no instance: <service>:<class>/<param>`,
-        Code.InvalidArgument,
-      );
-    }
-    this.dropKey(capKey(space, cap.class, cap.param));
+    this.dropKey(instanceKey(space, cap, name));
     await this.save();
   }
 
@@ -386,11 +340,8 @@ export class Caps {
         Code.PermissionDenied,
       );
     }
-    if (
-      !this.holds(by, {service: FLEET_SERVICE, class: 'box', param: to.box})
-    ) {
-      throw noBox(to.box);
-    }
+    const boxCap = {service: FLEET_SERVICE, class: 'box', param: to.box};
+    if (!this.holds(by, boxCap)) throw noBox(to.box);
   }
 
   // As the gateway goes on.
@@ -403,25 +354,7 @@ export class Caps {
    */
   async know(user: string, admin: string | undefined): Promise<void> {
     if (this.users.has(user) && this.admin === admin) return;
-    if (this.admin !== admin) {
-      const was = this.admin;
-      this.admin = admin;
-      if (was !== undefined && this.users.has(was)) {
-        for (const space of this.spacesOf(was)) {
-          for (const of of space.classes) {
-            if (of.defaults?.admin !== true || of.defaults.user) continue;
-            const key = capKey(space, of.name);
-            for (const held of this.heldBy(was)) {
-              held.delete(key);
-            }
-          }
-        }
-        this.grantDefaults(was, this.spacesOf(was));
-      }
-      if (admin !== undefined && this.users.has(admin)) {
-        this.grantDefaults(admin, this.spacesOf(admin));
-      }
-    }
+    if (this.admin !== admin) this.changeAdmin(admin);
     if (!this.users.has(user)) {
       this.users.add(user);
       this.grantDefaults(user, this.spacesOf(user));
@@ -438,41 +371,14 @@ export class Caps {
    */
   async declare(space: Space): Promise<void> {
     const known = this.spaces.get(spaceKey(space))?.classes ?? [];
-    const kept = (of: CapClassSpec): boolean =>
-      known.some(
-        ({name, defaults}) =>
-          name === of.name &&
-          (defaults === undefined) === (of.defaults === undefined),
-      );
-    for (const of of known) {
-      if (space.classes.some(each => each.name === of.name && kept(each))) {
-        continue;
-      }
-      const gone = capKey(space, of.name);
-      const isGone = (cap: string): boolean =>
-        cap === gone || cap.startsWith(`${gone}/`);
-      for (const held of this.grants.values()) {
-        for (const cap of [...held]) {
-          if (isGone(cap)) held.delete(cap);
-        }
-      }
-      for (const cap of [...this.instances.keys()]) {
-        if (isGone(cap)) this.instances.delete(cap);
-      }
+    const gone = known.filter(of => !declares(space.classes, of));
+    const fresh = space.classes.filter(of => !declares(known, of));
+    for (const {name} of gone) {
+      this.dropClass(space, name);
     }
     this.spaces.set(spaceKey(space), space);
     this.last.set(nameKey(space), spaceKey(space));
-    const fresh = [{...space, classes: space.classes.filter(of => !kept(of))}];
-    for (const user of this.users) {
-      if (space.user === undefined || space.user === user) {
-        this.grantDefaults(user, fresh);
-      }
-    }
-    for (const box of this.boxes.values()) {
-      if (space.user === undefined || space.user === box.owner) {
-        this.boxDefaults(box, fresh);
-      }
-    }
+    this.grantToAll({...space, classes: fresh});
     await this.save();
   }
 
@@ -492,19 +398,7 @@ export class Caps {
     if (maker.box !== undefined && !this.boxes.has(maker.box)) {
       throw noBox(maker.box);
     }
-    const explicit = grant.map(name => {
-      const {space, cap} = this.capOf(by, maker, name);
-      if (cap.param !== undefined) {
-        throw new ConnectError(
-          `fleet: a box is made with singular caps alone, not ${name}`,
-          Code.InvalidArgument,
-        );
-      }
-      const key = capKey(space, cap.class);
-      this.needGranted(by, key, name, `making a box with ${name}`);
-      this.needGranted(maker, key, name, `making a box with ${name} for it`);
-      return key;
-    });
+    const explicit = grant.map(name => this.keyToMakeWith(by, maker, name));
     const without = revoke.map(name => {
       const {space, cap} = this.capOf(by, maker, name);
       return capKey(space, cap.class, cap.param);
@@ -515,7 +409,7 @@ export class Caps {
       this.add(holder, key);
     }
     for (const key of without) {
-      this.grants.get(holderKey(holder))?.delete(key);
+      this.drop(holder, key);
     }
     this.createKey(boxKey(box.id), maker);
     await this.save();
@@ -532,18 +426,10 @@ export class Caps {
    * is declared first.
    */
   async forget(name: Pick<Space, 'service' | 'user'>): Promise<void> {
-    for (const [key, space] of [...this.spaces]) {
+    for (const [key, space] of this.spaces) {
       if (nameKey(space) !== nameKey(name)) continue;
       this.spaces.delete(key);
-      const isIts = (cap: string): boolean => cap.startsWith(`${key}:`);
-      for (const held of this.grants.values()) {
-        for (const cap of [...held].filter(isIts)) {
-          held.delete(cap);
-        }
-      }
-      for (const cap of [...this.instances.keys()].filter(isIts)) {
-        this.instances.delete(cap);
-      }
+      this.dropWhere(cap => cap.startsWith(`${key}:`));
     }
     this.last.delete(nameKey(name));
     await this.save();
@@ -559,25 +445,68 @@ export class Caps {
 
   // Within.
 
+  /** Take in what the caps' file held, but what was of a box gone since. */
+  private restore(kept: CapsFile): void {
+    this.restoreGrants(kept.grants);
+    this.restoreInstances(kept.instances);
+    for (const [key, space] of Object.entries(kept.spaces)) {
+      this.spaces.set(key, space);
+    }
+    for (const [name, key] of Object.entries(kept.last)) {
+      this.last.set(name, key);
+    }
+    for (const user of kept.users) {
+      this.users.add(user);
+    }
+    this.admin = kept.admin;
+  }
+
+  private restoreGrants(grants: CapsFile['grants']): void {
+    for (const [holder, held] of Object.entries(grants)) {
+      const box = afterPrefix(holder, 'box:');
+      const isGone = box !== undefined && !this.boxes.has(box);
+      if (!isGone) this.grants.set(holder, new Set(held));
+    }
+  }
+
+  private restoreInstances(instances: CapsFile['instances']): void {
+    for (const [key, user] of Object.entries(instances)) {
+      const box = afterPrefix(key, boxKey(''));
+      const isGone = box !== undefined && !this.boxes.has(box);
+      if (isGone) {
+        this.dropKey(key);
+      } else {
+        this.instances.set(key, user);
+      }
+    }
+  }
+
   /**
    * The service `service` user `user`'s names resolve to: the one registered
    * now, or, with none, the one declared last by the name, the user's own
    * private one, else the public one.
    */
   private named(service: string, user: string): Space | undefined {
-    const last = (name: Pick<Space, 'service' | 'user'>): Space | undefined =>
-      this.spaces.get(this.last.get(nameKey(name)) ?? '');
     return (
       this.deps.resolve(service, user) ??
-      last({service, user}) ??
-      last({service})
+      this.declaredLast({service, user}) ??
+      this.declaredLast({service})
     );
+  }
+
+  /** The service declared last by the name `name`. */
+  private declaredLast(
+    name: Pick<Space, 'service' | 'user'>,
+  ): Space | undefined {
+    const key = this.last.get(nameKey(name));
+    return key === undefined ? undefined : this.spaces.get(key);
   }
 
   /** The services `user`'s names resolve to ({@link named}), one a name. */
   private reached(user: string): Space[] {
     const names = new Set(this.spacesOf(user).map(({service}) => service));
-    return [...names].flatMap(name => this.named(name, user) ?? []);
+    const spaces = [...names].map(name => this.named(name, user));
+    return spaces.filter(space => space !== undefined);
   }
 
   /**
@@ -591,10 +520,36 @@ export class Caps {
   ): {space: Space; cap: CapName} {
     const cap = parseName(name);
     const space =
-      (by.box === undefined
-        ? this.deps.served(cap.service, by.id)
-        : undefined) ?? this.named(cap.service, to.id);
+      this.servedNow(cap.service, by) ?? this.named(cap.service, to.id);
     return {space: checked(space, cap, name), cap};
+  }
+
+  /** The service `service` `by`'s server serves now; none for a box. */
+  private servedNow(service: string, by: Principal): Space | undefined {
+    return by.box === undefined ? this.deps.served(service, by.id) : undefined;
+  }
+
+  /**
+   * The key of the cap `name`, which `by` makes a box with, for `maker`: a
+   * singular one, which both were granted.
+   */
+  private keyToMakeWith(by: Principal, maker: Principal, name: string): string {
+    const {space, cap} = this.capOf(by, maker, name);
+    if (cap.param !== undefined) {
+      throw new ConnectError(
+        `fleet: a box is made with singular caps alone, not ${name}`,
+        Code.InvalidArgument,
+      );
+    }
+    const key = capKey(space, cap.class);
+    this.needGranted(by, key, name, `making a box with ${name}`);
+    this.needGranted(maker, key, name, `making a box with ${name} for it`);
+    return key;
+  }
+
+  /** Whether `holder` was granted the cap of key `key`. */
+  private isGranted(holder: Principal, key: string): boolean {
+    return this.grants.get(holderKey(holder))?.has(key) === true;
   }
 
   /**
@@ -607,16 +562,13 @@ export class Caps {
     name: string,
     what: string,
   ): void {
-    if (this.grants.get(holderKey(holder))?.has(key) !== true) {
-      throw noCap(holder, name, what);
-    }
+    if (!this.isGranted(holder, key)) throw noCap(holder, name, what);
   }
 
   /** The cap `name`, of a service `by`'s server serves now. */
   private servedBy(by: Principal, name: string): {space: Space; cap: CapName} {
     const cap = parseName(name);
-    const space =
-      by.box === undefined ? this.deps.served(cap.service, by.id) : undefined;
+    const space = this.servedNow(cap.service, by);
     if (space === undefined) {
       throw new ConnectError(
         `fleet: ${cap.service}'s instances are its server's to make, which ${by.box ?? by.id} is not`,
@@ -634,7 +586,7 @@ export class Caps {
     return (
       by.box === undefined &&
       space.server === by.id &&
-      (space.user === undefined || space.user === to.id)
+      isReachedBy(space, to.id)
     );
   }
 
@@ -649,40 +601,73 @@ export class Caps {
 
   /** `holder`'s line: it, the boxes it was made for, on up, and its user. */
   private lineOf(holder: Principal): Principal[] {
+    const user = {id: holder.id};
     const box =
       holder.box === undefined ? undefined : this.boxes.get(holder.box);
-    const boxes =
-      box === undefined
-        ? []
-        : [box.id, ...(box.parents ?? [])].filter(id => this.boxes.has(id));
-    return [...boxes.map(id => ({id: holder.id, box: id})), {id: holder.id}];
+    if (box === undefined) return [user];
+    const ids = [box.id, ...(box.parents ?? [])];
+    const there = ids.filter(id => this.boxes.has(id));
+    return [...there.map(id => ({id: holder.id, box: id})), user];
   }
 
   /** What `user` and each of its boxes hold. */
   private heldBy(user: string): Array<Set<string>> {
-    return [
-      {id: user},
-      ...[...this.boxes.values()]
-        .filter(({owner}) => owner === user)
-        .map(({id}) => ({id: user, box: id})),
-    ].flatMap(holder => this.grants.get(holderKey(holder)) ?? []);
+    const boxes = [...this.boxes.values()].filter(({owner}) => owner === user);
+    const holders = [{id: user}, ...boxes.map(({id}) => ({id: user, box: id}))];
+    const held = holders.map(holder => this.grants.get(holderKey(holder)));
+    return held.filter(caps => caps !== undefined);
   }
 
   /** The services declared so far whose caps `user`'s holders may hold. */
   private spacesOf(user: string): Space[] {
-    return [...this.spaces.values()].filter(
-      space => space.user === undefined || space.user === user,
-    );
+    return [...this.spaces.values()].filter(space => isReachedBy(space, user));
+  }
+
+  /**
+   * Have `admin` be the admin now: the one before, with its boxes, loses what
+   * is the admin's alone, and is granted a user's defaults; the one now, the
+   * admin's, if it is known.
+   */
+  private changeAdmin(admin: string | undefined): void {
+    const before = this.admin;
+    this.admin = admin;
+    if (before !== undefined && this.users.has(before)) {
+      this.dropAdminsAlone(before);
+      this.grantDefaults(before, this.spacesOf(before));
+    }
+    if (admin !== undefined && this.users.has(admin)) {
+      this.grantDefaults(admin, this.spacesOf(admin));
+    }
+  }
+
+  /** Take from `user` and its boxes what is the admin's alone by default. */
+  private dropAdminsAlone(user: string): void {
+    const held = this.heldBy(user);
+    for (const space of this.spacesOf(user)) {
+      for (const {name, defaults} of space.classes) {
+        const isAdminsAlone = defaults?.admin === true && !defaults.user;
+        if (isAdminsAlone) dropFrom(held, capKey(space, name));
+      }
+    }
+  }
+
+  /** Grant each user and box there is the defaults of `space`'s it reaches. */
+  private grantToAll(space: Space): void {
+    for (const user of this.users) {
+      if (isReachedBy(space, user)) this.grantDefaults(user, [space]);
+    }
+    for (const box of this.boxes.values()) {
+      if (isReachedBy(space, box.owner)) this.boxDefaults(box, [space]);
+    }
   }
 
   /** Grant user `user` the defaults of its kind, of `spaces`. */
   private grantDefaults(user: string, spaces: readonly Space[]): void {
-    const admin = this.admin === user;
+    const kind = this.admin === user ? 'admin' : 'user';
     for (const space of spaces) {
-      for (const of of space.classes) {
-        if (of.defaults === undefined) continue;
-        if (admin ? of.defaults.admin : of.defaults.user) {
-          this.add({id: user}, capKey(space, of.name));
+      for (const {name, defaults} of space.classes) {
+        if (defaults?.[kind] === true) {
+          this.add({id: user}, capKey(space, name));
         }
       }
     }
@@ -693,12 +678,10 @@ export class Caps {
     const holder = {id: box.owner, box: box.id};
     const maker = this.makerOf(box);
     for (const space of spaces) {
-      for (const of of space.classes) {
-        if (of.defaults?.box !== true) continue;
-        const key = capKey(space, of.name);
-        if (this.grants.get(holderKey(maker))?.has(key) === true) {
-          this.add(holder, key);
-        }
+      for (const {name, defaults} of space.classes) {
+        const key = capKey(space, name);
+        const isDefault = defaults?.box === true;
+        if (isDefault && this.isGranted(maker, key)) this.add(holder, key);
       }
     }
   }
@@ -707,6 +690,10 @@ export class Caps {
     const held = this.grants.get(holderKey(holder)) ?? new Set<string>();
     this.grants.set(holderKey(holder), held);
     held.add(key);
+  }
+
+  private drop(holder: Principal, key: string): void {
+    this.grants.get(holderKey(holder))?.delete(key);
   }
 
   /** Create the instance `key`, `to`'s user's, granted to `to`'s line. */
@@ -720,8 +707,24 @@ export class Caps {
   /** Destroy the instance `key`: none holds it after. */
   private dropKey(key: string): void {
     this.instances.delete(key);
+    dropFrom(this.grants.values(), key);
+  }
+
+  /** Drop the class `name` of `space`'s: its grants, and its instances. */
+  private dropClass(space: Space, name: string): void {
+    const key = capKey(space, name);
+    this.dropWhere(cap => cap === key || cap.startsWith(`${key}/`));
+  }
+
+  /** Drop each cap whose key `isGone` says is: no grant or instance is left. */
+  private dropWhere(isGone: (key: string) => boolean): void {
     for (const held of this.grants.values()) {
-      held.delete(key);
+      for (const cap of held) {
+        if (isGone(cap)) held.delete(cap);
+      }
+    }
+    for (const cap of this.instances.keys()) {
+      if (isGone(cap)) this.instances.delete(cap);
     }
   }
 
@@ -731,36 +734,84 @@ export class Caps {
   }
 
   private async write(): Promise<void> {
-    const file: CapsFile = {
-      grants: Object.fromEntries(
-        [...this.grants]
-          .filter(([, held]) => held.size > 0)
-          .map(([holder, held]) => [holder, [...held].sort()]),
-      ),
+    const holding = [...this.grants].filter(([, held]) => held.size > 0);
+    const grants = holding.map(([holder, held]) => [holder, [...held].sort()]);
+    const kept: CapsFile = {
+      grants: Object.fromEntries(grants),
       instances: Object.fromEntries(this.instances),
       spaces: Object.fromEntries(this.spaces),
       last: Object.fromEntries(this.last),
       users: [...this.users].sort(),
-      ...(this.admin === undefined ? {} : {admin: this.admin}),
+      admin: this.admin,
     };
-    await mkdir(dirname(this.deps.file), {recursive: true, mode: 0o700});
-    await writeFile(
-      `${this.deps.file}.new`,
-      `${JSON.stringify(file, null, 2)}\n`,
-      {mode: 0o600},
-    );
-    await rename(`${this.deps.file}.new`, this.deps.file);
+    const {file} = this.deps;
+    const next = `${file}.new`;
+    await mkdir(dirname(file), {recursive: true, mode: 0o700});
+    await writeFile(next, `${JSON.stringify(kept, null, 2)}\n`, {mode: 0o600});
+    await rename(next, file);
   }
+}
+
+/** What of `key` is after `prefix`; none for one that does not start so. */
+function afterPrefix(key: string, prefix: string): string | undefined {
+  return key.startsWith(prefix) ? key.slice(prefix.length) : undefined;
+}
+
+/** Drop the cap of key `key` from each of `held`. */
+function dropFrom(held: Iterable<Set<string>>, key: string): void {
+  for (const caps of held) {
+    caps.delete(key);
+  }
+}
+
+/** Whether `user`'s names may resolve to `space`: a public one, or its own. */
+function isReachedBy(space: Space, user: string): boolean {
+  return space.user === undefined || space.user === user;
+}
+
+/** Whether `classes` has one by `of`'s name, singular if it is, or not. */
+function declares(classes: readonly CapClassSpec[], of: CapClassSpec): boolean {
+  const same = classes.find(({name}) => name === of.name);
+  if (same === undefined) return false;
+  return isSingular(same) === isSingular(of);
+}
+
+/** Whether a class is one cap, not a class of instances. */
+function isSingular(of: CapClassSpec): boolean {
+  return of.defaults !== undefined;
+}
+
+/** The order of a box's services: by their place, then by name. */
+function compareSpaces(a: Space, b: Space): number {
+  return rank(a) - rank(b) || compareText(a.service, b.service);
 }
 
 /** A space's place in a box's services: the gateway's own, private, public. */
 function rank(space: Space): number {
-  return space.server === undefined ? 0 : space.user === undefined ? 2 : 1;
+  if (space.server === undefined) return 0;
+  return space.user === undefined ? 2 : 1;
 }
 
 /** The class `of` of `space`'s, if it declares it. */
 function classOf(space: Space, of: string): CapClassSpec | undefined {
   return space.classes.find(({name}) => name === of);
+}
+
+/** The class of `space`'s of the cap `name`, `<class>` or `<class>/<param>`. */
+function classNamed(space: Space, name: string): CapClassSpec | undefined {
+  const [of = ''] = name.split('/');
+  return classOf(space, of);
+}
+
+/** The key of the instance `cap`, `name`, of `space`'s, which must be one. */
+function instanceKey(space: Space, cap: CapName, name: string): string {
+  if (cap.param === undefined) {
+    throw new ConnectError(
+      `fleet: ${name} names no instance: <service>:<class>/<param>`,
+      Code.InvalidArgument,
+    );
+  }
+  return capKey(space, cap.class, cap.param);
 }
 
 /** The cap `name` names, which must be one. */
@@ -784,11 +835,16 @@ function checked(space: Space | undefined, cap: CapName, name: string): Space {
       Code.NotFound,
     );
   }
-  if ((of.defaults === undefined) !== (cap.param !== undefined)) {
+  const isInstance = cap.param !== undefined;
+  if (isInstance && isSingular(of)) {
     throw new ConnectError(
-      of.defaults === undefined
-        ? `fleet: ${name} is a class of instances, each <service>:<class>/<param>`
-        : `fleet: ${name} is a singular cap, which names no param`,
+      `fleet: ${name} is a singular cap, which names no param`,
+      Code.InvalidArgument,
+    );
+  }
+  if (!isInstance && !isSingular(of)) {
+    throw new ConnectError(
+      `fleet: ${name} is a class of instances, each <service>:<class>/<param>`,
       Code.InvalidArgument,
     );
   }

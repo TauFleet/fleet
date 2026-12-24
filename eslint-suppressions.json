@@ -104,20 +104,6 @@
       "count": 1
     }
   },
-  "packages/fleet-gateway/src/caps/caps.ts": {
-    "max-depth": {
-      "count": 4
-    },
-    "no-nested-ternary": {
-      "count": 3
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 3
-    }
-  },
   "packages/fleet-gateway/src/codegen/declarations.ts": {
     "no-nested-ternary": {
       "count": 1
@@ -184,20 +170,6 @@
     },
     "no-restricted-syntax": {
       "count": 3
-    }
-  },
-  "packages/fleet-gateway/src/images/images.ts": {
-    "no-nested-ternary": {
-      "count": 3
-    },
-    "no-restricted-syntax": {
-      "count": 2
-    },
-    "sonarjs/expression-complexity": {
-      "count": 1
-    },
-    "unicorn/no-await-expression-member": {
-      "count": 1
     }
   },
   "packages/fleet-gateway/src/init.ts": {

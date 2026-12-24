@@ -13,6 +13,7 @@ import {DEFAULT_IMAGE_NAME} from '@sleepymug/fleet-protocol/layout';
 import type {BoxDriver} from '../boxes/driver.ts';
 import {noImage, notCompatible} from '../failure.ts';
 import type {Platform} from '../platform.ts';
+import {compareText} from '../util/order.ts';
 import {
   checkImage,
   nodeOf,
@@ -83,14 +84,14 @@ export class Images {
       platform,
       image,
       probe,
-      ...(helper === undefined ? {} : {helper}),
+      helper,
       helperUid: this.deps.driver.helperUid,
     });
     return {
       id: image.id,
       compatible: requirements.every(requirement => requirement.met),
       requirements,
-      ...(node === undefined ? {} : {node}),
+      node,
     };
   }
 
@@ -119,17 +120,11 @@ export class Images {
 
   /** The images admitted, `default` first, then by name. */
   async list(): Promise<ImageRecord[]> {
-    return (await this.registry.list()).sort((a, b) =>
-      a.name === DEFAULT_IMAGE_NAME
-        ? -1
-        : b.name === DEFAULT_IMAGE_NAME
-          ? 1
-          : a.name < b.name
-            ? -1
-            : a.name > b.name
-              ? 1
-              : 0,
-    );
+    const images = await this.registry.list();
+    images.sort((a, b) => compareText(a.name, b.name));
+    const own = images.filter(({name}) => name === DEFAULT_IMAGE_NAME);
+    const others = images.filter(({name}) => name !== DEFAULT_IMAGE_NAME);
+    return [...own, ...others];
   }
 
   /** Forget an image's name. */
@@ -140,12 +135,7 @@ export class Images {
         Code.InvalidArgument,
       );
     }
-    if (
-      !IMAGE_NAME.test(name) ||
-      (await this.registry.get(name)) === undefined
-    ) {
-      throw noImage(`no image ${name} is admitted`);
-    }
+    await this.admitted(name);
     await this.registry.delete(name);
     this.deps.platform.log(`forgot the image ${name}`);
   }
@@ -157,10 +147,7 @@ export class Images {
    */
   async resolve(name: string): Promise<ImageRecord> {
     if (name === '' || name === DEFAULT_IMAGE_NAME) return this.defaultImage();
-    const record = IMAGE_NAME.test(name)
-      ? await this.registry.get(name)
-      : undefined;
-    if (record === undefined) throw noImage(`no image ${name} is admitted`);
+    const record = await this.admitted(name);
     if (record.asked === REQUIREMENTS_ASKED) return record;
     return await this.admitting(
       record.name,
@@ -175,29 +162,32 @@ export class Images {
    * image and the check are now.
    */
   defaultImage(): Promise<ImageRecord> {
-    this.defaultAdmitted ??= (async () => {
-      const {defaultRef} = this.deps;
-      const kept = await this.registry.get(DEFAULT_IMAGE_NAME);
-      const image = await this.deps.driver.inspectImage(defaultRef);
-      if (
-        kept !== undefined &&
-        kept.ref === defaultRef &&
-        kept.asked === REQUIREMENTS_ASKED &&
-        image?.id === kept.id
-      ) {
-        return kept;
-      }
-      return await this.admitting(
-        DEFAULT_IMAGE_NAME,
-        defaultRef,
-        defaultRef,
-        '',
-      );
-    })().catch((error: unknown) => {
+    this.defaultAdmitted ??= this.admitDefault().catch((error: unknown) => {
       this.defaultAdmitted = undefined;
       throw error;
     });
     return this.defaultAdmitted;
+  }
+
+  private async admitDefault(): Promise<ImageRecord> {
+    const {defaultRef} = this.deps;
+    const kept = await this.registry.get(DEFAULT_IMAGE_NAME);
+    const image = await this.deps.driver.inspectImage(defaultRef);
+    const isAsAdmitted =
+      kept?.ref === defaultRef &&
+      kept.asked === REQUIREMENTS_ASKED &&
+      kept.id === image?.id;
+    if (isAsAdmitted) return kept;
+    return await this.admitting(DEFAULT_IMAGE_NAME, defaultRef, defaultRef, '');
+  }
+
+  /** The image admitted by `name`, which must be one. */
+  private async admitted(name: string): Promise<ImageRecord> {
+    const record = IMAGE_NAME.test(name)
+      ? await this.registry.get(name)
+      : undefined;
+    if (record === undefined) throw noImage(`no image ${name} is admitted`);
+    return record;
   }
 
   /**
