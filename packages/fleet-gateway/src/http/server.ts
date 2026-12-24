@@ -106,48 +106,43 @@ export async function serve(
       void tunnels.fromClients(request);
     },
   };
-  const clients = await listen(sockets.clients, {mode: 0o600, ...toClients});
-  let tcp: Listener | undefined;
+  const listeners: Listener[] = [];
+  const own = new OwnSockets(calls);
+  const closeAll = async (): Promise<void> => {
+    const closing = listeners.map(listener => listener.close());
+    await Promise.allSettled([...closing, own.closeAll()]);
+  };
   try {
+    listeners.push(await listen(sockets.clients, {mode: 0o600, ...toClients}));
+    let tcp: Listener | undefined;
     if (tcpOptions !== undefined) {
       const {address, tls} = tcpOptions;
       tcp = await listen(address, {...toClients, tls});
+      listeners.push(tcp);
     }
-  } catch (error) {
-    await clients.close();
-    throw error;
-  }
-  await mkdir(dirname(sockets.boxes), {recursive: true, mode: 0o700});
-  let boxes: Listener;
-  try {
+    await mkdir(dirname(sockets.boxes), {recursive: true, mode: 0o700});
     // The boxes' root, whoever it is on this machine, reaches it through the
     // folder the box mounts.
-    boxes = await listen(sockets.boxes, {
+    const boxes = await listen(sockets.boxes, {
       mode: 0o666,
       request: refuseOnHelpers,
       tunnel: request => {
         tunnels.fromBoxes(request);
       },
     });
+    listeners.push(boxes);
+    const stop = await gateway.serveSockets(own);
+    return {
+      tcp: tcp?.address,
+      close: async () => {
+        stop();
+        await closeAll();
+      },
+    };
   } catch (error) {
-    await clients.close();
-    await tcp?.close();
+    await closeAll();
     throw error;
   }
-  const own = new OwnSockets(calls);
-  const stop = await gateway.serveSockets(own);
-  return {
-    tcp: tcp?.address,
-    close: async () => {
-      stop();
-      await Promise.allSettled([
-        clients.close(),
-        tcp?.close(),
-        boxes.close(),
-        own.closeAll(),
-      ]);
-    },
-  };
 }
 
 /** Refuse a call on the socket of the boxes' helpers, which takes none. */
