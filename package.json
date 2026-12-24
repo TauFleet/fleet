@@ -28,7 +28,7 @@
     "@sleepymug/fleet": "workspace:*",
     "@sleepymug/fleet-gateway": "workspace:*",
     "@types/node": "26.6.2",
-    "eslint": "9.39.5",
+    "eslint": "10.17.0",
     "eslint-plugin-jsdoc": "65.5.0",
     "globals": "15.15.0",
     "gts": "7.0.0",

@@ -12,3 +12,6 @@ minimumReleaseAgeExclude:
 # Run its scripts on what is installed, by the workspace this repository may be
 # a part of, too, and install only when asked.
 verifyDepsBeforeRun: false
+overrides:
+  # gts asks for eslint 9, past its end of life; its config runs on eslint 10.
+  'gts>eslint': 10.17.0
