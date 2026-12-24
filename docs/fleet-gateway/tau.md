@@ -54,6 +54,13 @@ README says of them is tau's, `FLEET_BOX_CLIENT` of `@sleepymug/tau/fleet`
   (https://github.com/TauFleet/tau/blob/dev/docs/spec/protocol.md#a-runs-life),
   so a backend creates `<backend>:run/<id>` for its submitter's line, and
   answers for a run to whoever holds it.
+- **tau alone is the gateway's to know.** How a backend makes its agents, and
+  any other way to start a run, is an API of its own at its own path, which
+  the gateway carries as any service's, knowing nothing of it, and whose
+  `call` and other caps are the service's: such as dsh-taf's, which runs a
+  TAF a call brings, and registers one as an agent. What is made so is then
+  tau's, listed, run and followed here, a run as `<backend>/<id>`
+  (https://github.com/TauFleet/tau/blob/dev/docs/spec/protocol.md#agents-and-runs-made-otherwise).
 - **The router is transparent.** It holds no cap of its own but `tau:call`,
   and carries each call on as from its caller, so a run's caps are its
   backend's, the same whether a call comes through `tau` or at the
@@ -70,9 +77,9 @@ README says of them is tau's, `FLEET_BOX_CLIENT` of `@sleepymug/tau/fleet`
   does not hold, or one forgotten (docs/fleet-gateway/caps.md), is
   `not_found`, and is waited for by none.
 - **The router's semantics** are tau's (one catalog by name, a name two
-  backends give calling neither, but by its qualified name, a run's id `<backend>/<id>`, what a backend
-  sends checked, archives carried as they come), and its failures go to the
-  caller as the router gives them.
+  backends give calling neither but by its qualified name, a run's id
+  `<backend>/<id>`, what a backend sends checked, archives carried as they
+  come), and its failures go to the caller as the router gives them.
 
 ## Built on
 
