@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
+import {randomBytes} from 'node:crypto';
 import {
   chmod,
   lstat,
@@ -92,6 +93,16 @@ test('an archive is put together from several places, and unpacks over what a fo
     await readFile(join(dir, 'into', 'bin', 'run'), 'utf8'),
     '#!/bin/sh\necho run\n',
   );
+});
+
+test('an archive far larger than its tar takes at once unpacks whole', async t => {
+  const dir = await folder(t);
+  const bytes = randomBytes(32 * 2 ** 20);
+  await unpackTree(writeTar([bytesEntry('large', bytes)]), join(dir, 'once'));
+  assert.ok(bytes.equals(await readFile(join(dir, 'once', 'large'))));
+  // In the many chunks a tar packs it in, each of which may wait.
+  await unpackTree(packTree(join(dir, 'once')), join(dir, 'into'));
+  assert.ok(bytes.equals(await readFile(join(dir, 'into', 'large'))));
 });
 
 test('unpacking never writes through a symlink the archive makes', async t => {

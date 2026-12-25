@@ -150,17 +150,22 @@ export async function unpackTree(
   // The tar ends at the archive's end, before the padding that may follow it,
   // which is read and dropped.
   let open = true;
+  // Listened to once for the whole archive, not at each write that waits.
+  let goOn = (): void => {};
   const closed = (): void => {
     open = false;
+    goOn();
   };
   stdin.on('error', closed);
   stdin.once('close', closed);
+  stdin.on('drain', () => {
+    goOn();
+  });
   try {
     for await (const chunk of bytes) {
       if (open && !stdin.write(chunk)) {
-        await new Promise(resolve => {
-          stdin.once('drain', resolve);
-          stdin.once('close', resolve);
+        await new Promise<void>(resolve => {
+          goOn = resolve;
         });
       }
     }
