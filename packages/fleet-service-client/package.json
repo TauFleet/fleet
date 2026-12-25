@@ -1,6 +1,6 @@
 {
   "name": "@sleepymug/fleet-service-client",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "license": "MIT",
   "description": "What a service's client in a box runs on: plain objects, as its declarations have them, to and from the service's protobuf messages, and calls through the box's services socket; and where a client reaches the gateway, its address and token",
   "type": "module",

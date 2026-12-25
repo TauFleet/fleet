@@ -1,6 +1,6 @@
 {
   "name": "@sleepymug/fleet-gateway",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "license": "MIT",
   "description": "fleet's gateway, the hub everything dials: it keeps boxes, containers each with fleet's helper in it, and their lifetime; takes in services, whose servers serve them over tunnels they open; carries each call to where it goes, a box's to its helper, a service's to its server; serves its own service, tau, which calls the agents of the services that serve tau's API, through tau's router; and calls models for its users, with pi-ai, over pi-ai's own wire, keeping their credentials",
   "type": "module",
@@ -37,7 +37,7 @@
     "@sleepymug/fleet-box": "workspace:*",
     "@sleepymug/fleet-protocol": "workspace:*",
     "@sleepymug/fleet-service-client": "workspace:*",
-    "@sleepymug/tau": "0.3.0",
+    "@sleepymug/tau": "0.4.0",
     "node-pty": "1.2.0-beta.15",
     "yaml": "2.9.1"
   },
