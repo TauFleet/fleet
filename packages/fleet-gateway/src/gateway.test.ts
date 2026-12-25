@@ -10,6 +10,7 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
+import {connect, createServer, type Socket} from 'node:net';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {test} from 'node:test';
@@ -23,8 +24,7 @@ import {
   FileType,
 } from '@sleepymug/fleet-protocol/box';
 import {BoxState} from '@sleepymug/fleet-protocol/gateway';
-import type {Fleet} from '@sleepymug/fleet';
-import {type FleetBox, Reason, reasonOf} from '@sleepymug/fleet';
+import {Fleet, type FleetBox, Reason, reasonOf} from '@sleepymug/fleet';
 import {writeTar, bytesEntry} from '@sleepymug/fleet-protocol/pack';
 import {FileUsers} from './auth/file.ts';
 import {TestGateway} from './testing.ts';
@@ -560,6 +560,58 @@ test('a box runs from its start until it is stopped, and its watch follows it', 
     BoxState.STOPPED,
     'removed',
   ]);
+});
+
+test("a box's watch follows it on once its connection is lost, or the gateway restarted", async t => {
+  const server = await serving(t);
+  const {dir, client, paths, token} = server;
+  const box = await client.create({});
+  await box.start();
+  // What the watch's client connects through, whose connections are cut.
+  const connections = new Set<Socket>();
+  const through = createServer(connection => {
+    connections.add(connection);
+    const gateway = connect(paths.socket);
+    const cut = () => {
+      connection.destroy();
+      gateway.destroy();
+    };
+    for (const socket of [connection, gateway]) {
+      socket.on('error', cut);
+      socket.on('close', cut);
+    }
+    connection.pipe(gateway).pipe(connection);
+  });
+  const address = join(dir, 'through.sock');
+  await new Promise<void>(resolve => through.listen(address, resolve));
+  const watching = await Fleet.connect({address, token});
+  t.after(async () => {
+    await watching.close();
+    through.close();
+  });
+  const states: Array<BoxState | 'removed'> = [];
+  const stop = watching.box(box.id).watch(state => {
+    states.push(state);
+  });
+  t.after(async () => {
+    stop();
+  });
+  const told = (count: number, what: string) =>
+    until(() => states.length >= count, 10_000, `the watch to say ${what}`);
+  await told(1, 'the box is started');
+  for (const connection of connections) {
+    connection.destroy();
+  }
+  await told(2, 'so again on another connection');
+  await server.restart();
+  await told(3, 'so again of the gateway restarted');
+  await box.stop();
+  await until(
+    () => states.at(-1) === BoxState.STOPPED,
+    10_000,
+    'the watch to see the stop',
+  );
+  assert.ok(!states.includes('removed'), states.join(', '));
 });
 
 test("a call of a box's API needs the box started, which the call does not do", async t => {

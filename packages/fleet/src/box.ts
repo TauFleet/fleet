@@ -235,15 +235,13 @@ export class FleetBox {
 }
 
 /**
- * Whether a failure says the box is gone, so that nothing is to be taken again.
+ * Whether a failure says the box is gone, so that nothing is to be taken again:
+ * the gateway's own answer; a call `canceled` lost its connection, as when the
+ * gateway stops, and says nothing of the box.
  */
 function gone(error: unknown): boolean {
   const code = ConnectError.from(error).code;
-  return (
-    code === Code.NotFound ||
-    code === Code.FailedPrecondition ||
-    code === Code.Canceled
-  );
+  return code === Code.NotFound || code === Code.FailedPrecondition;
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
