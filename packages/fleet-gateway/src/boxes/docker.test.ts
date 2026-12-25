@@ -16,8 +16,15 @@ interface Seen {
   runs: string[][];
 }
 
-async function bodyOf(req: IncomingMessage): Promise<Record<string, unknown>> {
-  const chunks: Buffer[] = [];
+/**
+ * A request's body, as JSON; `head`, what came after an upgrade's headers, is
+ * where a Node before 26 leaves its body.
+ */
+async function bodyOf(
+  req: IncomingMessage,
+  head: Buffer = Buffer.alloc(0),
+): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [head];
   for await (const chunk of req) {
     chunks.push(chunk as Buffer);
   }
@@ -64,10 +71,10 @@ async function fakeDocker(socket: string): Promise<{
       }
     })();
   });
-  server.on('upgrade', (req: IncomingMessage, connection: Socket) => {
+  server.on('upgrade', (req: IncomingMessage, connection: Socket, head) => {
     void (async () => {
       const id = /^\/exec\/([^/]+)\/start$/u.exec(req.url ?? '')?.[1] ?? '';
-      seen.starts.push(await bodyOf(req));
+      seen.starts.push(await bodyOf(req, head));
       const exec = execs.get(id);
       connection.write(
         'HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n',
@@ -91,6 +98,8 @@ async function fakeDocker(socket: string): Promise<{
     close: () =>
       new Promise(resolve => {
         server.closeAllConnections();
+        // Upgraded, it is the server's no more: a test that fails leaves it.
+        terminal?.destroy();
         server.close(() => resolve());
       }),
   };

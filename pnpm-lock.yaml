@@ -247,11 +247,11 @@ importers:
         specifier: 2.17.0
         version: 2.17.0
       '@connectrpc/connect':
-        specifier: 2.3.0
-        version: 2.3.0(@bufbuild/protobuf@2.17.0)
+        specifier: 2.4.2
+        version: 2.4.2(@bufbuild/protobuf@2.17.0)
       '@connectrpc/connect-node':
-        specifier: 2.3.0
-        version: 2.3.0(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.3.0(@bufbuild/protobuf@2.17.0))
+        specifier: 2.4.2
+        version: 2.4.2(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.2(@bufbuild/protobuf@2.17.0))
       '@types/node':
         specifier: 22.18.13
         version: 22.18.13
@@ -262,11 +262,11 @@ importers:
         specifier: 2.17.0
         version: 2.17.0
       '@connectrpc/connect':
-        specifier: 2.3.0
-        version: 2.3.0(@bufbuild/protobuf@2.17.0)
+        specifier: 2.4.2
+        version: 2.4.2(@bufbuild/protobuf@2.17.0)
       '@connectrpc/connect-node':
-        specifier: 2.3.0
-        version: 2.3.0(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.3.0(@bufbuild/protobuf@2.17.0))
+        specifier: 2.4.2
+        version: 2.4.2(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.2(@bufbuild/protobuf@2.17.0))
       '@sleepymug/fleet-protocol':
         specifier: workspace:*
         version: link:../fleet-protocol
@@ -312,11 +312,11 @@ importers:
         specifier: 2.17.0
         version: 2.17.0
       '@connectrpc/connect':
-        specifier: 2.3.0
-        version: 2.3.0(@bufbuild/protobuf@2.17.0)
+        specifier: 2.4.2
+        version: 2.4.2(@bufbuild/protobuf@2.17.0)
       '@connectrpc/connect-node':
-        specifier: 2.3.0
-        version: 2.3.0(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.3.0(@bufbuild/protobuf@2.17.0))
+        specifier: 2.4.2
+        version: 2.4.2(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.2(@bufbuild/protobuf@2.17.0))
       '@types/node':
         specifier: 22.18.13
         version: 22.18.13
@@ -330,11 +330,11 @@ importers:
         specifier: 2.17.0
         version: 2.17.0
       '@connectrpc/connect':
-        specifier: 2.3.0
-        version: 2.3.0(@bufbuild/protobuf@2.17.0)
+        specifier: 2.4.2
+        version: 2.4.2(@bufbuild/protobuf@2.17.0)
       '@connectrpc/connect-node':
-        specifier: 2.3.0
-        version: 2.3.0(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.3.0(@bufbuild/protobuf@2.17.0))
+        specifier: 2.4.2
+        version: 2.4.2(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.2(@bufbuild/protobuf@2.17.0))
       '@types/node':
         specifier: 22.18.13
         version: 22.18.13
@@ -345,11 +345,11 @@ importers:
         specifier: 2.17.0
         version: 2.17.0
       '@connectrpc/connect':
-        specifier: 2.3.0
-        version: 2.3.0(@bufbuild/protobuf@2.17.0)
+        specifier: 2.4.2
+        version: 2.4.2(@bufbuild/protobuf@2.17.0)
       '@connectrpc/connect-node':
-        specifier: 2.3.0
-        version: 2.3.0(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.3.0(@bufbuild/protobuf@2.17.0))
+        specifier: 2.4.2
+        version: 2.4.2(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.2(@bufbuild/protobuf@2.17.0))
       '@sleepymug/fleet-protocol':
         specifier: workspace:*
         version: link:../fleet-protocol
@@ -543,8 +543,20 @@ packages:
       '@bufbuild/protobuf': ^2.7.0
       '@connectrpc/connect': 2.3.0
 
+  '@connectrpc/connect-node@2.4.2':
+    resolution: {integrity: sha512-8ZTsZQC19CuwoG/lLDtfmTU/xKq1aZ+KCA4zcI022A7id8e2TAaSFFEWUA7Y3UpYN0uDEVcnVf0+UwKtHE5oow==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      '@bufbuild/protobuf': ^2.7.0
+      '@connectrpc/connect': 2.4.2
+
   '@connectrpc/connect@2.3.0':
     resolution: {integrity: sha512-rjAn8L9KbAZrkwiB8m1qzDsLs74hkYmwwM2iSWuxTPVOTRm/EZw31smKbQqPU50AXqJC5eKKpEnA6Uf/swQOgQ==}
+    peerDependencies:
+      '@bufbuild/protobuf': ^2.7.0
+
+  '@connectrpc/connect@2.4.2':
+    resolution: {integrity: sha512-ohZcxVOCxUsBfb7j6odZFsJivykWRkqCQLv76tOlBp+3ni35SRiIqLcFZoUjB1NmzHLzuYNE5lzx5Q2Jg0QEqg==}
     peerDependencies:
       '@bufbuild/protobuf': ^2.7.0
 
@@ -2325,7 +2337,16 @@ snapshots:
       '@bufbuild/protobuf': 2.17.0
       '@connectrpc/connect': 2.3.0(@bufbuild/protobuf@2.17.0)
 
+  '@connectrpc/connect-node@2.4.2(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.2(@bufbuild/protobuf@2.17.0))':
+    dependencies:
+      '@bufbuild/protobuf': 2.17.0
+      '@connectrpc/connect': 2.4.2(@bufbuild/protobuf@2.17.0)
+
   '@connectrpc/connect@2.3.0(@bufbuild/protobuf@2.17.0)':
+    dependencies:
+      '@bufbuild/protobuf': 2.17.0
+
+  '@connectrpc/connect@2.4.2(@bufbuild/protobuf@2.17.0)':
     dependencies:
       '@bufbuild/protobuf': 2.17.0
 

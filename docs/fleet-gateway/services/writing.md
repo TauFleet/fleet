@@ -208,5 +208,5 @@ $ fleet box sh <box>
   own: `fleet-gateway` with `$FLEET_HOME` a folder of its own, and the server
   with `$FLEET_ADDRESS` its `fleet.sock`.
 - **Connect and protobuf at any version since fleet's**, `^2.17.0` and
-  `^2.3.0`, the service's own and the fleet SDK's alike; `@connectrpc/connect`
+  `^2.4.2`, the service's own and the fleet SDK's alike; `@connectrpc/connect`
   and `@connectrpc/connect-node` at the same version.
