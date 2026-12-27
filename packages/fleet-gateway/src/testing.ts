@@ -110,12 +110,23 @@ async function serveGateway({
   });
   const tcp =
     options.tcp === true ? {address: 'http://127.0.0.1:0'} : undefined;
-  const serving = await serve(
-    gateway,
-    {clients: paths.socket, boxes: paths.gatewaySocket},
-    {authenticator, log, tcp},
-  );
-  return {gateway, serving};
+  try {
+    const serving = await serve(
+      gateway,
+      {clients: paths.socket, boxes: paths.gatewaySocket},
+      {authenticator, log, tcp},
+    );
+    return {gateway, serving};
+  } catch (error) {
+    await gateway.close();
+    throw error;
+  }
+}
+
+/** Stop serving a gateway, then close it. */
+async function closeServed({gateway, serving}: Served): Promise<void> {
+  await serving.close();
+  await gateway.close();
 }
 
 /** A gateway of a test's, until it is closed. */
@@ -175,7 +186,7 @@ export class TestGateway {
         reopen,
       );
     } catch (error) {
-      await current?.serving.close();
+      if (current !== undefined) await closeServed(current);
       await rm(dir, {recursive: true, force: true});
       throw error;
     }
@@ -240,7 +251,7 @@ export class TestGateway {
    * home, with the same boxes, as when a gateway restarts.
    */
   async restart(): Promise<void> {
-    await this.current.serving.close();
+    await closeServed(this.current);
     this.current = await this.reopen();
   }
 
@@ -249,13 +260,10 @@ export class TestGateway {
     await Promise.allSettled(
       [this.fleet, ...this.clients].map(fleet => fleet.close()),
     );
-    await this.current.serving.close();
+    await closeServed(this.current);
     for (const box of await new Registry(this.paths.boxes).list()) {
       await this.driver.remove(box.id).catch(() => {});
     }
-    // The gateway admits its own image as it opens, staging the helper in its
-    // store: its folder is removed once that is done.
-    await this.current.gateway.images.defaultImage().catch(() => {});
     await rm(this.dir, {recursive: true, force: true});
   }
 }

@@ -11,9 +11,9 @@
 import {Code, ConnectError} from '@connectrpc/connect';
 import {DEFAULT_IMAGE_NAME} from '@sleepymug/fleet-protocol/layout';
 import type {BoxDriver} from '../boxes/driver.ts';
+import type {Database} from '../db/database.ts';
 import {noImage, notCompatible} from '../failure.ts';
 import type {Platform} from '../platform.ts';
-import {compareText} from '../util/order.ts';
 import {
   checkImage,
   nodeOf,
@@ -22,7 +22,10 @@ import {
   type FoundNode,
   type RequirementResult,
 } from './compat.ts';
-import {IMAGE_NAME, ImageRegistry, type ImageRecord} from './registry.ts';
+import type {ImageRecord} from './records.ts';
+
+/** An image's name: lowercase letters, digits and hyphens, a letter first. */
+const IMAGE_NAME = /^[a-z][a-z0-9-]*$/u;
 
 /** The compatibility check's report of an image. */
 export interface ImageReport {
@@ -36,8 +39,8 @@ export interface ImageReport {
 
 /** What the images are built on. */
 export interface ImagesDeps {
-  /** The folder of the records. */
-  dir: string;
+  /** Where the images admitted are kept. */
+  db: Database;
   driver: BoxDriver;
   platform: Platform;
   /** The gateway's own image, as the backend names it. */
@@ -48,12 +51,9 @@ export interface ImagesDeps {
 
 /** The images admitted, and the check that admits them. */
 export class Images {
-  private readonly registry: ImageRegistry;
   private defaultAdmitted: Promise<ImageRecord> | undefined;
 
-  constructor(private readonly deps: ImagesDeps) {
-    this.registry = new ImageRegistry(deps.dir);
-  }
+  constructor(private readonly deps: ImagesDeps) {}
 
   /** Check an image the backend lists, by the name it lists it by. */
   async check(ref: string): Promise<ImageReport> {
@@ -120,8 +120,7 @@ export class Images {
 
   /** The images admitted, `default` first, then by name. */
   async list(): Promise<ImageRecord[]> {
-    const images = await this.registry.list();
-    images.sort((a, b) => compareText(a.name, b.name));
+    const images = await this.deps.db.records.images.list();
     const own = images.filter(({name}) => name === DEFAULT_IMAGE_NAME);
     const others = images.filter(({name}) => name !== DEFAULT_IMAGE_NAME);
     return [...own, ...others];
@@ -136,7 +135,7 @@ export class Images {
       );
     }
     await this.admitted(name);
-    await this.registry.delete(name);
+    await this.deps.db.records.images.delete(name);
     this.deps.platform.log(`forgot the image ${name}`);
   }
 
@@ -170,8 +169,8 @@ export class Images {
   }
 
   private async admitDefault(): Promise<ImageRecord> {
-    const {defaultRef} = this.deps;
-    const kept = await this.registry.get(DEFAULT_IMAGE_NAME);
+    const {db, defaultRef} = this.deps;
+    const kept = await db.records.images.get(DEFAULT_IMAGE_NAME);
     const image = await this.deps.driver.inspectImage(defaultRef);
     const isAsAdmitted =
       kept?.ref === defaultRef &&
@@ -183,9 +182,7 @@ export class Images {
 
   /** The image admitted by `name`, which must be one. */
   private async admitted(name: string): Promise<ImageRecord> {
-    const record = IMAGE_NAME.test(name)
-      ? await this.registry.get(name)
-      : undefined;
+    const record = await this.deps.db.records.images.get(name);
     if (record === undefined) throw noImage(`no image ${name} is admitted`);
     return record;
   }
@@ -214,7 +211,7 @@ export class Images {
       admittedAt: this.deps.platform.now().toISOString(),
       asked: REQUIREMENTS_ASKED,
     };
-    await this.registry.put(record);
+    await this.deps.db.records.images.put(record);
     this.deps.platform.log(
       `admitted ${ref} as the image ${name}, Node ${record.nodeVersion} at ${record.node}`,
     );

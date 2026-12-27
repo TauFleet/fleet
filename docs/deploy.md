@@ -66,7 +66,7 @@ users (docs/fleet-gateway/index.md); and its clients' command, `fleet`.
    ```
 
 4. The gateway, in a terminal, or as a service (below), its home
-   `~/.fleet` unless `$FLEET_HOME` names another
+   `~/.fleet` unless `$FLEET_HOME` names another, one gateway a home
    (docs/fleet-gateway/index.md#the-command); and, beside it, each service,
    such as fleet-notes:
 
@@ -229,3 +229,9 @@ Restarting it, as after an upgrade or a change of its config, keeps every
 box: the boxes run on, their helpers, and each service's server, dialing
 the next gateway on their own, which knows the boxes its registry has
 (docs/fleet-gateway/index.md); a call made while it is down fails.
+
+A newer gateway brings the home's database along as it starts, having kept a
+copy, `fleet.db.v<n>`, beside it, and an older one then refuses it: going back
+takes that copy in place of `fleet.db`, and of a `fleet.db-wal` left beside
+it, with no gateway running
+(docs/fleet-gateway/index.md#the-database).

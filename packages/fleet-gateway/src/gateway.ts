@@ -16,10 +16,12 @@
  * maker's user's, and each call is a user's, as the surface found it
  * (./auth/principal.ts), a client's or one of its boxes', which does what its
  * caps let it, of what is its user's alone; a service is public, or a user's
- * private one. It knows nothing else of what its services do: a box is its
- * id, its labels, its owner, its caps and the services whose clients it has;
- * a service is its name, its schema, its classes of caps and its server. Its
- * HTTP/2 surface is ./http/; this is what that surface asks of it.
+ * private one. Its records are in its database (./db/), which it has open from
+ * its opening until it is closed. It knows nothing else of what its services
+ * do: a box is its id, its labels, its owner, its caps and the services whose
+ * clients it has; a service is its name, its schema, its classes of caps and
+ * its server. Its HTTP/2 surface is ./http/; this is what that surface asks
+ * of it.
  * @module @sleepymug/fleet-gateway/gateway
  */
 
@@ -73,9 +75,11 @@ import {
   noService,
   unknownSpec,
 } from './failure.ts';
+import {Database} from './db/database.ts';
 import type {FleetPaths} from './home.ts';
 import {Images} from './images/images.ts';
 import {GatewayModels, type ModelsOptions} from './models/models.ts';
+import {installationOf, type Installation} from './installation.ts';
 import type {Platform} from './platform.ts';
 import {Registrations, type Registration} from './services/registrations.ts';
 import {Specs, type Spec} from './services/specs.ts';
@@ -123,6 +127,17 @@ export interface BoxSockets {
  * gone for good.
  */
 export type BoxListener = (state: BoxState | 'removed') => void;
+
+/** What a gateway finds in its home as it opens. */
+interface Found {
+  readonly db: Database;
+  readonly store: Store;
+  readonly installation: Installation;
+  /** What the services' clients import, staged in the store, by its digest. */
+  readonly runtime: string;
+  readonly caps: Awaited<ReturnType<typeof Caps.read>>;
+  readonly boxes: readonly BoxRecord[];
+}
 
 /** A box, as the gateway keeps it. */
 interface Kept {
@@ -201,7 +216,11 @@ export class FleetGateway {
   readonly models: GatewayModels;
   /** What each holder holds. */
   readonly caps: Caps;
+  private readonly db: Database;
+  private readonly runtime: string;
   private readonly registry: Registry;
+  /** Its own image admitted as it opened, or said not to be, once settled. */
+  private admitted: Promise<void> = Promise.resolve();
   /** The helper, staged in the store, by its digest. */
   private helper: Promise<string> | undefined;
   /** Its own services, `tau` and `fleet`. */
@@ -215,10 +234,11 @@ export class FleetGateway {
 
   private constructor(
     private readonly deps: GatewayDeps,
-    private readonly runtime: string,
-    kept: Awaited<ReturnType<typeof Caps.read>>,
-    records: readonly BoxRecord[],
+    {db, store, installation, runtime, caps, boxes}: Found,
   ) {
+    this.db = db;
+    this.store = store;
+    this.runtime = runtime;
     this.caps = new Caps(
       {
         file: deps.paths.caps,
@@ -237,11 +257,10 @@ export class FleetGateway {
             : undefined;
         },
       },
-      kept,
-      records,
+      caps,
+      boxes,
     );
-    this.store = new Store(deps.paths.store);
-    this.specs = new Specs(deps.paths.specs, this.store);
+    this.specs = new Specs(db, store);
     this.registry = new Registry(deps.paths.boxes);
     this.own = new OwnServices({
       specs: this.specs,
@@ -252,7 +271,7 @@ export class FleetGateway {
       },
     });
     this.images = new Images({
-      dir: deps.paths.images,
+      db,
       driver: deps.driver,
       platform: deps.platform,
       defaultRef: deps.image,
@@ -265,6 +284,7 @@ export class FleetGateway {
     });
     this.models = new GatewayModels(
       deps.paths.models,
+      installation.deviceId,
       deps.platform,
       deps.models ?? {},
       (service, user) =>
@@ -278,31 +298,70 @@ export class FleetGateway {
    * clients import, staged.
    */
   static async open(deps: GatewayDeps): Promise<FleetGateway> {
-    await mkdir(deps.paths.home, {recursive: true, mode: 0o700});
-    const store = new Store(deps.paths.store);
+    const {home, database} = deps.paths;
+    await mkdir(home, {recursive: true, mode: 0o700});
+    // First of all: a home whose database is another gateway's is left alone.
+    const db = await Database.open(database);
+    try {
+      return await FleetGateway.on(db, deps);
+    } catch (error) {
+      await db.close();
+      throw error;
+    }
+  }
+
+  /** The gateway on its database, open. */
+  private static async on(
+    db: Database,
+    deps: GatewayDeps,
+  ): Promise<FleetGateway> {
+    const {paths, platform} = deps;
+    const store = new Store(paths.store, db, platform);
     const roots = await runtimeRoots();
-    const runtime = await store.make(dir => stageModules(roots, dir));
-    const records = await new Registry(deps.paths.boxes).list();
-    const gateway = new FleetGateway(
-      deps,
-      runtime,
-      await Caps.read(deps.paths.caps),
-      records,
-    );
-    for (const record of records) {
+    const boxes = await new Registry(paths.boxes).list();
+    const gateway = new FleetGateway(deps, {
+      db,
+      store,
+      installation: await installationOf(db),
+      runtime: await store.make(dir => stageModules(roots, dir)),
+      caps: await Caps.read(paths.caps),
+      boxes,
+    });
+    for (const record of boxes) {
       gateway.keep(record);
     }
     for (const space of OWN_SPACES.values()) {
       await gateway.caps.declare(space);
     }
-    // Admitted now, if it can be, so that a gateway whose own image is not
-    // compatible says so as it starts; a box that needs it asks again.
-    void gateway.images.defaultImage().catch((error: unknown) => {
-      deps.platform.log(
-        `the image ${deps.image} is not admitted: ${messageOf(error)}`,
-      );
-    });
+    gateway.admitted = gateway.admitDefault();
     return gateway;
+  }
+
+  /**
+   * Admit its own image now, if it can be, so that a gateway whose own image is
+   * not compatible says so as it starts; a box that needs it asks again.
+   */
+  private async admitDefault(): Promise<void> {
+    try {
+      await this.images.defaultImage();
+    } catch (error) {
+      this.deps.platform.log(
+        `the image ${this.deps.image} is not admitted: ${messageOf(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Close the gateway, its surface closed first, so that nothing asks it
+   * anything more: what it does on its own ends, then its database is closed,
+   * and another gateway may open in its home. Its boxes run on.
+   */
+  async close(): Promise<void> {
+    await this.admitted;
+    for (const {managed} of this.boxes.values()) {
+      await managed.settled();
+    }
+    await this.db.close();
   }
 
   // The boxes.

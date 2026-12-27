@@ -16,9 +16,7 @@
  * @module @sleepymug/fleet-gateway/models/models
  */
 
-import {randomUUID} from 'node:crypto';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
-import {dirname, join} from 'node:path';
+import {join} from 'node:path';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {
   createModels,
@@ -183,15 +181,17 @@ export class GatewayModels {
   private readonly ambient: AuthContext;
   private publicScope: Scope | undefined;
   private readonly users = new Map<string, Scope>();
-  private device: Promise<string> | undefined;
 
   /**
    * @param dir - where they keep their things in the gateway's home.
+   * @param deviceId - this installation's id, as a login that needs one says
+   *     it.
    * @param serves - whether user `user` serves service `service` now, which
    *     a call's run must be of.
    */
   constructor(
     private readonly dir: string,
+    private readonly deviceId: string,
     private readonly platform: Platform,
     private readonly options: ModelsOptions,
     private readonly serves: (service: string, user: string) => boolean,
@@ -287,10 +287,9 @@ export class GatewayModels {
         Code.FailedPrecondition,
       );
     }
-    const deviceId = await this.deviceId();
     try {
       await models.login(provider, method, interaction, {
-        getDeviceId: () => deviceId,
+        getDeviceId: () => this.deviceId,
       });
     } catch (error) {
       if (interaction.signal?.aborted === true) {
@@ -649,20 +648,6 @@ export class GatewayModels {
     }
     return {credentials, models};
   }
-
-  /**
-   * The id of this installation, as a login that needs one says it, made as
-   * first needed and kept in the gateway's home.
-   */
-  private deviceId(): Promise<string> {
-    this.device ??= keptId(join(this.dir, 'device-id')).catch(
-      (error: unknown) => {
-        this.device = undefined;
-        throw error;
-      },
-    );
-    return this.device;
-  }
 }
 
 /** The ways a provider's credential is had, an API key first. */
@@ -677,20 +662,6 @@ function authOptions({apiKey, oauth}: ProviderAuth): AuthOption[] {
     options.push({method: 'oauth', name, loginLabel, login: true});
   }
   return options;
-}
-
-/** The id the file `file` keeps, made, and the file with it, if none is. */
-async function keptId(file: string): Promise<string> {
-  try {
-    const kept = await readFile(file, 'utf8');
-    return kept.trim();
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
-  const id = randomUUID();
-  await mkdir(dirname(file), {recursive: true, mode: 0o700});
-  await writeFile(file, `${id}\n`, {mode: 0o600});
-  return id;
 }
 
 /** A response that fell silent, as {@link GatewayModels.within} says. */

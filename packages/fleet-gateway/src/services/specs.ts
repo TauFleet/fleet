@@ -7,13 +7,14 @@
  * Staging checks the spec, makes its client from its schema (../codegen/),
  * unless the spec says how programs use another, and keeps both, the client
  * in the store, under the spec's digest, which a server's tunnel names; the
- * same spec staged again is the one already kept. Specs outlast the gateway,
- * so a server that comes back after the gateway restarts finds its own.
+ * same spec staged again is the one already kept (./records.ts). Specs
+ * outlast the gateway, so a server that comes back after the gateway restarts
+ * finds its own.
  * @module @sleepymug/fleet-gateway/services/specs
  */
 
 import {createHash} from 'node:crypto';
-import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {dirname, join, posix} from 'node:path';
 import {toBinary} from '@bufbuild/protobuf';
 import {
@@ -34,6 +35,7 @@ import type {
 import {boxLayout, clientPackage} from '@sleepymug/fleet-protocol/layout';
 import {CALL_CAP, SERVICE_NAME} from '@sleepymug/fleet-protocol/wire';
 import {checkClasses, type CapClassSpec} from '../caps/caps.ts';
+import type {Database} from '../db/database.ts';
 import type {Store} from '../store.ts';
 import {compareText} from '../util/order.ts';
 
@@ -77,12 +79,10 @@ const DIGEST = /^[0-9a-f]{64}$/u;
 /** A package's name, as npm takes it, scoped or not. */
 const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u;
 
-/** The specs staged, kept in their folder and known by their digest. */
+/** The specs staged, known by their digests. */
 export class Specs {
-  private readonly known = new Map<string, Spec>();
-
   constructor(
-    private readonly dir: string,
+    private readonly db: Database,
     private readonly store: Store,
   ) {}
 
@@ -105,27 +105,12 @@ export class Specs {
       public: request.public,
       caps,
     };
-    const schemaBytes = toBinary(FileDescriptorSetSchema, request.schema);
-    const digest = digestOf(said, schemaBytes);
+    const digest = digestOf(said, request.schema);
     const kept = await this.get(digest);
     if (kept !== undefined) return kept;
     const generated = said.client === '' ? await this.makeClient(request) : '';
-    // Its fields in the order its file has them.
-    const spec: Spec = {
-      digest,
-      name: said.name,
-      description: said.description,
-      services: said.services,
-      package: said.package,
-      env: said.env,
-      commands: said.commands,
-      client: said.client,
-      generated,
-      public: said.public,
-      caps: said.caps,
-    };
-    await this.write(spec, schemaBytes);
-    this.known.set(digest, spec);
+    const spec: Spec = {...said, digest, generated};
+    await this.db.records.specs.add(spec);
     return spec;
   }
 
@@ -145,37 +130,12 @@ export class Specs {
     }
   }
 
-  /** Write a spec and its schema in the folder, the spec whole, or not. */
-  private async write(spec: Spec, schemaBytes: Uint8Array): Promise<void> {
-    const file = join(this.dir, `${spec.digest}.json`);
-    await mkdir(this.dir, {recursive: true, mode: 0o700});
-    await writeFile(join(this.dir, `${spec.digest}.binpb`), schemaBytes);
-    await writeFile(`${file}.new`, `${JSON.stringify(spec, null, 2)}\n`);
-    await rename(`${file}.new`, file);
-  }
-
   /**
    * The spec by its digest, staged now or before; undefined for one never
    * staged.
    */
   async get(digest: string): Promise<Spec | undefined> {
-    if (!DIGEST.test(digest)) return undefined;
-    const known = this.known.get(digest);
-    if (known !== undefined) return known;
-    try {
-      const spec = JSON.parse(
-        await readFile(join(this.dir, `${digest}.json`), 'utf8'),
-      ) as Spec;
-      // A spec kept by a gateway whose client is gone from the store is staged
-      // again.
-      if (spec.generated !== '' && !(await this.store.has(spec.generated))) {
-        return undefined;
-      }
-      this.known.set(digest, spec);
-      return spec;
-    } catch {
-      return undefined;
-    }
+    return await this.db.records.specs.get(digest);
   }
 
   /**
@@ -232,10 +192,10 @@ function binOf({name, bin}: Manifest, service: string): Record<string, string> {
 type Said = Omit<Spec, 'digest' | 'generated'>;
 
 /** A spec's digest, its client's maker's version in it. */
-function digestOf(said: Said, schemaBytes: Uint8Array): string {
+function digestOf(said: Said, schema: FileDescriptorSet): string {
   return createHash('sha256')
     .update(JSON.stringify({...said, generator: GENERATOR}))
-    .update(schemaBytes)
+    .update(toBinary(FileDescriptorSetSchema, schema))
     .digest('hex');
 }
 

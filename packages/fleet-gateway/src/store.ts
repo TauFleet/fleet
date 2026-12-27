@@ -3,14 +3,17 @@
  * store named by it, so that the same tree is kept once, and a tree is known by
  * what it holds: a service's package, as its server uploads it; a
  * service's client, as the gateway makes it; and what the clients import.
- * A tree comes in whole or not at all, and is never changed once in.
+ * A tree comes in whole or not at all, and is never changed once in: its folder
+ * is moved in, then recorded (./trees.ts), so that a tree recorded is there.
  * @module @sleepymug/fleet-gateway/store
  */
 
 import {randomBytes} from 'node:crypto';
-import {mkdir, rename, rm, stat} from 'node:fs/promises';
+import {mkdir, rename, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {digestOf, unpackTree} from '@sleepymug/fleet-protocol/pack';
+import type {Database} from './db/database.ts';
+import type {Platform} from './platform.ts';
 
 const DIGEST = /^[0-9a-f]{64}$/u;
 
@@ -19,7 +22,12 @@ export class DigestMismatch extends Error {}
 
 /** The trees in the store, each in a folder named by its digest. */
 export class Store {
-  constructor(private readonly dir: string) {}
+  /** @param dir - the folder of the trees, made with the first. */
+  constructor(
+    private readonly dir: string,
+    private readonly db: Database,
+    private readonly platform: Pick<Platform, 'now'>,
+  ) {}
 
   /** Where the tree with `digest` is. */
   path(digest: string): string {
@@ -30,13 +38,7 @@ export class Store {
   }
 
   async has(digest: string): Promise<boolean> {
-    return (
-      DIGEST.test(digest) &&
-      (await stat(this.path(digest)).then(
-        info => info.isDirectory(),
-        () => false,
-      ))
-    );
+    return await this.db.records.trees.has(digest);
   }
 
   /** Take in the tree `archive` carries, which must have `digest`. */
@@ -44,7 +46,6 @@ export class Store {
     digest: string,
     archive: AsyncIterable<Uint8Array>,
   ): Promise<void> {
-    const target = this.path(digest);
     const incoming = await this.incoming();
     try {
       await unpackTree(archive, incoming, {what: `the tree ${digest}`});
@@ -54,7 +55,7 @@ export class Store {
           `fleet: the tree said to be ${digest} is ${found}`,
         );
       }
-      await this.settle(incoming, target);
+      await this.settle(incoming, digest);
     } finally {
       await rm(incoming, {recursive: true, force: true});
     }
@@ -69,7 +70,7 @@ export class Store {
     try {
       await write(incoming);
       const digest = await digestOf(incoming);
-      await this.settle(incoming, this.path(digest));
+      await this.settle(incoming, digest);
       return digest;
     } finally {
       await rm(incoming, {recursive: true, force: true});
@@ -83,28 +84,14 @@ export class Store {
     return dir;
   }
 
-  /** Move a tree in, unless the same tree is in already. */
-  private async settle(incoming: string, target: string): Promise<void> {
-    if (
-      await stat(target).then(
-        () => true,
-        () => false,
-      )
-    ) {
-      return;
-    }
-    await rename(incoming, target).catch(
-      async (error: NodeJS.ErrnoException) => {
-        // Another took the same tree in meanwhile.
-        if (
-          !(await stat(target).then(
-            () => true,
-            () => false,
-          ))
-        ) {
-          throw error;
-        }
+  /** Move the tree of `digest` in, unless its folder is, and record it. */
+  private async settle(incoming: string, digest: string): Promise<void> {
+    await rename(incoming, this.path(digest)).catch(
+      (error: NodeJS.ErrnoException) => {
+        // The same tree is there: a folder that is, is whole.
+        if (error.code !== 'ENOTEMPTY' && error.code !== 'EEXIST') throw error;
       },
     );
+    await this.db.records.trees.add(digest, this.platform.now());
   }
 }

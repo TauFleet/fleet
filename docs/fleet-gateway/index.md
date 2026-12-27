@@ -29,11 +29,11 @@ gives things are docs/VOCAB.md's.
   ([The command](#the-command)); its clients' command, `fleet`, is the
   fleet SDK's (docs/fleet/cli/index.md).
 - `@sleepymug/fleet-gateway/gateway`: `FleetGateway.open({ paths, driver, platform,
-  image })`, the gateway in its home, and `serve(gateway,
+  image })`, the gateway in its home, until its `close()`, and `serve(gateway,
   { clients, boxes }, { authenticator, tcp?, log? })`,
   which serves it on its sockets, its clients', its boxes' helpers', and
   each box's own, and on a TCP port, `tcp`'s `address`, with its `tls`, if
-  given; `fleetPaths`,
+  given, until it is closed, which comes before the gateway's; `fleetPaths`,
   `fleetHome()`, the gateway's home; `systemPlatform`; its drivers,
   `DockerDriver` and `LocalDriver`; and `Authenticator`, which finds the
   user a token is of, `authenticate(token)`, and the admin, `admin()`,
@@ -79,14 +79,12 @@ The gateway's **home** is `$FLEET_HOME`, or `~/.fleet`:
 | `users.json` | The file authenticator's users and the hashes of their tokens ([Users](#users)), unless `--auth` names another file; mode 0600. |
 | `gateway/gateway.sock` | Its boxes' socket, which their helpers dial, in a folder every box mounts at `/run/fleet/gateway`. |
 | `box-sockets/<id>/fleet.sock` | Each box's own socket, its programs' address of the gateway, on which they call its services, and, for a box holding `fleet:call`, the gateway's API, in a folder that box alone mounts at `/run/fleet/box`, made with the box, served from then on, and removed with it. |
+| `fleet.db` | Its database, SQLite's, mode 0600: the images admitted, the services' specs, which trees the store has, and the installation's id ([The database](#the-database)); `fleet.db-wal` beside it while a gateway runs, and `fleet.db.v<n>`, a copy from before it was migrated. |
 | `boxes/<id>.json` | Each box it made, as it made it: its id, its image's name, the image's id, reference, description and Node, with its version, as admitted then, the digest of the helper copied into it, its labels, environment, its token's SHA-256 hash, when, who made it, a user, its lineage, the box it was made for, its maker, if any, and that box's lineage; and the digest of the tree its helper last installed whole (`boxes/registry.ts`). |
 | `caps.json` | What each holder holds, each instance, each service declared with its classes, the users known and the admin as last known, mode 0600 (docs/fleet-gateway/caps.md). |
-| `images/<name>.json` | Each image admitted: its name, the image as Docker names it and its id then, its Node's path and version, what it is for, when, and what the check asked (`images/registry.ts`). |
-| `specs/<digest>.json`, `.binpb` | Each service's spec as staged, and its schema (`services/specs.ts`). |
 | `store/<digest>/` | Trees by their digest: the helper, services' packages, their clients, and what the clients import (`store.ts`). |
 | `models/credentials/public.json`, `models/credentials/users/<user>.json` | The models' credentials, the public ones and each user's own, by provider, as pi's `auth.json` has them, mode 0600 (docs/fleet-gateway/models.md). |
 | `models/usage.jsonl` | Each call of a model's usage, a JSON line a call, mode 0600. |
-| `models/device-id` | The installation's id, which some of pi-ai's logins say. |
 
 ## The command
 
@@ -473,12 +471,61 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   start fails with `BOX_GONE`, and is `GONE`: the gateway does not make it
   again, since only its maker knows what was in it.
 - **A gateway started later** knows the boxes its registry has, and the
-  specs its home keeps; a running box's helper and a service's server dial
+  specs its database keeps; a running box's helper and a service's server dial
   it again on their own, the server staging its spec again if the gateway
   lost it.
 - **When the gateway stops**, its boxes run on, their helpers dialing the
   next gateway, but a driver's whose boxes cannot outlive it, as
-  `LocalDriver`'s, which it ends as it closes (`BoxDriver.close`).
+  `LocalDriver`'s, which it ends as it closes (`BoxDriver.close`). Its
+  surface is closed first, then the gateway, `FleetGateway.close`, which
+  waits for what it does unasked, admitting its own image and taking boxes
+  as started, and closes its database last.
+
+## The database
+
+The gateway keeps its records in one SQLite database, `fleet.db` in its home,
+through node:sqlite, its queries Kysely's:
+
+| Table | What it holds |
+|---|---|
+| `images` | Each image admitted, by name: the image as Docker names it and its id then, its Node's path and version, what it is for, when, and what the check asked (`images/records.ts`). |
+| `specs` | Each service's spec as staged, by its digest, and the tree of the client made from its schema (`services/records.ts`). |
+| `trees` | Each tree in the store, by its digest, and when it came in (`trees.ts`): its folder is moved in first, then its row written, so a tree with a row is there, whole. |
+| `installation` | One row: the installation's id, which some of pi-ai's logins say, made as a gateway first opens in the home (`installation.ts`). |
+
+- **One process has it open**, on one connection, from before the gateway
+  reads anything else of its home until it is closed: a second gateway on
+  the home fails to start, saying that one runs, and so does any other
+  program that opens the file meanwhile. What a write said it kept is kept
+  through a loss of power.
+- **SQL is in the record stores alone**, each beside what it is of, taking
+  and giving records and deciding nothing; what follows from them is the
+  classes' that use them. A column is a plain value of a record's; what a
+  record nests is JSON. The schema says what must hold: a spec's client
+  refers to its tree; its package does not, since it is uploaded after its
+  spec is staged.
+- **One statement, or a transaction** (`db/database.ts`).
+  `db.records.images.get(name)` runs a statement of its own;
+  `db.transaction(async records => { … })` runs several as one, on the
+  stores it gives, `records.images` and the others, keeping all they wrote
+  if it succeeds and nothing if it fails. A transaction has the one
+  connection until it ends, so every other use of the database waits for
+  it: in one, only its records are awaited, never a file, a container or the
+  network, which are gathered before it, or acted on after. `db.records`
+  inside one would wait for itself, and fails at once instead.
+- **Migrations** (`db/migrations.ts`) are the ordered steps that make the
+  schema, SQL each; the database keeps how many it had, its version. As it
+  opens, those it lacks run, each in a transaction with its version, so one
+  that fails leaves the database as the step before it did, and the gateway
+  does not start. A database that had some already is first copied beside
+  itself, `fleet.db.v<its version>`. There is no way back but that copy: a
+  database newer than the gateway is refused.
+- **To add one**, append a step to `MIGRATIONS`, and say its tables in
+  `db/schema.ts`; one that was released is never changed, while one no
+  release has is edited in place. SQLite changes little of a table that is
+  there: a step makes a new one, copies the rows, drops the old and renames
+  the new. Foreign keys are off as steps run, so that the drop takes no
+  rows that refer to it along, and are checked before the step is kept.
 
 ## Not yet
 
@@ -509,6 +556,7 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
 - pi-ai, `@earendil-works/pi-ai`, for its models, their providers,
   credentials and logins, and their wire, pi-messages
   (docs/fleet-gateway/models.md).
+- node:sqlite, for its database, and Kysely, for its queries.
 - `@connectrpc/connect-node`, for the gateway's own API, as a peer, with
   `@connectrpc/connect` and `@bufbuild/protobuf` (docs/fleet/index.md).
 - The Docker CLI, and Docker's Engine API for terminals, through

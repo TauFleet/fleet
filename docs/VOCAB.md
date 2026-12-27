@@ -9,7 +9,8 @@ uses. fleet's docs and code use these, and no others.
 |---|---|
 | **gateway** | The one process everything dials: it keeps the boxes and their lifetime, takes in the services that plug into it, and carries each call to where it goes, a box's to its helper, a service's to its server. `fleet-gateway` runs it, `@sleepymug/fleet-gateway`'s command. |
 | **host** | The machine the gateway runs on. A **host path** is a path there, as `box.putPath` names one. |
-| **fleet home** | The gateway's folder on the host, `$FLEET_HOME` or `~/.fleet`: its sockets, its boxes' records, its specs, its store, and its models' credentials and usage; the gateway's alone, which no client reads or names. |
+| **fleet home** | The gateway's folder on the host, `$FLEET_HOME` or `~/.fleet`: its database, its sockets, its boxes' records, its store, and its models' credentials and usage; one gateway's alone, which no client reads or names. |
+| **database** | `fleet.db` in the fleet home, SQLite's, where the gateway keeps its records: the images admitted, the services' specs, and which trees its store has (docs/fleet-gateway/index.md#the-database). |
 | **clients' socket** | `fleet.sock` in the fleet home, its owner's alone, on which harnesses and fleet servers reach the gateway. |
 | **address** | Where a client reaches the gateway, all it knows of it but its token, which comes with it: `$FLEET_ADDRESS`, a socket's path or the URL of its TCP port, `http://host:port` or `https://host:port`; or its client config's; or `~/.fleet/fleet.sock`, the clients' socket of a gateway in its default home. |
 | **gateway config** | The gateway's config file, YAML, `~/.config/fleet-gateway/config.yaml` or `$FLEET_GATEWAY_CONFIG`: its home, TCP port, certificate, image, driver and authenticator, and its models' lanes, retries, stall time, custom providers and overrides of pi-ai's own models; apart from the fleet home, which keeps its state. |

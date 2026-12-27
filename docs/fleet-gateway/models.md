@@ -204,8 +204,8 @@ knows pi-ai's API and wire, through its package, and nothing more.
   last, a JSON line each, appended to `models/usage.jsonl` in the gateway's
   home, its user's alone. Nothing reads it yet but a person.
 - **A login's installation id**, which some of pi-ai's logins say, such as
-  Sign in with ChatGPT's, is the gateway's own, made once and kept in
-  `models/device-id`.
+  Sign in with ChatGPT's, is the gateway's own, made once and kept in its
+  database (docs/fleet-gateway/index.md#the-database).
 - **The fleet SDK's endpoint** (docs/fleet/index.md) is where a pi-ai
   pi-messages client calls the models from a client: `baseUrl`, `apiKey`,
   and a WHATWG `fetch` that reaches the gateway at its address, a socket or

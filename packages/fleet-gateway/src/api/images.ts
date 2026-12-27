@@ -15,7 +15,7 @@ import {
 } from '@sleepymug/fleet-protocol/gateway';
 import {principalOf} from '../auth/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
-import type {ImageRecord} from '../images/registry.ts';
+import type {ImageRecord} from '../images/records.ts';
 
 /** The routes of `Images`, each call as `gateway` does it. */
 export function imagesRoutes(

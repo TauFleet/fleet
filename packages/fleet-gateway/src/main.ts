@@ -30,7 +30,7 @@ import type {BoxDriver} from './boxes/driver.ts';
 import {LocalDriver} from './boxes/local.ts';
 import {FleetGateway} from './gateway.ts';
 import {fleetPaths, type FleetPaths} from './home.ts';
-import {serve, type TcpOptions} from './http/server.ts';
+import {serve, type ServeOptions, type TcpOptions} from './http/server.ts';
 import {init} from './init.ts';
 import {systemPlatform} from './platform.ts';
 import {messageOf} from './util/error.ts';
@@ -163,28 +163,44 @@ async function serveUntilStopped(config: GatewayConfig): Promise<void> {
     image,
     models: {providers, lanes, retry, stallMs},
   });
-  const served = await serve(
-    gateway,
-    {clients: paths.socket, boxes: paths.gatewaySocket},
-    {authenticator: users, log: platform.log, tcp},
-  );
-  // Before it says it serves, so that whoever reads so may interrupt it.
-  const interrupted = interruption();
-  const clients = [paths.socket, served.tcp].filter(at => at !== undefined);
-  platform.log(
-    `serving on ${clients.join(' and ')}, and to its boxes on ${paths.gatewaySocket}`,
-  );
-  if (!driver.isolates) {
-    platform.log('its boxes are folders here, which nothing isolates');
+  try {
+    const options = {authenticator: users, log: platform.log, tcp};
+    await serveUntilInterrupted(gateway, paths, driver, options);
+  } finally {
+    await gateway.close();
   }
-  await interrupted;
-  await served.close();
   // Its boxes run on, and their helpers dial the next gateway, unless the
   // driver's cannot outlive it.
   await driver.close?.();
   // The connections pi-ai keeps to providers for their next call, minutes
   // after the last, which would keep the process as long.
   cleanupSessionResources();
+}
+
+/** Serve `gateway` on its sockets, saying where, until interrupted. */
+async function serveUntilInterrupted(
+  gateway: FleetGateway,
+  paths: FleetPaths,
+  driver: BoxDriver,
+  options: ServeOptions & {log: (message: string) => void},
+): Promise<void> {
+  const {log} = options;
+  const served = await serve(
+    gateway,
+    {clients: paths.socket, boxes: paths.gatewaySocket},
+    options,
+  );
+  // Before it says it serves, so that whoever reads so may interrupt it.
+  const interrupted = interruption();
+  const clients = [paths.socket, served.tcp].filter(at => at !== undefined);
+  log(
+    `serving on ${clients.join(' and ')}, and to its boxes on ${paths.gatewaySocket}`,
+  );
+  if (!driver.isolates) {
+    log('its boxes are folders here, which nothing isolates');
+  }
+  await interrupted;
+  await served.close();
 }
 
 /** The driver the config names. */

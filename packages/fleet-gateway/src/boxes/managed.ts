@@ -59,6 +59,8 @@ export class ManagedBox {
   private readonly linked = new Set<(link: HelperLink) => void>();
   private readonly queue = new Queue();
   private removed = false;
+  /** The box taken as started, since its helper dialed in, while it is. */
+  private taking: Promise<void> = Promise.resolve();
 
   constructor(private readonly deps: ManagedDeps) {}
 
@@ -91,20 +93,31 @@ export class ManagedBox {
       resolve(link);
     }
     if (waiting.length === 0 && this.current !== BoxState.STARTING) {
-      void this.queue.run(async () => {
-        if (this.link !== link || this.current === BoxState.STARTED) return;
-        this.setState(BoxState.STARTING);
-        try {
-          await this.provision(link);
-          this.setState(BoxState.STARTED);
-        } catch (error) {
-          this.deps.platform.log(
-            `could not take ${this.deps.id} as started: ${messageOf(error)}`,
-          );
-          link.close();
-        }
-      });
+      this.taking = this.queue.run(() => this.take(link));
     }
+  }
+
+  /** Take the box, running already, as started, once it holds its tree. */
+  private async take(link: HelperLink): Promise<void> {
+    if (this.link !== link || this.current === BoxState.STARTED) return;
+    this.setState(BoxState.STARTING);
+    try {
+      await this.provision(link);
+      this.setState(BoxState.STARTED);
+    } catch (error) {
+      this.deps.platform.log(
+        `could not take ${this.deps.id} as started: ${messageOf(error)}`,
+      );
+      link.close();
+    }
+  }
+
+  /**
+   * Settles once what the box does unasked, taking itself as started as its
+   * helper dials in, is done, which its helper's tunnel closed ends.
+   */
+  async settled(): Promise<void> {
+    await this.taking;
   }
 
   /** The helper of the box, started; a box that is not started fails. */

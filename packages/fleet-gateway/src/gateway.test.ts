@@ -864,6 +864,56 @@ test('an image the backend lists is admitted by a name once it passes the check,
   assert.notEqual(await treeOf(box.id), await treeOf(plain.id));
 });
 
+test('a gateway started later has the images admitted and the specs staged', async t => {
+  const server = await serving(t);
+  const {dir, client} = server;
+  await client.images.admit({
+    name: 'tools',
+    image: 'tools',
+    description: 'More tools.',
+  });
+  const {schema, Echo} = await echoSchema(dir);
+  const echo = {
+    name: 'echo',
+    description: 'Says back.',
+    schema,
+    services: [Echo],
+    routes: echoRoutes(Echo),
+    env: {ECHO: 'loud'},
+  };
+  await client.serve({...echo, name: 'echo-public', public: true});
+  await client.serve(echo);
+  const listed = await client.serviceList();
+  const digests = listed
+    .filter(({name}) => name.startsWith('echo'))
+    .map(({spec}) => spec);
+  const specsOf = () =>
+    Promise.all(digests.map(digest => server.gateway.specs.get(digest)));
+  const images = await server.gateway.images.list();
+  const specs = await specsOf();
+  assert.deepEqual(
+    specs.map(spec => [spec?.name, spec?.public, spec?.env]),
+    [
+      ['echo', false, {ECHO: 'loud'}],
+      ['echo-public', true, {ECHO: 'loud'}],
+    ],
+  );
+  await server.restart();
+  assert.deepEqual(await server.gateway.images.list(), images);
+  assert.deepEqual(await specsOf(), specs);
+});
+
+test('a gateway closed as it opened finishes admitting its image first', async () => {
+  const logs: string[] = [];
+  const gateway = await TestGateway.open({
+    log: message => {
+      logs.push(message);
+    },
+  });
+  await gateway.close();
+  assert.match(logs.join('\n'), /^admitted local as the image default, /mu);
+});
+
 test('users reach the gateway over TCP by their tokens, and on its socket: each makes and drives boxes of its own', async t => {
   const {gateway, alice} = await withUsers(t);
   const admins = await gateway.fleet.create({labels: {who: 'admin'}});
