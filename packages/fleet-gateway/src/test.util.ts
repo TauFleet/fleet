@@ -76,6 +76,25 @@ export async function serving(t: {
   };
 }
 
+/**
+ * A gateway served on the loopback too, with users: alice and carol users,
+ * bob the admin, each a client of it over TCP.
+ */
+export async function withUsers(t: {
+  after: (fn: () => Promise<void>) => void;
+}): Promise<{gateway: TestGateway; alice: Fleet; bob: Fleet; carol: Fleet}> {
+  const gateway = await TestGateway.open({tcp: true});
+  t.after(() => gateway.close());
+  const address = gateway.tcp ?? '';
+  assert.match(address, /^http:\/\/127\.0\.0\.1:\d+$/u);
+  return {
+    gateway,
+    alice: await gateway.client('alice', {address}),
+    bob: await gateway.client('bob', {admin: true, address}),
+    carol: await gateway.client('carol', {address}),
+  };
+}
+
 /** The records of `gateway`, which has its database open for itself alone. */
 export function recordsOf(gateway: FleetGateway): Records {
   const {db} = gateway as unknown as {db: Database};

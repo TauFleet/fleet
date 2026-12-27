@@ -28,7 +28,7 @@
   "scripts": {
     "build": "tsc -b",
     "prepack": "tsc -b",
-    "test": "node -e \"for (const path of ['lib', 'tsconfig.tsbuildinfo']) require('node:fs').rmSync(path, { recursive: true, force: true })\" && tsc -b && node --test \"lib/**/*.test.js\""
+    "test": "node -e \"for (const path of ['lib', 'tsconfig.tsbuildinfo']) require('node:fs').rmSync(path, { recursive: true, force: true })\" && tsc -b && node --test --test-concurrency=4 \"lib/**/*.test.js\""
   },
   "dependencies": {
     "@bufbuild/protoplugin": "2.17.0",
