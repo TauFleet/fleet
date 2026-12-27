@@ -570,11 +570,12 @@ the references, the unique indexes and the checks, in `db/migrations.ts`.
   itself, `fleet.db.v<its version>`. There is no way back but that copy: a
   database newer than the gateway is refused.
 - **To add one**, append a step to `MIGRATIONS`, and say its tables in
-  `db/schema.ts`; one that was released is never changed, while one no
-  release has is edited in place. SQLite changes little of a table that is
-  there: a step makes a new one, copies the rows, drops the old and renames
-  the new. Foreign keys are off as steps run, so that the drop takes no
-  rows that refer to it along, and are checked before the step is kept.
+  `db/schema.ts`. A step that any database one means to keep has had, a
+  release's or a checkout's, is never changed: that database would not have
+  the change. SQLite changes little of a table that is there: a step makes a
+  new one, copies the rows, drops the old and renames the new. Foreign keys
+  are off as steps run, so that the drop takes no rows that refer to it
+  along, and are checked before the step is kept.
 
 ## Not yet
 

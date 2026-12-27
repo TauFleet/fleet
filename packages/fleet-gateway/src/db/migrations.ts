@@ -12,9 +12,10 @@ import type {DatabaseSync} from 'node:sqlite';
 import {createPrivate} from './file.ts';
 
 /**
- * The steps, the first making the first version. A step that was released is
- * never changed; another is added after it. What each table and column holds is
- * said in ./schema.ts; here, only why a constraint is there, or is not.
+ * The steps, the first making the first version. A step that a database in use
+ * has had is never changed; another is added after it. What each table and
+ * column holds is said in ./schema.ts; here, only why a constraint is there, or
+ * is not.
  *
  * SQLite treats every NULL in a unique index as different from the others, so
  * two rows with a NULL would both be let in. Where a column may be NULL, its
