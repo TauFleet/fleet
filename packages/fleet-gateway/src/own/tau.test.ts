@@ -16,10 +16,9 @@ import {
   Runs,
 } from '@sleepymug/tau/rpc';
 import {packResult} from '@sleepymug/tau/wire-tar';
-import {callerOf, Fleet, type Registration} from '@sleepymug/fleet';
+import {callerOf, type Fleet, type Registration} from '@sleepymug/fleet';
 import type {Caller} from '@sleepymug/fleet-protocol/gateway';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
-import {MemoryUsers} from '../auth/memory.ts';
 import {TestGateway} from '../testing.ts';
 
 /**
@@ -143,20 +142,15 @@ async function serveBackend(
 }
 
 /**
- * A gateway whose users are in memory, the admin's client `admin`, and
- * `userOf`, which adds a user, giving its client and the rpc adaptor to the
- * gateway's service `tau`, as the user.
+ * A gateway, and `userOf`, which adds a user, giving its client and the rpc
+ * adaptor to the gateway's service `tau`, as the user.
  */
 async function opened(t: {after: (fn: () => Promise<void>) => void}) {
-  const users = new MemoryUsers();
-  const gateway = await TestGateway.open({
-    users: {authenticator: users, token: users.add('admin', true)},
-  });
+  const gateway = await TestGateway.open();
   t.after(() => gateway.close());
   const userOf = async (id: string) => {
-    const token = users.add(id);
-    const fleet = await Fleet.connect({address: gateway.paths.socket, token});
-    t.after(() => fleet.close());
+    const fleet = await gateway.client(id);
+    const {token} = await fleet.users.createToken({name: 'tau'});
     const tau: Adaptor = createRpcAdaptor({
       transport: serviceTransport('tau', {
         FLEET_ADDRESS: gateway.paths.socket,

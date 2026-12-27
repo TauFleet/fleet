@@ -26,7 +26,7 @@ import {
 import type {PiMessagesEvent, SimpleStreamOptions} from '@earendil-works/pi-ai';
 import {HEADERS, type ModelFailure} from '@sleepymug/fleet-protocol/wire';
 import type {Request, Response} from '@sleepymug/fleet-protocol/net';
-import type {Principal} from '../auth/principal.ts';
+import type {Principal} from '../users/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 import type {CallEvent, MessagesRequest} from '../models/models.ts';
 import {messageOf} from '../util/error.ts';
@@ -35,14 +35,10 @@ import {refusalOf} from './failed.ts';
 /** Where in the models' wire a model is called. */
 const MESSAGES = '/messages';
 
-/**
- * Serve a call at `path` of the models' wire, from whom `principal` gives, a
- * client, the user its token is of, or a box; it throws the call's refusal,
- * which the caller is told as this wire has it.
- */
+/** Serve a call of `by`'s at `path` of the models' wire. */
 export function messages(
   gateway: FleetGateway,
-  principal: () => Principal,
+  by: Principal,
   path: string,
   req: Request,
   response: Response,
@@ -51,29 +47,26 @@ export function messages(
   // Both Node's responses take what is written here alike.
   const res = response as ServerResponse;
   const signal = givenUp(res);
-  void answer(gateway, principal, path, req, res, signal).catch(
-    (error: unknown) => {
-      // A caller gone, as one given up while it waits for a lane, is told
-      // nothing.
-      if (signal.aborted) {
-        res.destroy();
-        return;
-      }
-      refuse(res, error, log);
-    },
-  );
+  void answer(gateway, by, path, req, res, signal).catch((error: unknown) => {
+    // A caller gone, as one given up while it waits for a lane, is told
+    // nothing.
+    if (signal.aborted) {
+      res.destroy();
+      return;
+    }
+    refuseMessages(res, error, log);
+  });
 }
 
 /** Make the call, and answer it with its events. */
 async function answer(
   gateway: FleetGateway,
-  principal: () => Principal,
+  by: Principal,
   path: string,
   req: Request,
   res: ServerResponse,
   signal: AbortSignal,
 ): Promise<void> {
-  const by = principal();
   checkCall(path, req);
   const request = requestOf(await bodyOf(req));
   const header = req.headers[HEADERS.run];
@@ -208,15 +201,17 @@ function invalid(why: string): ConnectError {
 }
 
 /**
- * Answer a call refused, before its stream, as pi-messages's client reads it:
- * its HTTP status, and `{ error: { message, code } }`; a failure that is no
- * ConnectError is the gateway's own, logged, and said to be internal alone.
+ * Refuse a call, as pi-messages's client reads a refusal: an HTTP status, and
+ * `{ error: { message, code } }`. A failure that is no ConnectError is the
+ * gateway's own: it is logged, and its caller told only that it is internal.
  */
-function refuse(
-  res: ServerResponse,
+export function refuseMessages(
+  response: Response,
   error: unknown,
   log: (message: string) => void,
 ): void {
+  // Both Node's responses take what is written here alike.
+  const res = response as ServerResponse;
   const refusal = refusalOf(error, 'a call of a model', log);
   if (res.headersSent) {
     res.destroy();

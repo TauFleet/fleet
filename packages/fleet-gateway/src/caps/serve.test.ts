@@ -3,9 +3,8 @@ import {access} from 'node:fs/promises';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
-import type {HandlerContext} from '@connectrpc/connect';
 import {callerOf, holderOf} from '@sleepymug/fleet';
-import {echoSchema, serving} from '../test.util.ts';
+import {echoService, sayRoutes, serving} from '../test.util.ts';
 
 /**
  * A box's program's call of the echo service's `Say`, at the box's own
@@ -22,26 +21,21 @@ function sayFrom(text: string): string {
 }
 
 test("a service declares its caps, is told those its caller holds of it, and creates one for its caller, which the caller's line holds", async t => {
-  const {dir, client} = await serving(t);
-  const {schema, Echo} = await echoSchema(dir);
+  const {client} = await serving(t);
+  const echo = await echoService();
   await client.serve({
-    name: 'echo',
-    description: 'Says back the caps its caller holds.',
-    schema,
-    services: [Echo],
+    ...echo,
     caps: {token: {description: 'A token, by its name.', parameterized: true}},
-    routes: router =>
-      router.service(Echo, {
-        say: async (req: {text: string}, ctx: HandlerContext) => {
-          if (req.text !== '') {
-            await client.caps.create({
-              cap: `echo:token/${req.text}`,
-              holder: holderOf(ctx),
-            });
-          }
-          return {text: callerOf(ctx).caps.join(' ')};
-        },
-      } as never),
+    // It creates the token it is told of, and says back the caps it is told.
+    routes: sayRoutes(echo, async ({text}, ctx) => {
+      if (text !== '') {
+        await client.caps.create({
+          cap: `echo:token/${text}`,
+          holder: holderOf(ctx),
+        });
+      }
+      return {text: callerOf(ctx).caps.join(' ')};
+    }),
   });
   const parent = await client.create();
   await parent.start();
@@ -66,18 +60,10 @@ test("a service declares its caps, is told those its caller holds of it, and cre
 });
 
 test('a service served again by its name with another id is another, whose caps are its own', async t => {
-  const {dir, client} = await serving(t);
-  const {schema, Echo} = await echoSchema(dir);
+  const {client} = await serving(t);
+  const echo = await echoService();
   const serve = async (id: string): Promise<() => Promise<void>> => {
-    const registration = await client.serve({
-      name: 'echo',
-      id,
-      description: 'Says back.',
-      schema,
-      services: [Echo],
-      routes: router =>
-        router.service(Echo, {say: () => ({text: 'hi'})} as never),
-    });
+    const registration = await client.serve({...echo, id});
     return async () => {
       registration.close();
       while (
@@ -100,18 +86,13 @@ test('a service served again by its name with another id is another, whose caps 
 });
 
 test('a service forgotten, once its server is gone, leaves no cap of its, and served again is one not known before', async t => {
-  const {dir, client} = await serving(t);
-  const {schema, Echo} = await echoSchema(dir);
+  const {client} = await serving(t);
+  const echo = await echoService();
   const serve = () =>
     client.serve({
-      name: 'echo',
+      ...echo,
       id: 'one',
-      description: 'Says back.',
-      schema,
-      services: [Echo],
       caps: {token: {description: 'A token.', parameterized: true}},
-      routes: router =>
-        router.service(Echo, {say: () => ({text: 'hi'})} as never),
     });
   const its = async (): Promise<string[]> =>
     (await client.caps.list({})).caps
@@ -133,16 +114,8 @@ test('a service forgotten, once its server is gone, leaves no cap of its, and se
 });
 
 test("a box granted a service's call after it was made has the service's client from its next start", async t => {
-  const {dir, client, driver} = await serving(t);
-  const {schema, Echo} = await echoSchema(dir);
-  await client.serve({
-    name: 'echo',
-    description: 'Says back.',
-    schema,
-    services: [Echo],
-    routes: router =>
-      router.service(Echo, {say: () => ({text: 'hi'})} as never),
-  });
+  const {client, driver} = await serving(t);
+  await client.serve(await echoService());
   const box = await client.create({revoke: ['echo:call']});
   assert.deepEqual((await box.info()).services, ['tau']);
   await client.caps.grant({
@@ -157,17 +130,9 @@ test("a box granted a service's call after it was made has the service's client 
 });
 
 test('a box made before a service first registers holds its call, and has its client as it next starts', async t => {
-  const {dir, client, driver} = await serving(t);
-  const {schema, Echo} = await echoSchema(dir);
+  const {client, driver} = await serving(t);
   const box = await client.create();
-  await client.serve({
-    name: 'echo',
-    description: 'Says back.',
-    schema,
-    services: [Echo],
-    routes: router =>
-      router.service(Echo, {say: () => ({text: 'hi'})} as never),
-  });
+  await client.serve(await echoService());
   assert.deepEqual((await box.info()).services, ['echo', 'tau']);
   await box.start();
   await access(

@@ -36,6 +36,7 @@ import {
   TunnelRefused,
   webSocketStream,
   type AcceptedTunnel,
+  type TunnelRequest,
   type TunnelVia,
 } from './index.ts';
 
@@ -468,6 +469,29 @@ test('a tunnel whose dialer is gone fails the calls carried to it as unavailable
     box.which({command: 'ls'}),
     (error: unknown) => ConnectError.from(error).code === Code.Unavailable,
   );
+});
+
+test('a tunnel whose dialer is gone before it is taken is not taken', async t => {
+  const dir = await folder(t);
+  const asked = Promise.withResolvers<TunnelRequest>();
+  const listener = await listen(join(dir, 'gateway.sock'), {
+    request: () => {},
+    tunnel: asked.resolve,
+  });
+  const refused = assert.rejects(
+    openTunnel({
+      address: listener.address,
+      path: '/tunnel',
+      protocol: 'test-tunnel',
+      headers: {},
+      server: createHttp2Server(),
+    }),
+  );
+  const tunnel = await asked.promise;
+  // It ends the dialer's connection.
+  await listener.close();
+  await refused;
+  assert.throws(() => tunnel.accept('test-tunnel'), /the dialer .* is gone/u);
 });
 
 test("an upgrade that is not a WebSocket's is refused, and a listener without tunnels takes no CONNECT", async t => {

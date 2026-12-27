@@ -39,4 +39,6 @@ export type {
   Image,
   Requirement,
   Service,
+  Token,
+  User,
 } from '@sleepymug/fleet-protocol/gateway';

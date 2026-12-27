@@ -1,17 +1,21 @@
 /**
- * The gateway's database (docs/fleet-gateway/index.md#the-database), SQLite,
- * one file in its home, which one process has open, on one connection:
+ * The gateway's database (docs/fleet-gateway/index.md#the-database): one SQLite
+ * file in its home. One process has it open at a time, on one connection. It is
+ * used in two ways:
  *
  * - `await db.records.images.get(name)` runs one statement, on its own;
- * - `await db.transaction(async records => { … })` runs several as one, on the
- *   records it gives, all of what they write kept, or none.
+ * - `await db.transaction(async records => { … })` runs several together, on
+ *   the records it gives, and keeps all of what they write, or none.
  *
- * A transaction has the connection until it ends, so `db.records` would wait in
- * one for what waits for it: it fails there at once.
+ * A transaction holds the connection until it ends. So `db.records`, used
+ * inside a transaction, would wait for the transaction, which waits for it. It
+ * fails at once there instead.
  * @module @sleepymug/fleet-gateway/db/database
  */
 
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {mkdir} from 'node:fs/promises';
+import {dirname} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {
   Kysely,
@@ -48,17 +52,19 @@ export class Database {
   private constructor(private readonly connection: DatabaseSync) {
     const dialect = new SqliteDialect({database: kyselyDatabase(connection)});
     this.kysely = new Kysely<Schema>({dialect});
-    const alone = new Before(() => {
+    const guard = new TransactionGuard(() => {
       this.checkOutside('its own records');
     });
-    this.records = new Records(this.kysely.withPlugin(alone));
+    this.records = new Records(this.kysely.withPlugin(guard));
   }
 
   /**
-   * Open the database `file`, made if it is not there, with the schema this
-   * program has; refused while another process has it open.
+   * Open the database `file`, with the schema this program has. The file and
+   * its folder are made if they are not there. It is refused while another
+   * process has it open.
    */
   static async open(file: string): Promise<Database> {
+    await mkdir(dirname(file), {recursive: true, mode: 0o700});
     await createPrivate(file);
     const connection = new DatabaseSync(file);
     try {
@@ -73,9 +79,9 @@ export class Database {
   }
 
   /**
-   * Run `work` in a transaction, on the records it is given: what it writes is
-   * kept once it succeeds, and none of it if it fails. Every other use of the
-   * database waits for it, so it awaits nothing but those records.
+   * Run `work` in a transaction, on the records it is given. What it writes is
+   * kept if it succeeds, and none of it if it fails. Every other use of the
+   * database waits for it, so it must await nothing but those records.
    */
   async transaction<T>(work: (records: Records) => Promise<T>): Promise<T> {
     this.checkOutside('another transaction');
@@ -109,8 +115,8 @@ export class Database {
   }
 }
 
-/** Runs `check` before each query of the handle it is a plugin of. */
-class Before implements KyselyPlugin {
+/** A plugin of Kysely's that runs `check` before each query. */
+class TransactionGuard implements KyselyPlugin {
   constructor(private readonly check: () => void) {}
 
   transformQuery({node}: PluginTransformQueryArgs): RootOperationNode {

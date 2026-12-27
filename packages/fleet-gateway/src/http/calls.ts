@@ -1,7 +1,7 @@
 /**
- * The calls the gateway's surface takes, each a principal's, found first, a
- * client's by its token, a box's by the socket it came on, and routed by its
- * path (fleet-protocol's wire), as ./server.ts says.
+ * The calls the gateway's surface takes. Each call's principal is found first:
+ * a client's by its token, a box's by the socket it came on. Then the call is
+ * routed by its path (fleet-protocol's wire).
  * @module @sleepymug/fleet-gateway/http/calls
  */
 
@@ -30,12 +30,14 @@ import {imagesRoutes} from '../api/images.ts';
 import {modelsRoutes} from '../api/models.ts';
 import {servicesRoutes} from '../api/services.ts';
 import {tauRoutes} from '../api/tau.ts';
+import {usersRoutes} from '../api/users.ts';
 import {TERMINAL_BOX, terminalRoutes} from '../api/terminal.ts';
-import {PRINCIPAL, type Principal} from '../auth/principal.ts';
+import {PRINCIPAL, type Principal} from '../users/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
-import {unauthenticated, type Callers} from './callers.ts';
+import {OWN_CAPS} from '../own/fleet.ts';
+import type {Callers} from './callers.ts';
 import {refusalOf, traceOf} from './failed.ts';
-import {messages} from './messages.ts';
+import {messages, refuseMessages} from './messages.ts';
 
 /** The path of `Box.Terminal` in a box's API. */
 const TERMINAL_PATH = `/${Box.typeName}/${Box.method.terminal.name}`;
@@ -76,6 +78,7 @@ export class Calls {
         servicesRoutes(gateway)(router);
         modelsRoutes(gateway)(router);
         capsRoutes(gateway)(router);
+        usersRoutes(gateway)(router);
       },
     });
     this.terminals = connectNodeAdapter({
@@ -92,139 +95,134 @@ export class Calls {
 
   /** A client's call, on the socket, or over TCP, saying a user's token. */
   async fromClients(req: Request, res: Response): Promise<void> {
-    try {
-      const principal = await this.callers.find(req.headers.authorization);
-      if (principal === undefined) {
-        this.refuseTo(routeOf(req.url ?? ''), req, res, unauthenticated());
-      } else {
-        this.route(principal, req, res);
-      }
-    } catch (error) {
-      refuse(req, res, refusalOf(error, 'a call', this.log));
-    }
+    await this.serve(req, res, () =>
+      this.callers.find(req.headers.authorization),
+    );
+  }
+
+  /** A call on box `id`'s own socket: the box's, whatever token it says. */
+  async fromBox(id: string, req: Request, res: Response): Promise<void> {
+    await this.serve(req, res, async () => this.gateway.boxes.principalOf(id));
   }
 
   /**
-   * A call on box `id`'s own socket, the box's, whatever it says of a token:
-   * the socket says the box.
+   * Serve a call, as the principal that `find` finds. First, what serves it is
+   * worked out, which awaits the database; the call's body is not read
+   * meanwhile. Then it is served at once. If its caller has gone by then, it is
+   * neither served nor answered.
    */
-  fromBox(id: string, req: Request, res: Response): void {
-    let principal: Principal;
-    try {
-      principal = this.gateway.principalOfBox(id);
-    } catch (error) {
-      refuse(req, res, ConnectError.from(error));
-      return;
-    }
-    this.route(principal, req, res);
-  }
-
-  /**
-   * A call of `principal`'s, routed: a service's, which needs its `call`, as
-   * the box's for a box; and, for one holding `fleet:call`, the models, a
-   * terminal, the gateway's API, or a box's.
-   */
-  private route(principal: Principal, req: Request, res: Response): void {
+  private async serve(
+    req: Request,
+    res: Response,
+    find: () => Promise<Principal>,
+  ): Promise<void> {
+    let isGone = false;
+    res.once('close', () => {
+      isGone = true;
+    });
     const to = routeOf(req.url ?? '');
-    this.principals.set(req, principal);
+    try {
+      const principal = await find();
+      this.principals.set(req, principal);
+      const serve = await this.serverOf(principal, to, req);
+      if (!isGone) serve(req, res);
+    } catch (error) {
+      if (!isGone) this.refuseTo(to, req, res, error);
+    }
+  }
+
+  /**
+   * What serves a call to `to`. A service's call needs the service's `call`;
+   * every other needs `fleet:call`.
+   */
+  private async serverOf(
+    principal: Principal,
+    to: Route | undefined,
+    req: Request,
+  ): Promise<Handler> {
     if (to === undefined) {
       const nothing = `fleet: nothing is at ${req.url ?? ''}`;
-      refuse(req, res, new ConnectError(nothing, Code.NotFound));
-      return;
+      throw new ConnectError(nothing, Code.NotFound);
     }
-    if (to.kind === 'service') {
-      this.toService(principal, to, req, res);
-      return;
-    }
-    try {
-      this.gateway.needOwn(principal, 'call', "calling the gateway's API");
-    } catch (error) {
-      this.refuseTo(to, req, res, error);
-      return;
-    }
+    if (to.kind === 'service') return await this.toService(principal, to);
+    const {caps} = this.gateway;
+    await caps.need(principal, OWN_CAPS.api, "calling the gateway's API");
     switch (to.kind) {
       case 'models':
-        messages(this.gateway, () => principal, to.path, req, res, this.log);
-        break;
+        return (req, res) => {
+          messages(this.gateway, principal, to.path, req, res, this.log);
+        };
       case 'gateway':
-        this.api(req, res);
-        break;
+        return this.api;
       case 'box':
-        this.toBox(principal, to, req, res);
-        break;
+        return await this.toBox(principal, to);
       default:
         throw new TypeError(`no route ${JSON.stringify(to satisfies never)}`);
     }
   }
 
-  /** Refuse a call to `to`, as the models' wire has it for one of theirs. */
+  /**
+   * Refuse a call to `to`, as its wire has a refusal: the models', or
+   * Connect's.
+   */
   private refuseTo(
     to: Route | undefined,
     req: Request,
     res: Response,
     error: unknown,
   ): void {
-    if (to?.kind !== 'models') {
-      refuse(req, res, ConnectError.from(error));
-      return;
+    if (to?.kind === 'models') {
+      refuseMessages(res, error, this.log);
+    } else {
+      refuse(req, res, refusalOf(error, 'a call', this.log));
     }
-    const refused = (): never => {
-      throw error;
-    };
-    messages(this.gateway, refused, to.path, req, res, this.log);
   }
 
   /**
-   * A call of a service, as `principal`'s, which holds its `call`: its user's
-   * own, else the public one; carried to its server, told who calls, and the
-   * caps it holds of the service; but `tau`, which the gateway serves itself.
+   * A call of a service, carried to its server, which is told who calls. `tau`
+   * is the gateway's own to serve.
    */
-  private toService(
+  private async toService(
     principal: Principal,
     {name, path}: RouteOf<'service'>,
-    req: Request,
-    res: Response,
-  ): void {
+  ): Promise<Handler> {
     if (name === TAU_SERVICE) {
-      req.url = path;
-      this.tau(req, res);
-      return;
+      return (req, res) => {
+        req.url = path;
+        this.tau(req, res);
+      };
     }
-    try {
-      const {registration, caller} = this.gateway.serviceFor(name, principal);
-      forward(req, res, registration.upstream, {
-        path,
-        drop: isWithheld,
-        headers: {[HEADERS.caller]: caller},
-      });
-    } catch (error) {
-      refuse(req, res, ConnectError.from(error));
-    }
+    const {upstream, caller} = await this.gateway.services.callTo(
+      name,
+      principal,
+    );
+    const headers = {[HEADERS.caller]: caller};
+    return (req, res) => {
+      forward(req, res, upstream, {path, drop: isWithheld, headers});
+    };
   }
 
   /**
-   * A call of a box's API, carried to its helper: the box must be one its
-   * principal reaches, and started, which the call does not do; but a
-   * terminal's, which the gateway serves itself.
+   * A call of a box's API, carried to the box's helper. The box must be
+   * started, which the call does not do. A terminal is the gateway's own to
+   * serve.
    */
-  private toBox(
+  private async toBox(
     principal: Principal,
     {box, path}: RouteOf<'box'>,
-    req: Request,
-    res: Response,
-  ): void {
+  ): Promise<Handler> {
     if (path === TERMINAL_PATH) {
-      this.terminalBoxes.set(req, box);
-      req.url = path;
-      this.terminals(req, res);
-      return;
+      return (req, res) => {
+        this.terminalBoxes.set(req, box);
+        req.url = path;
+        this.terminals(req, res);
+      };
     }
-    try {
-      const {upstream} = this.gateway.boxFor(box, principal).started();
+    const managed = await this.gateway.boxes.managed(box, principal);
+    const {upstream} = managed.started();
+    return (req, res) => {
       forward(req, res, upstream, {path, drop: isWithheld});
-    } catch (error) {
-      refuse(req, res, ConnectError.from(error));
-    }
+    };
   }
 
   /** What the handlers of a call are told of it. */

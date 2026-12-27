@@ -2,8 +2,8 @@
  * The gateway's client: one HTTP/2 connection to the gateway's address,
  * dialed again as a call needs it once it is lost, as after the gateway
  * restarts, which carries every call the client makes: of the gateway's
- * own API, its caps among it, of its boxes' (./box.ts), of its services, and
- * of its models (./models.ts). A service's
+ * own API, its caps and users among it, of its boxes' (./box.ts), of its
+ * services, and of its models (./models.ts). A service's
  * server serves it through the client too (./serve.ts), over a tunnel of
  * its own. What the client holds, its watches and services, it lets
  * go as it closes.
@@ -27,6 +27,7 @@ import {
   Models,
   type Service,
   Services,
+  Users,
 } from '@sleepymug/fleet-protocol/gateway';
 import {MODELS_PATH, servicePath} from '@sleepymug/fleet-protocol/wire';
 import {
@@ -57,7 +58,7 @@ export interface ConnectOptions {
    */
   address?: string;
   /**
-   * The token the client says, which the gateway's authenticator knows: by
+   * The token the client says, a user's (`fleet token create`): by
    * default, with no address given, the one said with the default address,
    * `$FLEET_TOKEN` or the config file's; with one, none. The gateway refuses
    * every call without one, on its socket too.
@@ -102,6 +103,12 @@ export class Fleet {
    */
   readonly caps: Client<typeof Caps>;
   /**
+   * The gateway's users, as its API has them, listed, added, removed and made
+   * the admin by a holder of `fleet:users.admin`; and their tokens, the
+   * client's own user's unless a call names another.
+   */
+  readonly users: Client<typeof Users>;
+  /**
    * The gateway's models: those the caller can use, the providers, logging in
    * and out of them, and where a pi-ai pi-messages client calls them.
    */
@@ -120,6 +127,7 @@ export class Fleet {
     this.services = createClient(Services, transport);
     this.images = createClient(Images, transport);
     this.caps = createClient(Caps, transport);
+    this.users = createClient(Users, transport);
     this.models = new FleetModels(createClient(Models, transport), {
       baseUrl: `${upstream.authority}${MODELS_PATH}`,
       // pi-ai says a key on every call; a client without a token, as in a

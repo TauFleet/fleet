@@ -13,7 +13,9 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
 - `@sleepymug/fleet-protocol/gateway`: fleet.gateway.v1
   (`proto/fleet/gateway/v1`), the gateway's API: `Boxes`, `Images`,
   `Services`, `Models`, the models the gateway calls and the credentials it
-  calls them with (docs/fleet-gateway/models.md), and their messages; `Caller`, who calls a service, as the gateway tells its
+  calls them with (docs/fleet-gateway/models.md), `Caps`, what a holder may
+  do (docs/fleet-gateway/caps.md), `Users`, the gateway's users and their
+  tokens (docs/fleet-gateway/index.md#users), and their messages; `Caller`, who calls a service, as the gateway tells its
   server; and `Failure`, with its `Reason`, why the gateway refused a
   call. The gateway's own service's name, `FLEET_TAU_SERVICE`, `tau`, and
   what makes a service a tau backend, `TAU_API`, `tau.v1.Agents` and

@@ -1,19 +1,29 @@
 /**
- * The tables of the gateway's database, as its queries see them, which
- * ./migrations.ts makes. A column is what a query or a constraint uses, or a
- * plain value of a record's; what a record nests, and no query looks into, is
- * JSON, which its record store writes and reads.
+ * The tables of the gateway's database and what each column holds.
+ * ./migrations.ts makes them, and says what must hold of them.
+ *
+ * A column is a plain value of a record's, or what a query or a constraint
+ * uses. What a record nests, and no query looks into, is kept as JSON, which
+ * its record store writes and reads.
  * @module @sleepymug/fleet-gateway/db/schema
  */
 
-import type {Kysely} from 'kysely';
+import type {Generated, Kysely} from 'kysely';
 
 /** The database's tables, by name. */
 export interface Schema {
+  boxes: BoxesTable;
+  cap_classes: CapClassesTable;
+  cap_spaces: CapSpacesTable;
+  caps: CapsTable;
+  grants: GrantsTable;
   images: ImagesTable;
   installation: InstallationTable;
+  lineage: LineageTable;
   specs: SpecsTable;
+  tokens: TokensTable;
   trees: TreesTable;
+  users: UsersTable;
 }
 
 /**
@@ -35,7 +45,7 @@ export interface ImagesTable {
   asked: string;
 }
 
-/** What the installation keeps, one row (../installation.ts). */
+/** What the installation keeps, one row (../installation/records.ts). */
 export interface InstallationTable {
   /** Always 1. */
   id: number;
@@ -58,9 +68,121 @@ export interface SpecsTable {
   body: string;
 }
 
-/** The trees in the store (../trees.ts). */
+/** The trees in the store (../store/records.ts). */
 export interface TreesTable {
   digest: string;
   /** An ISO date. */
   added_at: string;
+}
+
+/** The users, those removed too (../users/records.ts). */
+export interface UsersTable {
+  id: string;
+  /** 1 for the gateway's admin, one user at most, and 0 for every other. */
+  admin: number;
+  /** An ISO date. */
+  created_at: string;
+  /** An ISO date; none for a user there is. */
+  removed_at: string | null;
+}
+
+/** The users' tokens (../users/records.ts). */
+export interface TokensTable {
+  user: string;
+  /** Its name, among its user's. */
+  name: string;
+  /** Its hash, in hex; the token itself is its user's alone. */
+  sha256: string;
+  /** An ISO date. */
+  created_at: string;
+  /** The user or the box whose call made it; none for one no call did. */
+  created_by: string | null;
+}
+
+/** The boxes (../boxes/records.ts). */
+export interface BoxesTable {
+  id: string;
+  /** The user whose it is. */
+  owner: string;
+  image: string;
+  image_id: string;
+  image_ref: string;
+  image_description: string;
+  node: string;
+  node_version: string;
+  /** The tree of the helper copied into it. */
+  helper: string;
+  /** In JSON. */
+  labels: string;
+  /** In JSON. */
+  env: string;
+  /** Its token's hash, in hex. */
+  token_sha256: string;
+  /** An ISO date. */
+  created_at: string;
+  /**
+   * The digest of its services' tree, as its helper last installed it whole;
+   * none before the first, or while one is installed.
+   */
+  installed_tree: string | null;
+}
+
+/** The boxes each box was made for, on up (../boxes/records.ts). */
+export interface LineageTable {
+  box: string;
+  /** 1 for the box it was made for, 2 for the one that was made for, on up. */
+  depth: number;
+  /** A box's id, though the box may be gone. */
+  parent: string;
+}
+
+/** The services whose caps are kept (../caps/space-records.ts). */
+export interface CapSpacesTable {
+  key: Generated<number>;
+  service: string;
+  /** The user whose private service it is; none for a public one. */
+  user: string | null;
+  /** The id its server gives it; none for one that gives none. */
+  id: string | null;
+  /** The user whose server served it last; none for the gateway's own. */
+  server_user: string | null;
+  /** The spec it was declared with last; none for the gateway's own. */
+  spec: string | null;
+  /** 1 for the one declared last of those by its name, and 0 for the others. */
+  is_last: number;
+}
+
+/** The classes of caps each service declares (../caps/space-records.ts). */
+export interface CapClassesTable {
+  key: Generated<number>;
+  space: number;
+  name: string;
+  description: string;
+  /** 1 for a class of one cap, 0 for one of instances. */
+  singular: number;
+  /** 1 for one granted the admin by default, as made, and 0 for another. */
+  for_admin: number;
+  /** Likewise any other user. */
+  for_user: number;
+  /** Likewise a box whose maker holds it. */
+  for_box: number;
+}
+
+/** The caps there are to hold (../caps/cap-records.ts). */
+export interface CapsTable {
+  key: Generated<number>;
+  class: number;
+  /** An instance's; none for a singular class's one cap. */
+  param: string | null;
+  /** The user whose an instance is; none for a singular class's cap. */
+  user: string | null;
+}
+
+/** Who holds each cap (../caps/cap-records.ts). */
+export interface GrantsTable {
+  cap: number;
+  /** The holder, or, for a box, its owner. */
+  user: string;
+  /** The holder, for a box. */
+  box: string | null;
 }

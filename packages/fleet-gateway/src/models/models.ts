@@ -40,7 +40,7 @@ import {
   SERVICE_NAME,
   type ModelFailure,
 } from '@sleepymug/fleet-protocol/wire';
-import type {Principal, User} from '../auth/principal.ts';
+import type {Principal} from '../users/principal.ts';
 import type {Platform} from '../platform.ts';
 import {messageOf} from '../util/error.ts';
 import {compareText} from '../util/order.ts';
@@ -170,6 +170,21 @@ const NO_AMBIENT: AuthContext = {
   fileExists: async () => false,
 };
 
+/** What the gateway's models are built on. */
+export interface GatewayModelsDeps {
+  /** Where they keep their things in the gateway's home. */
+  dir: string;
+  /** This installation's id, as a login that needs one says it. */
+  deviceId: string;
+  platform: Platform;
+  options: ModelsOptions;
+  /**
+   * Whether user `user` serves service `service` now, which a call's run must
+   * be of.
+   */
+  serves: (service: string, user: string) => boolean;
+}
+
 /** The gateway's models, as its surface asks of them. */
 export class GatewayModels {
   /** How often, in ms, a call's stream says it is alive. */
@@ -182,20 +197,8 @@ export class GatewayModels {
   private publicScope: Scope | undefined;
   private readonly users = new Map<string, Scope>();
 
-  /**
-   * @param dir - where they keep their things in the gateway's home.
-   * @param deviceId - this installation's id, as a login that needs one says
-   *     it.
-   * @param serves - whether user `user` serves service `service` now, which
-   *     a call's run must be of.
-   */
-  constructor(
-    private readonly dir: string,
-    private readonly deviceId: string,
-    private readonly platform: Platform,
-    private readonly options: ModelsOptions,
-    private readonly serves: (service: string, user: string) => boolean,
-  ) {
+  constructor(private readonly deps: GatewayModelsDeps) {
+    const {dir, options} = deps;
     const own = new Set(builtinProviders().map(({id}) => id));
     for (const [name, config] of Object.entries(options.providers ?? {})) {
       if (!isCustom(config) && !own.has(name)) {
@@ -213,7 +216,7 @@ export class GatewayModels {
   }
 
   /** Every provider, by name, and whose credential `by`'s calls of it use. */
-  async providers(by: User): Promise<ProviderInfo[]> {
+  async providers(by: Principal): Promise<ProviderInfo[]> {
     const providers = [...this.scope().models.getProviders()];
     providers.sort((a, b) => compareText(a.id, b.id));
     return await Promise.all(
@@ -230,7 +233,7 @@ export class GatewayModels {
    * The models `by` can use now, of each provider it has a credential for,
    * by provider, then by id.
    */
-  async list(by: User): Promise<ModelInfo[]> {
+  async list(by: Principal): Promise<ModelInfo[]> {
     const providers = await this.providers(by);
     const lists = await Promise.all(
       providers.map(provider => this.modelsOf(provider, by)),
@@ -244,11 +247,11 @@ export class GatewayModels {
    */
   private async modelsOf(
     {name, credential}: ProviderInfo,
-    by: User,
+    by: Principal,
   ): Promise<ModelInfo[]> {
     if (credential === 'none') return [];
     try {
-      const {models} = this.scope(credential === 'own' ? by.id : undefined);
+      const {models} = this.scope(credential === 'own' ? by.user : undefined);
       const available = await models.getAvailable(name);
       const listed = available.map(model => ({
         id: `${name}/${model.id}`,
@@ -256,8 +259,8 @@ export class GatewayModels {
       }));
       return listed.sort((a, b) => compareText(a.id, b.id));
     } catch (error) {
-      this.platform.log(
-        `cannot list the models of ${name} for ${by.id}: ${messageOf(error)}`,
+      this.deps.platform.log(
+        `cannot list the models of ${name} for ${by.user}: ${messageOf(error)}`,
       );
       return [];
     }
@@ -270,13 +273,13 @@ export class GatewayModels {
    * set, as its route checks.
    */
   async login(
-    by: User,
+    by: Principal,
     provider: string,
     method: AuthType,
     interaction: AuthInteraction,
     isPublic: boolean,
   ): Promise<void> {
-    const {models} = this.scope(isPublic ? undefined : by.id);
+    const {models} = this.scope(isPublic ? undefined : by.user);
     const found = models.getProvider(provider);
     if (found === undefined) throw noProvider(provider);
     const auth = method === 'oauth' ? found.auth.oauth : found.auth.apiKey;
@@ -289,7 +292,7 @@ export class GatewayModels {
     }
     try {
       await models.login(provider, method, interaction, {
-        getDeviceId: () => this.deviceId,
+        getDeviceId: () => this.deps.deviceId,
       });
     } catch (error) {
       if (interaction.signal?.aborted === true) {
@@ -300,10 +303,10 @@ export class GatewayModels {
         Code.Unknown,
       );
     }
-    this.platform.log(
+    this.deps.platform.log(
       isPublic
-        ? `${by.id} set the public credential of ${provider}`
-        : `${by.id} logged in to ${provider}`,
+        ? `${by.user} set the public credential of ${provider}`
+        : `${by.user} logged in to ${provider}`,
     );
   }
 
@@ -311,15 +314,26 @@ export class GatewayModels {
    * Drop `by`'s own credential for `provider`, or the public one, which only
    * a holder of `fleet:credentials.public` is let drop, as its route checks.
    */
-  async logout(by: User, provider: string, isPublic: boolean): Promise<void> {
-    const {models} = this.scope(isPublic ? undefined : by.id);
+  async logout(
+    by: Principal,
+    provider: string,
+    isPublic: boolean,
+  ): Promise<void> {
+    const {models} = this.scope(isPublic ? undefined : by.user);
     if (models.getProvider(provider) === undefined) throw noProvider(provider);
     await models.logout(provider);
-    this.platform.log(
+    this.deps.platform.log(
       isPublic
-        ? `${by.id} dropped the public credential of ${provider}`
-        : `${by.id} logged out of ${provider}`,
+        ? `${by.user} dropped the public credential of ${provider}`
+        : `${by.user} logged out of ${provider}`,
     );
+  }
+
+  /** Drop every credential of user `user`'s own, as it is removed. */
+  async forget(user: string): Promise<void> {
+    const {credentials} = this.scope(user);
+    this.users.delete(user);
+    await credentials.remove();
   }
 
   /**
@@ -346,7 +360,7 @@ export class GatewayModels {
    * the scope's whose credential `by`'s calls of it use; refused without one.
    */
   private async modelFor(
-    by: User,
+    by: Principal,
     id: string,
   ): Promise<Pick<Call, 'provider' | 'models' | 'model'>> {
     const slash = id.indexOf('/');
@@ -360,11 +374,11 @@ export class GatewayModels {
     const source = await this.sourceOf(provider, by);
     if (source === 'none') {
       throw new ConnectError(
-        `fleet: ${by.id} has no credential for ${provider}, of its own or public: log in with \`fleet models login ${provider}\``,
+        `fleet: ${by.user} has no credential for ${provider}, of its own or public: log in with \`fleet models login ${provider}\``,
         Code.FailedPrecondition,
       );
     }
-    const {models} = this.scope(source === 'own' ? by.id : undefined);
+    const {models} = this.scope(source === 'own' ? by.user : undefined);
     const model = models.getModel(provider, id.slice(slash + 1));
     if (model === undefined) {
       throw new ConnectError(
@@ -384,31 +398,31 @@ export class GatewayModels {
    * may try again, only for one some of whose response had reached it.
    */
   private async *attempts(call: Call): AsyncGenerator<CallEvent> {
-    const what = `a call of ${nameOf(call)} for ${call.by.id}`;
+    const what = `a call of ${nameOf(call)} for ${call.by.user}`;
     for (let attempt = 1; ; attempt++) {
       let failed: Failed | undefined;
       try {
         failed = yield* this.attempt(call, attempt);
       } catch (error) {
         if (call.signal.aborted) return;
-        this.platform.log(`${what} failed: ${traceOf(error)}`);
+        this.deps.platform.log(`${what} failed: ${traceOf(error)}`);
         yield gatewayFailure(call, attempt);
         return;
       }
       if (failed === undefined || call.signal.aborted) return;
       const why = classify(
         {...failed, contextWindow: call.model.contextWindow},
-        this.platform.now(),
+        this.deps.platform.now(),
       );
       const said = `${codeOf(why)}: ${failed.message.errorMessage ?? 'no message'}`;
       const wait = this.waitAfter(attempt, failed, why);
       if (wait === undefined) {
         const attempts = attempt === 1 ? '1 attempt' : `${attempt} attempts`;
-        this.platform.log(`${what} failed, ${said}, after ${attempts}`);
+        this.deps.platform.log(`${what} failed, ${said}, after ${attempts}`);
         yield failureOf(failed, why, attempt);
         return;
       }
-      this.platform.log(
+      this.deps.platform.log(
         `${what} failed, ${said}; trying it again in ${wait} ms, attempt ${attempt + 1} of ${this.retry.retries + 1}`,
       );
       const waited = await this.sleep(wait, call.signal);
@@ -505,7 +519,7 @@ export class GatewayModels {
   private async within<T>(next: Promise<T>): Promise<T | typeof STALLED> {
     let cancel = (): void => {};
     const stalled = new Promise<typeof STALLED>(resolve => {
-      cancel = this.platform.after(this.stallMs, () => {
+      cancel = this.deps.platform.after(this.stallMs, () => {
         resolve(STALLED);
       });
     });
@@ -523,7 +537,7 @@ export class GatewayModels {
   private sleep(ms: number, signal: AbortSignal): Promise<boolean> {
     if (signal.aborted) return Promise.resolve(false);
     return new Promise(resolve => {
-      const cancel = this.platform.after(ms, () => {
+      const cancel = this.deps.platform.after(ms, () => {
         signal.removeEventListener('abort', givenUp);
         resolve(true);
       });
@@ -545,8 +559,8 @@ export class GatewayModels {
       async message => {
         await this.usage
           .append({
-            at: this.platform.now().toISOString(),
-            user: call.by.id,
+            at: this.deps.platform.now().toISOString(),
+            user: call.by.user,
             box: call.by.box,
             run: call.run,
             provider: call.provider,
@@ -556,7 +570,9 @@ export class GatewayModels {
             usage: message.usage,
           })
           .catch((error: unknown) => {
-            this.platform.log(`cannot log a call's usage: ${messageOf(error)}`);
+            this.deps.platform.log(
+              `cannot log a call's usage: ${messageOf(error)}`,
+            );
           });
       },
       () => {},
@@ -570,16 +586,16 @@ export class GatewayModels {
    */
   private async sourceOf(
     provider: string,
-    by: User,
+    by: Principal,
   ): Promise<CredentialSource> {
-    const own = await this.scope(by.id).credentials.read(provider);
+    const own = await this.scope(by.user).credentials.read(provider);
     if (own !== undefined) return 'own';
     try {
       return (await this.scope().models.checkAuth(provider)) === undefined
         ? 'none'
         : 'public';
     } catch (error) {
-      this.platform.log(
+      this.deps.platform.log(
         `cannot check the public credential of ${provider}: ${messageOf(error)}`,
       );
       return 'none';
@@ -590,7 +606,7 @@ export class GatewayModels {
    * Refuse a call for `run` unless it names a run as the service `tau` does,
    * `<service>/<id>`, of a service `by` serves.
    */
-  private checkRun(run: string, by: User): void {
+  private checkRun(run: string, by: Principal): void {
     const slash = run.indexOf('/');
     const service = run.slice(0, slash);
     if (slash < 0 || !SERVICE_NAME.test(service) || slash === run.length - 1) {
@@ -599,9 +615,9 @@ export class GatewayModels {
         Code.InvalidArgument,
       );
     }
-    if (!this.serves(service, by.id)) {
+    if (!this.deps.serves(service, by.user)) {
       throw new ConnectError(
-        `fleet: the run ${run} is of ${service}, which ${by.id} does not serve`,
+        `fleet: the run ${run} is of ${service}, which ${by.user} does not serve`,
         Code.PermissionDenied,
       );
     }
@@ -611,7 +627,7 @@ export class GatewayModels {
   private scope(user?: string): Scope {
     if (user === undefined) {
       this.publicScope ??= this.scopeOf(
-        join(this.dir, 'credentials', 'public.json'),
+        join(this.deps.dir, 'credentials', 'public.json'),
         this.ambient,
       );
       return this.publicScope;
@@ -619,7 +635,7 @@ export class GatewayModels {
     let scope = this.users.get(user);
     if (scope === undefined) {
       scope = this.scopeOf(
-        join(this.dir, 'credentials', 'users', `${user}.json`),
+        join(this.deps.dir, 'credentials', 'users', `${user}.json`),
         NO_AMBIENT,
       );
       this.users.set(user, scope);
@@ -634,7 +650,7 @@ export class GatewayModels {
   private scopeOf(file: string, authContext: AuthContext): Scope {
     const credentials = new FileCredentials(file);
     const models = createModels({credentials, authContext});
-    const configs = this.options.providers ?? {};
+    const configs = this.deps.options.providers ?? {};
     for (const provider of builtinProviders()) {
       const config = configs[provider.id];
       models.setProvider(

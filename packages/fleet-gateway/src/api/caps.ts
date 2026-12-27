@@ -8,43 +8,40 @@
  */
 
 import {create} from '@bufbuild/protobuf';
-import {Code, ConnectError, type ConnectRouter} from '@connectrpc/connect';
+import type {ConnectRouter} from '@connectrpc/connect';
 import {
   Caps,
   type Holder as HolderMessage,
   HeldCapSchema,
 } from '@sleepymug/fleet-protocol/gateway';
-import {principalOf, type Principal} from '../auth/principal.ts';
+import {principalOf, type Principal} from '../users/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 
 /** The routes of `Caps`, each call as `gateway` does it. */
 export function capsRoutes(
   gateway: FleetGateway,
 ): (router: ConnectRouter) => void {
-  /** The holder a request names; the caller, for none. */
+  /** The holder a request names, a box one there is; the caller, for none. */
   const holderOf = (
     holder: HolderMessage | undefined,
     by: Principal,
-  ): Principal => gateway.holderOf(holder?.of ?? {case: undefined}, by);
+  ): Principal => {
+    const of = holder?.of;
+    switch (of?.case) {
+      case 'user':
+        return {user: of.value};
+      case 'box':
+        return gateway.boxes.principalOf(of.value);
+      default:
+        return by;
+    }
+  };
   return router =>
     router.service(Caps, {
-      list: (req, ctx) => {
+      list: async (req, ctx) => {
         const by = principalOf(ctx);
-        const holder = holderOf(req.holder, by);
-        if (holder.box === undefined && holder.id !== by.id) {
-          throw new ConnectError(
-            "fleet: a user lists its own caps, and its boxes'",
-            Code.PermissionDenied,
-          );
-        }
-        if (holder.box !== undefined && holder.box !== by.box) {
-          gateway.caps.needManages(by, holder);
-        }
-        return {
-          caps: gateway.caps
-            .list(holder)
-            .map(held => create(HeldCapSchema, held)),
-        };
+        const held = await gateway.caps.list(by, holderOf(req.holder, by));
+        return {caps: held.map(cap => create(HeldCapSchema, cap))};
       },
       grant: async (req, ctx) => {
         const by = principalOf(ctx);

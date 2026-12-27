@@ -1,19 +1,21 @@
 /**
- * Trees kept by their digest (fleet-protocol's pack's), each a folder in the
- * store named by it, so that the same tree is kept once, and a tree is known by
- * what it holds: a service's package, as its server uploads it; a
- * service's client, as the gateway makes it; and what the clients import.
- * A tree comes in whole or not at all, and is never changed once in: its folder
- * is moved in, then recorded (./trees.ts), so that a tree recorded is there.
- * @module @sleepymug/fleet-gateway/store
+ * The trees the gateway keeps, each a folder in the store. A folder is named by
+ * its tree's digest (fleet-protocol's pack), so the same tree is kept once.
+ * There are the helper's package, the services' packages, as their servers
+ * upload them, the clients the gateway makes, and what those clients import.
+ *
+ * A tree comes in whole or not at all, and never changes once it is in. Its
+ * folder is moved in, and then recorded (./records.ts), so a tree with a record
+ * is there.
+ * @module @sleepymug/fleet-gateway/store/store
  */
 
 import {randomBytes} from 'node:crypto';
 import {mkdir, rename, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {digestOf, unpackTree} from '@sleepymug/fleet-protocol/pack';
-import type {Database} from './db/database.ts';
-import type {Platform} from './platform.ts';
+import type {Database} from '../db/database.ts';
+import type {Platform} from '../platform.ts';
 
 const DIGEST = /^[0-9a-f]{64}$/u;
 
@@ -62,7 +64,7 @@ export class Store {
   }
 
   /**
-   * Take in the tree `make` writes in the folder it is given, and give its
+   * Take in the tree `write` writes in the folder it is given, and give its
    * digest.
    */
   async make(write: (dir: string) => Promise<void>): Promise<string> {

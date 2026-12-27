@@ -1,38 +1,33 @@
 /**
- * Who calls on the clients' socket, or over TCP, or opens a tunnel there: the
- * user whose token the call says, as the authenticator finds it.
+ * Finds who calls on the clients' socket or over TCP, and who opens a tunnel
+ * there: the user of the token the call says (../users/users.ts).
  * @module @sleepymug/fleet-gateway/http/callers
  */
 
 import {Code, ConnectError} from '@connectrpc/connect';
 import {tokenOf} from '@sleepymug/fleet-protocol/wire';
-import type {Authenticator} from '../auth/authenticator.ts';
-import type {Principal, User} from '../auth/principal.ts';
-import type {FleetGateway} from '../gateway.ts';
+import type {Principal} from '../users/principal.ts';
+import type {Users} from '../users/users.ts';
 import {messageOf} from '../util/error.ts';
 
 /** Finds the principal of a client's call. */
 export class Callers {
   constructor(
-    private readonly gateway: FleetGateway,
-    private readonly authenticator: Authenticator,
+    private readonly users: Users,
     private readonly log: (message: string) => void,
   ) {}
 
   /**
-   * The principal of a call, or a tunnel, as it says: undefined, refused
-   * `unauthenticated`; an authenticator that fails is logged, its failure
-   * no caller's to see.
+   * The principal of a call whose `authorization` header is this one. A call
+   * that says no token, or a token of none, is refused `unauthenticated`. If
+   * the lookup fails, the log has why, and the caller is told only that it did.
    */
-  async find(
-    authorization: string | undefined,
-  ): Promise<Principal | undefined> {
+  async find(authorization: string | undefined): Promise<Principal> {
+    const token = tokenOf(authorization);
+    if (token === '') throw unauthenticated();
+    let principal: Principal | undefined;
     try {
-      const user = await this.userOf(authorization);
-      if (user === undefined) return undefined;
-      const admin = await this.authenticator.admin();
-      await this.gateway.caps.know(user.id, admin);
-      return {id: user.id};
+      principal = await this.users.authenticate(token);
     } catch (error) {
       this.log(`could not authenticate: ${messageOf(error)}`);
       throw new ConnectError(
@@ -40,26 +35,15 @@ export class Callers {
         Code.Internal,
       );
     }
-  }
-
-  /**
-   * Who a client's call is from: the user its bearer token is of, if the
-   * authenticator knows it; undefined, for no token, a token none is of, or an
-   * authorization that says no bearer token.
-   */
-  private async userOf(
-    authorization: string | undefined,
-  ): Promise<User | undefined> {
-    const token = tokenOf(authorization);
-    if (token === '') return undefined;
-    return await this.authenticator.authenticate(token);
+    if (principal === undefined) throw unauthenticated();
+    return principal;
   }
 }
 
-/** Why a call with no principal is refused, and what it is to say. */
-export function unauthenticated(): ConnectError {
+/** A refusal: the call says no user's token. It says where one comes from. */
+function unauthenticated(): ConnectError {
   return new ConnectError(
-    "fleet: the call says no user's token: say one as its bearer, made with `fleet-gateway token create`, or `fleet-gateway init`",
+    "fleet: the call says no user's token: say one as its bearer. `fleet token create` makes one, `fleet user add` a new user's first, and `fleet-gateway init` the admin's",
     Code.Unauthenticated,
   );
 }

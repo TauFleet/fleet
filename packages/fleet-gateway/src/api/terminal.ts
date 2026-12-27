@@ -24,7 +24,7 @@ import {
   type TerminalSize,
   type TerminalStart,
 } from '@sleepymug/fleet-protocol/box';
-import {principalOf} from '../auth/principal.ts';
+import {principalOf} from '../users/principal.ts';
 import type {DriverTerminal, TerminalSpec} from '../boxes/driver.ts';
 import type {FleetGateway} from '../gateway.ts';
 
@@ -59,7 +59,7 @@ async function* terminal(
     throw invalid('a terminal starts with what to run');
   }
   const start = first.value.request.value;
-  const running = await gateway.terminal(box, by, specOf(start));
+  const running = await gateway.boxes.terminal(box, by, specOf(start));
   const grace = start.graceMs === 0 ? DEFAULT_GRACE_MS : start.graceMs;
   const hangUp = (): void => {
     void running.end(grace);

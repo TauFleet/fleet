@@ -34,9 +34,10 @@ import {
   PromptKind,
   type ProviderSchema,
 } from '@sleepymug/fleet-protocol/gateway';
-import {principalOf} from '../auth/principal.ts';
+import {principalOf} from '../users/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 import type {ModelInfo, ProviderInfo} from '../models/models.ts';
+import {OWN_CAPS} from '../own/fleet.ts';
 
 /** The routes of `Models`, each call as `gateway` does it. */
 export function modelsRoutes(
@@ -56,9 +57,9 @@ export function modelsRoutes(
       logout: async (req, ctx) => {
         const by = principalOf(ctx);
         if (req.public) {
-          gateway.needOwn(
+          await gateway.caps.need(
             by,
-            'publicCredentials',
+            OWN_CAPS.publicCredentials,
             'dropping a public credential',
           );
         }
@@ -130,7 +131,11 @@ async function* login(
   }
   const start = first.value.step.value;
   if (start.public) {
-    gateway.needOwn(by, 'publicCredentials', 'setting a public credential');
+    await gateway.caps.need(
+      by,
+      OWN_CAPS.publicCredentials,
+      'setting a public credential',
+    );
   }
   const method = methodOf(start.method);
   const relay = new LoginRelay();

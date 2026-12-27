@@ -4,13 +4,12 @@
  * - {@link FleetGateway}, put together from its home, its driver and its
  *   platform, and {@link serve}, which serves it on its sockets.
  * - {@link DockerDriver} and {@link LocalDriver}, where its boxes are.
- * - {@link Authenticator}, which finds the user a token is of;
- *   {@link FileUsers}, the users of a file and their tokens; and
- *   {@link MemoryUsers}, those in memory, as for a test.
+ * - {@link makeAdmin}, which makes a token of the gateway's admin, and the
+ *   admin if there is none, while no gateway runs in the home.
  * @module @sleepymug/fleet-gateway/gateway
  */
 
-export {FleetGateway, type BoxListener, type GatewayDeps} from './gateway.ts';
+export {FleetGateway, type GatewayDeps} from './gateway.ts';
 export {
   serve,
   type ServeOptions,
@@ -18,10 +17,7 @@ export {
   type Sockets,
   type TcpOptions,
 } from './http/server.ts';
-export type {Authenticator} from './auth/authenticator.ts';
-export {FileUsers, type UserEntry} from './auth/file.ts';
-export {MemoryUsers} from './auth/memory.ts';
-export type {User} from './auth/principal.ts';
+export {type AdminMade, makeAdmin} from './init.ts';
 export {fleetHome, fleetPaths, type FleetPaths} from './home.ts';
 export {systemPlatform, type Platform} from './platform.ts';
 export type {BoxDriver, ContainerSpec, ContainerState} from './boxes/driver.ts';

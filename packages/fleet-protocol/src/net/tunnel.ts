@@ -23,6 +23,7 @@ import {
   type ServerHttp2Stream,
 } from 'node:http2';
 import type {Duplex} from 'node:stream';
+import {Code, ConnectError} from '@connectrpc/connect';
 import {AUTHORITY, connectTo, endpointOf, originOf} from './endpoint.ts';
 import {sessionUpstream, type Upstream} from './upstream.ts';
 import {widen} from './window.ts';
@@ -274,6 +275,7 @@ export interface TunnelRequest {
   /**
    * Take it, speaking `protocol`, one of those it offers, and call the dialer
    * over it.
+   * @throws once the dialer is gone.
    */
   accept(protocol: string): AcceptedTunnel;
   /** Refuse it: `status`, with `headers`, and `message` as its body. */
@@ -333,6 +335,8 @@ export function upgradeRequest(
     via: 'http1',
     refuse,
     accept: protocol => {
+      // Its close, which ends a tunnel, was before the tunnel.
+      if (connection.destroyed) throw dialerGone();
       connection.write(
         [
           'HTTP/1.1 101 Switching Protocols',
@@ -391,10 +395,19 @@ export function connectRequest(
     via: 'http2',
     refuse,
     accept: protocol => {
+      if (stream.destroyed) throw dialerGone();
       stream.respond({':status': 200, 'sec-websocket-protocol': protocol});
       return callOver(webSocketStream(stream, 'server'));
     },
   };
+}
+
+/** Why a tunnel is not taken: its dialer did not wait for it. */
+function dialerGone(): ConnectError {
+  return new ConnectError(
+    'fleet: the dialer of the tunnel is gone',
+    Code.Unavailable,
+  );
 }
 
 /** Call the dialer over `tunnel`, as an HTTP/2 client. */

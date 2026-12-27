@@ -39,9 +39,9 @@ export interface ManagedDeps {
   contents: () => Promise<Contents>;
   /**
    * The digest of the tree its helper last installed whole, as its record has
-   * it.
+   * it now; none for none.
    */
-  installed: () => string | undefined;
+  installed: string | undefined;
   /**
    * Keep in its record the tree its helper installed whole, or, with none, that
    * it holds none whole.
@@ -59,13 +59,17 @@ export class ManagedBox {
   private readonly linked = new Set<(link: HelperLink) => void>();
   private readonly queue = new Queue();
   private removed = false;
+  /** Whether it is being removed, once what runs of its operations is done. */
+  private leaving = false;
+  /** Gives up the wait for the helper of a start, while there is one. */
+  private giveUp: ((reason: Error) => void) | undefined;
   /** The box taken as started, since its helper dialed in, while it is. */
   private taking: Promise<void> = Promise.resolve();
+  /** The digest of the tree its helper installed whole; none for none. */
+  private installed: string | undefined;
 
-  constructor(private readonly deps: ManagedDeps) {}
-
-  get id(): string {
-    return this.deps.id;
+  constructor(private readonly deps: ManagedDeps) {
+    this.installed = deps.installed;
   }
 
   get state(): BoxState {
@@ -141,28 +145,30 @@ export class ManagedBox {
 
   /**
    * Remove the box, running or not, then `forget` it; a container removed by
-   * other means is let be.
+   * other means is let be. A start that waits for the helper is given up, since
+   * the helper may never come.
    */
   async remove(forget: () => Promise<void>): Promise<void> {
-    await this.queue.run(async () => {
-      if (this.removed) return;
-      await this.deps.driver
-        .remove(this.deps.id)
-        .catch(async (error: unknown) => {
-          if ((await this.deps.driver.state(this.deps.id)) !== 'missing') {
-            throw error;
-          }
-        });
-      await forget();
-      this.removed = true;
-      this.link?.close();
-      this.link = undefined;
-    });
+    this.leaving = true;
+    this.giveUp?.(noBox(this.deps.id));
+    try {
+      await this.queue.run(() => this.discard(forget));
+    } finally {
+      this.leaving = false;
+    }
   }
 
-  /** Whether the box is removed, and forgotten. */
-  get isRemoved(): boolean {
-    return this.removed;
+  /** Remove the box, in one of its operations. */
+  private async discard(forget: () => Promise<void>): Promise<void> {
+    if (this.removed) return;
+    const {id, driver} = this.deps;
+    await driver.remove(id).catch(async (error: unknown) => {
+      if ((await driver.state(id)) !== 'missing') throw error;
+    });
+    await forget();
+    this.removed = true;
+    this.link?.close();
+    this.link = undefined;
   }
 
   /**
@@ -201,10 +207,14 @@ export class ManagedBox {
   }
 
   /**
-   * The helper once it dials in; a container that stops before then fails the
-   * start.
+   * The helper once it dials in. The start fails if the container stops before
+   * then, or the box is being removed.
    */
   private async helper(dialed: Promise<HelperLink>): Promise<HelperLink> {
+    if (this.leaving) throw noBox(this.deps.id);
+    const givenUp = new Promise<never>((_, reject) => {
+      this.giveUp = reject;
+    });
     let waiting = true;
     const exited = (async () => {
       while (waiting) {
@@ -221,9 +231,10 @@ export class ManagedBox {
       return undefined as never;
     })();
     try {
-      return await Promise.race([dialed, exited]);
+      return await Promise.race([dialed, exited, givenUp]);
     } finally {
       waiting = false;
+      this.giveUp = undefined;
       exited.catch(() => {});
     }
   }
@@ -231,16 +242,21 @@ export class ManagedBox {
   /** Give the box its tree, unless it holds it already. */
   private async provision(link: HelperLink): Promise<void> {
     const contents = await this.deps.contents();
-    if (this.deps.installed() === contents.digest) return;
+    if (this.installed === contents.digest) return;
     async function* parts() {
       for await (const chunk of contents.archive()) {
         yield create(InstallRequestSchema, {chunk});
       }
     }
     // Forgotten first, so that a tree cut short is installed again.
-    await this.deps.keepInstalled(undefined);
+    await this.setInstalled(undefined);
     await link.provision.install(parts());
-    await this.deps.keepInstalled(contents.digest);
+    await this.setInstalled(contents.digest);
+  }
+
+  private async setInstalled(digest: string | undefined): Promise<void> {
+    await this.deps.keepInstalled(digest);
+    this.installed = digest;
   }
 
   /** Stop the box, in one of its operations. */

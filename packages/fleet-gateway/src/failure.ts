@@ -12,6 +12,7 @@ import {
   Reason,
 } from '@sleepymug/fleet-protocol/gateway';
 import type {RequirementResult} from './images/compat.ts';
+import {nameOf, type Principal} from './users/principal.ts';
 
 /** A refusal, `reason` its detail, which the caller's client reads. */
 export function failure(
@@ -27,6 +28,31 @@ export function failure(
 /** A refusal: no box is `id`. */
 export function noBox(id: string): ConnectError {
   return failure(Reason.NO_BOX, Code.NotFound, `fleet: no box ${id}`);
+}
+
+/** A refusal: no user is `id`, or it was removed. */
+export function noUser(id: string): ConnectError {
+  return new ConnectError(`fleet: no user ${id}`, Code.NotFound);
+}
+
+/** A refusal: the token a server's tunnel says is removed since it came. */
+export function tokenRemoved(): ConnectError {
+  return new ConnectError(
+    'fleet: the token the tunnel says was removed',
+    Code.Unauthenticated,
+  );
+}
+
+/** A refusal: `holder` holds no `cap`, as `what` needs. */
+export function noCap(
+  holder: Principal,
+  cap: string,
+  what: string,
+): ConnectError {
+  return new ConnectError(
+    `fleet: ${what} needs ${cap}, which ${nameOf(holder)} does not hold`,
+    Code.PermissionDenied,
+  );
 }
 
 /** A refusal: the container of box `id` was removed by other means. */

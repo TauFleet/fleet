@@ -5,8 +5,9 @@ import {join} from 'node:path';
 import {test} from 'node:test';
 import {Database} from '../db/database.ts';
 import {systemPlatform} from '../platform.ts';
-import {Store} from '../store.ts';
-import {type Spec, Specs} from './specs.ts';
+import {Store} from '../store/store.ts';
+import type {Spec} from './records.ts';
+import {Specs} from './specs.ts';
 
 test("a service's commands are its package's programs that are in the package", async t => {
   const dir = await mkdtemp(join(tmpdir(), 'fleet-specs-'));

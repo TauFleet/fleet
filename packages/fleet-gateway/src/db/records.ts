@@ -5,23 +5,37 @@
  * @module @sleepymug/fleet-gateway/db/records
  */
 
+import {BoxRecords} from '../boxes/records.ts';
+import {CapRecords} from '../caps/cap-records.ts';
+import {SpaceRecords} from '../caps/space-records.ts';
 import {ImageRecords} from '../images/records.ts';
-import {InstallationRecords} from '../installation.ts';
+import {InstallationRecords} from '../installation/records.ts';
 import {SpecRecords} from '../services/records.ts';
-import {TreeRecords} from '../trees.ts';
+import {TreeRecords} from '../store/records.ts';
+import {TokenRecords, UserRecords} from '../users/records.ts';
 import type {Handle} from './schema.ts';
 
 /** The stores of the gateway's records, bound to one handle. */
 export class Records {
+  readonly boxes: BoxRecords;
+  readonly caps: CapRecords;
   readonly images: ImageRecords;
   readonly installation: InstallationRecords;
+  readonly spaces: SpaceRecords;
   readonly specs: SpecRecords;
+  readonly tokens: TokenRecords;
   readonly trees: TreeRecords;
+  readonly users: UserRecords;
 
   constructor(handle: Handle) {
+    this.boxes = new BoxRecords(handle);
+    this.caps = new CapRecords(handle);
     this.images = new ImageRecords(handle);
     this.installation = new InstallationRecords(handle);
+    this.spaces = new SpaceRecords(handle);
     this.specs = new SpecRecords(handle);
+    this.tokens = new TokenRecords(handle);
     this.trees = new TreeRecords(handle);
+    this.users = new UserRecords(handle);
   }
 }

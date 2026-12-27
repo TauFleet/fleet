@@ -10,7 +10,7 @@
  * @module @sleepymug/fleet-gateway/models/credentials
  */
 
-import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, rename, rm, writeFile} from 'node:fs/promises';
 import {dirname} from 'node:path';
 import type {
   AuthOperationOptions,
@@ -72,6 +72,11 @@ export class FileCredentials implements CredentialStore {
       if (!held.delete(providerId)) return;
       await this.save(held);
     });
+  }
+
+  /** Remove the file, and every credential with it, for good. */
+  async remove(): Promise<void> {
+    await this.writes.run(() => rm(this.path, {force: true}));
   }
 
   private changesOf(providerId: string): Queue {

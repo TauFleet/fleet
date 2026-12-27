@@ -8,12 +8,12 @@
 
 import type {ConnectRouter} from '@connectrpc/connect';
 import {routes} from '@sleepymug/tau/rpc';
-import {principalOf} from '../auth/principal.ts';
+import {principalOf} from '../users/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 
 /** The routes of the service, each call done by `gateway`. */
 export function tauRoutes(
   gateway: FleetGateway,
 ): (router: ConnectRouter) => void {
-  return routes(ctx => gateway.tauFor(principalOf(ctx)));
+  return routes(ctx => gateway.services.tauFor(principalOf(ctx)));
 }

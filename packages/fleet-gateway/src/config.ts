@@ -42,15 +42,6 @@ export interface Listen {
   readonly tls?: {readonly cert: string; readonly key: string};
 }
 
-/**
- * Its authenticator: the file of users, at `path`, absolute, or, without it,
- * `users.json` in its home.
- */
-export interface AuthSpec {
-  readonly kind: 'file';
-  readonly path?: string;
-}
-
 /** What a layer of the config says; what it leaves out, the next one says. */
 export interface ConfigLayer {
   /** Its home, absolute. */
@@ -59,7 +50,6 @@ export interface ConfigLayer {
   /** Its own image, as Docker names it. */
   readonly image?: string;
   readonly driver?: DriverName;
-  readonly auth?: AuthSpec;
   /**
    * How many calls of its models run at once, at most, of every user; any
    * number without it.
@@ -85,7 +75,6 @@ export interface GatewayConfig {
   readonly listen?: Listen;
   readonly image: string;
   readonly driver: DriverName;
-  readonly auth: Required<AuthSpec>;
   readonly lanes?: number;
   readonly retry?: RetryPolicy;
   readonly stallMs?: number;
@@ -99,7 +88,6 @@ export interface CommandLine {
   readonly 'tls-key'?: string;
   readonly image?: string;
   readonly driver?: string;
-  readonly auth?: string;
 }
 
 /**
@@ -138,8 +126,7 @@ export async function gatewayConfig(
 
 /**
  * The layers, the first first, merged: each thing as the first that says it
- * says it, the defaults saying what none does. The users' file is
- * `users.json` in the home unless one names another.
+ * says it, the defaults saying what none does.
  */
 export function mergeConfig(layers: readonly ConfigLayer[]): GatewayConfig {
   const first = <K extends keyof ConfigLayer>(key: K): ConfigLayer[K] =>
@@ -153,7 +140,6 @@ export function mergeConfig(layers: readonly ConfigLayer[]): GatewayConfig {
     home,
     image: first('image') ?? DEFAULT_IMAGE,
     driver: first('driver') ?? 'docker',
-    auth: {kind: 'file', path: first('auth')?.path ?? join(home, 'users.json')},
     providers: first('providers') ?? {},
   };
   if (listen !== undefined) config.listen = listen;
@@ -182,7 +168,6 @@ export function commandLineLayer(
       tls: cert === undefined ? undefined : {cert, key},
       image: values.image,
       driver: values.driver,
-      auth: values.auth,
     },
     {
       listen: '--listen',
@@ -191,7 +176,6 @@ export function commandLineLayer(
       key: '--tls-key',
       image: '--image',
       driver: '--driver',
-      auth: '--auth',
     },
     cwd,
   );
@@ -247,7 +231,6 @@ const FIELDS = [
   'tls',
   'image',
   'driver',
-  'auth',
   'lanes',
   'retry',
   'stallMs',
@@ -269,7 +252,6 @@ interface Unread {
   tls?: {cert?: unknown; key?: unknown} | undefined;
   image?: unknown;
   driver?: unknown;
-  auth?: unknown;
 }
 
 /**
@@ -287,7 +269,6 @@ const FILE_NAMES: Names = {
   key: 'tls.key',
   image: 'image',
   driver: 'driver',
-  auth: 'auth',
 };
 
 /** Read a layer, each thing by its reader, its paths relative to `dir`. */
@@ -312,9 +293,6 @@ function layerOf(
   if (unread.driver !== undefined) {
     layer.driver = driverOf(unread.driver, names.driver);
   }
-  if (unread.auth !== undefined) {
-    layer.auth = authOf(unread.auth, names.auth, dir);
-  }
   return layer;
 }
 
@@ -336,17 +314,6 @@ function driverOf(value: unknown, what: string): DriverName {
     throw new Error(`${what} is docker or local`);
   }
   return value;
-}
-
-/** The authenticator `value` says, `file`, or `file:<path>`. */
-function authOf(value: unknown, what: string, dir: string): AuthSpec {
-  const auth = text(value, what);
-  if (auth === 'file') return {kind: 'file'};
-  const path = auth.startsWith('file:') ? auth.slice('file:'.length) : '';
-  if (path === '') {
-    throw new Error(`${what} is file, or file:<path>, not ${auth}`);
-  }
-  return {kind: 'file', path: pathOf(path, what, dir)};
 }
 
 /** The TCP port `address` names, with its certificate, `tls`, if it has one. */

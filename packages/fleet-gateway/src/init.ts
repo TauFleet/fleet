@@ -1,7 +1,8 @@
 /**
- * `fleet-gateway init`: the gateway's admin, and a client config on
- * this machine that reaches the gateway as it, so that every call, which
- * says a user's token, can be made from here.
+ * `fleet-gateway init`: a token of the gateway's admin, who is added if there
+ * is none, in a client config on this machine. Every call says a user's token,
+ * so this is what the first call is made with. It opens the gateway's database
+ * itself, so it is refused while a gateway runs.
  * @module @sleepymug/fleet-gateway/init
  */
 
@@ -9,65 +10,88 @@ import {
   loadClientConfig,
   writeClientConfig,
 } from '@sleepymug/fleet-service-client/address';
-import type {FileUsers} from './auth/file.ts';
+import {Database} from './db/database.ts';
+import type {FleetPaths} from './home.ts';
+import {systemPlatform} from './platform.ts';
+import {Users} from './users/users.ts';
+
+/** What {@link makeAdmin} did. */
+export interface AdminMade {
+  /** Whether it added the admin, rather than found it. */
+  readonly added: boolean;
+  /** The token's name, `init`, or `init-<n>` for the next one free. */
+  readonly tokenName: string;
+  /** The token, said this once. */
+  readonly token: string;
+}
+
+/**
+ * Make a token of the admin `user`, in the home of `paths`. It is added as the
+ * first admin if there is none. It is refused if the admin is another, and
+ * while a gateway runs in the home.
+ */
+export async function makeAdmin(
+  paths: Pick<FleetPaths, 'database'>,
+  user: string,
+): Promise<AdminMade> {
+  const db = await Database.open(paths.database);
+  try {
+    const users = new Users(
+      db,
+      systemPlatform(() => {}),
+    );
+    const admin = await users.admin();
+    if (admin !== undefined && admin.id !== user) {
+      throw new Error(
+        `fleet: the gateway's admin is ${admin.id}: run \`fleet-gateway init ${admin.id}\`, and, as it, once the gateway runs, make ${user} the admin with \`fleet user admin ${user}\``,
+      );
+    }
+    if (admin === undefined) await users.addAdmin(user);
+    const tokenName = await freeTokenName(users, user);
+    const token = await users.createToken(user, tokenName);
+    return {added: admin === undefined, tokenName, token};
+  } finally {
+    await db.close();
+  }
+}
+
+/** The first of `init`, `init-2` and on that no token of `user`'s has. */
+async function freeTokenName(users: Users, user: string): Promise<string> {
+  const tokens = await users.tokens(user);
+  const taken = new Set(tokens.map(({name}) => name));
+  let name = 'init';
+  for (let n = 2; taken.has(name); n++) {
+    name = `init-${n}`;
+  }
+  return name;
+}
 
 /** What `init` is given. */
 export interface InitOptions {
-  /** The users' file. */
-  users: FileUsers;
-  /** The admin, by its id: added, unless it is there. */
+  /** The places in the gateway's home. */
+  paths: Pick<FleetPaths, 'database' | 'socket'>;
+  /** The admin, by its id. */
   user: string;
-  /** The gateway's clients' socket, the address the config says. */
-  socket: string;
   /** The client's config file, written with the address and the token. */
   configFile: string;
 }
 
-/** What `init` did. */
-export interface Initialized {
-  /** Whether it added the admin, rather than found it. */
-  added: boolean;
-  /** The token's name, `init`, or `init-<n>` for the next one free. */
-  tokenName: string;
-}
-
 /**
- * Make `user` the gateway's admin, adding it unless it is there, make a token
- * of its, and write the client config, its owner's alone, saying the socket
- * and that token. A config that holds a token already is left as it is, and
- * nothing is done; nor is anything, for a gateway whose admin is another.
+ * Make a token of the admin `user`, as {@link makeAdmin} does, and write the
+ * client config with it and the gateway's clients' socket. If the config holds
+ * a token already, it is refused, and nothing is done.
  */
 export async function init({
-  users,
+  paths,
   user,
-  socket,
   configFile,
-}: InitOptions): Promise<Initialized> {
+}: InitOptions): Promise<Omit<AdminMade, 'token'>> {
   if (loadClientConfig(configFile).token !== undefined) {
     throw new Error(
-      `fleet: the config ${configFile} holds a token already, which init does not overwrite: make one with \`fleet-gateway token create\`, or name another config in $FLEET_CONFIG`,
+      `fleet: the config ${configFile} holds a token already, which init does not overwrite: make another as its user with \`fleet token create\`, or name another config in $FLEET_CONFIG`,
     );
   }
-  const admin = await users.admin();
-  if (admin !== undefined && admin !== user) {
-    throw new Error(
-      `fleet: the gateway's admin is ${admin}: init it, or make ${user} the admin with \`fleet-gateway user add ${user} --admin\``,
-    );
-  }
-  const known = await users.list();
-  const entry = known.find(each => each.id === user);
-  const added = entry === undefined;
-  await users.setUser(user, true);
-  const taken = new Set(
-    entry === undefined || 'removed' in entry
-      ? []
-      : entry.tokens.map(token => token.name),
-  );
-  let tokenName = 'init';
-  for (let n = 2; taken.has(tokenName); n++) {
-    tokenName = `init-${n}`;
-  }
-  const token = await users.createToken(user, tokenName);
-  await writeClientConfig(configFile, {address: socket, token});
-  return {added, tokenName};
+  const {token, ...made} = await makeAdmin(paths, user);
+  await writeClientConfig(configFile, {address: paths.socket, token});
+  return made;
 }

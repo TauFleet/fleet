@@ -63,7 +63,7 @@ them, at the versions the gateway runs:
 | Service | Its package, its client | Its commands | Its environment | Its schema |
 |---|---|---|---|---|
 | `tau` | `@sleepymug/tau` | `tau` | `TAU_ADAPTOR=fleet`, so that `tau` and `defaultClient()` call agents through tau's fleet adaptor | tau's `Agents` and `Runs` |
-| `fleet` | `@sleepymug/fleet` | `fleet`, `protoc-gen-fleet` | none | `fleet.gateway.v1`'s `Boxes`, `Images`, `Services` and `Models` |
+| `fleet` | `@sleepymug/fleet` | `fleet`, `protoc-gen-fleet` | none | `fleet.gateway.v1`'s `Boxes`, `Images`, `Services`, `Models`, `Caps` and `Users` |
 
 What a command does and how a program uses the package, for the box's
 README, are the package's own to say: tau's, `FLEET_BOX_CLIENT` of

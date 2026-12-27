@@ -1,11 +1,12 @@
 /**
- * The tunnels the gateway takes (fleet-protocol's net): a service's server's,
- * on the clients' socket or over TCP, which registers the service for as long
- * as it lasts; and a box's helper's, on the boxes' socket.
+ * The tunnels the gateway takes (fleet-protocol's net). A service's server
+ * opens one on the clients' socket or over TCP, and its service is registered
+ * for as long as it lasts. A box's helper opens one on the boxes' socket.
  * @module @sleepymug/fleet-gateway/http/tunnels
  */
 
-import {Code, ConnectError} from '@connectrpc/connect';
+import type {ConnectError} from '@connectrpc/connect';
+import {Code} from '@connectrpc/connect';
 import {Reason} from '@sleepymug/fleet-protocol/gateway';
 import type {TunnelRequest} from '@sleepymug/fleet-protocol/net';
 import {
@@ -16,11 +17,11 @@ import {
   TUNNEL_PROTOCOL,
   type TunnelKind,
 } from '@sleepymug/fleet-protocol/wire';
-import type {Principal} from '../auth/principal.ts';
-import {reasonOf} from '../failure.ts';
+import {failure, reasonOf} from '../failure.ts';
 import type {FleetGateway} from '../gateway.ts';
-import {messageOf} from '../util/error.ts';
-import {unauthenticated, type Callers} from './callers.ts';
+import type {NamedService} from '../services/services.ts';
+import {hashOf} from '../util/hash.ts';
+import type {Callers} from './callers.ts';
 import {refusalOf} from './failed.ts';
 
 /** Takes, or refuses, each tunnel asked for. */
@@ -31,29 +32,12 @@ export class Tunnels {
     private readonly log: (message: string) => void,
   ) {}
 
-  /** A service's server's tunnel, as its principal's. */
-  async fromClients(request: TunnelRequest): Promise<void> {
-    try {
-      const {authorization} = request.headers;
-      const principal = await this.callers.find(authorization);
-      if (principal === undefined) throw unauthenticated();
-      await this.takeService(principal, request);
-    } catch (error) {
-      const refusal = refusalOf(error, 'a call', this.log);
-      request.refuse(statusOf(refusal.code), refusal.message);
-    }
-  }
-
   /**
-   * A service's server's tunnel, on the clients' socket, or over TCP, naming
-   * the service, its spec and its id, if it has one: served as its principal's,
-   * a private service's name its user's alone; a public service, a holder's of
-   * `fleet:services.public`.
+   * A tunnel of a service's server, on the clients' socket or over TCP. It
+   * names the service, its spec, and its id if it has one. The service is the
+   * user's whose token the tunnel says.
    */
-  private async takeService(
-    principal: Principal,
-    request: TunnelRequest,
-  ): Promise<void> {
+  async fromClients(request: TunnelRequest): Promise<void> {
     if (!isTunnel(request, 'service')) {
       request.refuse(
         400,
@@ -61,43 +45,23 @@ export class Tunnels {
       );
       return;
     }
-    const name = String(request.headers[HEADERS.service] ?? '');
+    const {authorization} = request.headers;
+    const service = namedBy(request);
     try {
-      const spec = await this.gateway.specForTunnel(
-        name,
-        String(request.headers[HEADERS.spec] ?? ''),
-      );
-      if (spec.public) {
-        this.gateway.needOwn(
-          principal,
-          'publicServices',
-          'serving a public service',
-        );
-      }
-      const id = request.headers[HEADERS.serviceId];
-      await this.gateway.register(
-        spec,
-        id === undefined ? undefined : String(id),
-        principal.id,
-        () => request.accept(TUNNEL_PROTOCOL),
+      const {user} = await this.callers.find(authorization);
+      const opener = {user, tokenHash: hashOf(tokenOf(authorization))};
+      await this.gateway.services.register(service, opener, () =>
+        request.accept(TUNNEL_PROTOCOL),
       );
     } catch (error) {
-      const reason = reasonOf(error);
-      const status = error instanceof ConnectError ? statusOf(error.code) : 500;
-      if (status === 500) {
-        this.log(`could not take the tunnel of ${name}: ${messageOf(error)}`);
-      }
-      request.refuse(
-        status,
-        messageOf(error),
-        reason === undefined ? {} : {[HEADERS.reason]: Reason[reason]},
-      );
+      this.refuse(request, `the tunnel of ${service.name}`, error);
     }
   }
 
-  /** A box's helper's tunnel, on the boxes' socket, saying its box's token. */
-  fromBoxes(request: TunnelRequest): void {
-    const box = this.gateway.boxOfToken(tokenOf(request.headers.authorization));
+  /**
+   * A tunnel of a box's helper, on the boxes' socket. It says its box's token.
+   */
+  async fromBoxes(request: TunnelRequest): Promise<void> {
     if (!isTunnel(request, 'box')) {
       request.refuse(
         400,
@@ -112,21 +76,48 @@ export class Tunnels {
       );
       return;
     }
-    if (box === undefined) {
-      request.refuse(
-        404,
-        'fleet: no box known here has the token the tunnel says',
-        {[HEADERS.reason]: Reason[Reason.NO_BOX]},
-      );
-      return;
-    }
     try {
-      this.gateway.attachHelper(box, request.accept(TUNNEL_PROTOCOL));
+      const {boxes} = this.gateway;
+      const box = await boxes.withToken(tokenOf(request.headers.authorization));
+      if (box === undefined) throw noBoxOfToken();
+      boxes.attachHelper(box, request.accept(TUNNEL_PROTOCOL));
     } catch (error) {
-      this.log(`could not take the tunnel of ${box}: ${messageOf(error)}`);
-      request.refuse(500, messageOf(error));
+      this.refuse(request, "a box's tunnel", error);
     }
   }
+
+  /**
+   * Refuse a tunnel, `what`, for `error`, with the error's reason if it has
+   * one. A failure that is no refusal is logged.
+   */
+  private refuse(request: TunnelRequest, what: string, error: unknown): void {
+    const refusal = refusalOf(error, what, this.log);
+    const reason = reasonOf(refusal);
+    request.refuse(
+      statusOf(refusal.code),
+      refusal.message,
+      reason === undefined ? {} : {[HEADERS.reason]: Reason[reason]},
+    );
+  }
+}
+
+/** The service a server's tunnel names. */
+function namedBy({headers}: TunnelRequest): NamedService {
+  const id = headers[HEADERS.serviceId];
+  return {
+    name: String(headers[HEADERS.service] ?? ''),
+    spec: String(headers[HEADERS.spec] ?? ''),
+    id: id === undefined ? undefined : String(id),
+  };
+}
+
+/** A refusal: no box is there whose token the tunnel says. */
+function noBoxOfToken(): ConnectError {
+  return failure(
+    Reason.NO_BOX,
+    Code.NotFound,
+    'fleet: no box known here has the token the tunnel says',
+  );
 }
 
 /**

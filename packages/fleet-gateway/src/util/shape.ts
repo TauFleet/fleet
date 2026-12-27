@@ -1,7 +1,6 @@
 /**
  * What a file the gateway reads must hold, checked as it is read: its config
- * file (../config.ts), with its custom providers (../models/providers.ts),
- * and the file of users (../auth/file.ts).
+ * file (../config.ts), with its custom providers (../models/providers.ts).
  * @module @sleepymug/fleet-gateway/util/shape
  */
 

@@ -1,6 +1,6 @@
 /**
- * A token's hash, as the gateway keeps a token it knows: a box's, in its
- * record, and a user's, in the file of users.
+ * A token's hash, all the gateway keeps of a token it knows, a box's or a
+ * user's.
  * @module @sleepymug/fleet-gateway/util/hash
  */
 

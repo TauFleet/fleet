@@ -19,7 +19,7 @@ import {stream} from '@earendil-works/pi-ai/api/pi-messages';
 import {builtinProviders} from '@earendil-works/pi-ai/providers/all';
 import type {Fleet} from '@sleepymug/fleet';
 import {HEADERS, type ModelFailure} from '@sleepymug/fleet-protocol/wire';
-import {echoRoutes, echoSchema, until} from '../test.util.ts';
+import {echoService, until} from '../test.util.ts';
 import {ADMIN, TestGateway, type TestGatewayOptions} from '../testing.ts';
 import type {CustomProvider} from './providers.ts';
 
@@ -256,14 +256,7 @@ async function usageOf(
 test("pi-ai's own pi-messages client calls a custom provider through the gateway, on its socket and over TCP, for a run of a service its user serves, and the call's usage is logged with the run", async t => {
   const {gateway, fake} = await gatewayWith(t, {}, true);
   const ann = await gateway.client('ann');
-  const {schema, Echo} = await echoSchema(gateway.dir);
-  const echo = await ann.serve({
-    name: 'echo',
-    description: 'Echoes.',
-    schema,
-    services: [Echo],
-    routes: echoRoutes(Echo),
-  });
+  const echo = await ann.serve(await echoService());
   t.after(() => {
     echo.close();
   });

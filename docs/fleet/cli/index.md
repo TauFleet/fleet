@@ -5,9 +5,10 @@ it logs in to the gateway at an address, shows the gateway's boxes,
 images and services, forgets services, makes, starts, stops and removes
 boxes, runs programs and shells in them, shows the caps one holds and
 grants and revokes a box's (docs/fleet-gateway/caps.md), checks, admits
-and forgets the images boxes run, and shows the models one can use and
+and forgets the images boxes run, shows the models one can use and
 their providers, logging in to and out of them
-(docs/fleet-gateway/models.md).
+(docs/fleet-gateway/models.md), and manages the gateway's users and their
+tokens (docs/fleet-gateway/index.md#users).
 
 ## Provides
 
@@ -76,6 +77,26 @@ fleet models login <provider> [--api-key|--oauth] [--public]
 fleet models logout <provider> [--public]
                               drop one's own credential for a provider, or
                               the public one
+fleet user list [--json]      list the users: id, whether each is the admin,
+                              or removed, when it was added; this and what
+                              else is of users is for a holder of
+                              fleet:users.admin, as the admin is
+fleet user add <user>         add a user, and print its first token, first,
+                              said this once, which it logs in with
+fleet user rm <user>...       remove users that own no box, with their
+                              tokens and caps; their ids are not taken again
+fleet user admin <user>       make a user the gateway's admin, in place of
+                              the one there is
+fleet token list [--user <user>] [--json]
+                              list one's own tokens, or, for a holder of
+                              fleet:users.admin, any user's: name, when it
+                              was made, who made it
+fleet token create <name> [--user <user>]
+                              make a token of one's own, or, for such a
+                              holder, any user's, by a name, and print it,
+                              said this once
+fleet token rm <name>... [--user <user>]
+                              remove tokens, refused from the next call on
 ```
 
 - The other commands reach the gateway, which `fleet-gateway` runs
@@ -97,8 +118,9 @@ fleet models logout <provider> [--public]
   `writeClientConfig`); a token the gateway refuses, or an address where
   none answers, writes nothing. `$FLEET_ADDRESS` or `$FLEET_TOKEN`, set,
   is said in place of the file's, which it tells. A token comes from
-  `fleet-gateway token create` on the gateway's machine, where
-  `fleet-gateway init` writes the config itself.
+  `fleet user add`, a new user's first, or `fleet token create`; on the
+  gateway's machine, `fleet-gateway init` makes the admin's, and writes the
+  config itself.
 - `box list` says each box's owner, the user that made it, and its parent,
   the box it was made from, if a program of a box's made it.
 - In a box holding `fleet:call`, `fleet` reaches the gateway at the box's
@@ -156,6 +178,19 @@ fleet models logout <provider> [--public]
 - `models providers` says, of each provider, whose credential one's calls
   use: `own`, `public`, set with `--public` or the gateway environment's, or `none`,
   its models then not among those `models` lists.
+- `user add` adds a user, then makes its first token, named `first`, and
+  prints that token alone on stdout, and on stderr that the user runs
+  `fleet login <address>` with it; if the token is not made, the user added
+  all the same, it says so, and how to make one. A token is said once, as
+  `user add` or `token create` makes it: the gateway tells none again.
+- `user rm` is refused for a user that owns a box, saying which, and for the
+  admin, until `user admin` names another; what goes with a user, and
+  what one may do of tokens, is docs/fleet-gateway/index.md#users'. `user
+  list` keeps those removed, as `removed`, since no user is added by the id
+  of one.
+- `token list`, `token create` and `token rm` are of the caller's own user,
+  unless `--user` names another, for a holder of `fleet:users.admin`; a
+  box's program needs it for its owner's too.
 - `--json` prints what the gateway answers, as JSON, in place of the table.
 - Exit codes: `0` on success, or `box exec`'s and `box sh`'s program's own;
   `1` when an operation fails, an image checked is not compatible, no

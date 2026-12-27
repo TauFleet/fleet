@@ -29,7 +29,11 @@ test('the command whose reader is gone ends at once, saying nothing, 141, as SIG
   const ran = spawnSync(
     process.execPath,
     [fileURLToPath(new URL('./main.js', import.meta.url)), '--help'],
-    {stdio: ['ignore', writer, 'pipe']},
+    {
+      // A Node 22 warns that node:sqlite is experimental.
+      env: {...process.env, NODE_NO_WARNINGS: '1'},
+      stdio: ['ignore', writer, 'pipe'],
+    },
   );
   assert.equal(ran.stderr.toString(), '');
   assert.equal(ran.status, 141);

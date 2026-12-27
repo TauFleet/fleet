@@ -1,10 +1,10 @@
 /**
  * Which trees the store has (./store.ts), a row of the database each: a tree
- * whose row is there is in the store, whole.
- * @module @sleepymug/fleet-gateway/trees
+ * with a row came in whole.
+ * @module @sleepymug/fleet-gateway/store/records
  */
 
-import type {Handle} from './db/schema.ts';
+import type {Handle} from '../db/schema.ts';
 
 /** The records of the trees in the store, by their digests. */
 export class TreeRecords {

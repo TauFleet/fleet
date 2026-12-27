@@ -26,10 +26,16 @@ import {
   Services,
   type StageServiceRequest,
   StageServiceRequestSchema,
+  Users,
 } from '@sleepymug/fleet-protocol/gateway';
-import {CALL_CAP, FLEET_SERVICE} from '@sleepymug/fleet-protocol/wire';
-import type {CapClassSpec} from '../caps/caps.ts';
-import {capClasses} from './caps.ts';
+import {
+  CALL_CAP,
+  type CapName,
+  FLEET_SERVICE,
+} from '@sleepymug/fleet-protocol/wire';
+import type {CapClassSpec} from '../caps/classes.ts';
+import {BOX_CLASS} from '../caps/names.ts';
+import {capClassesOf} from '../services/cap-classes.ts';
 
 /** What the service is, for whoever lists the services, and a box's README. */
 const DESCRIPTION =
@@ -55,7 +61,7 @@ export const FLEET_CAPS: readonly CapClassSpec[] = [
     defaults: {admin: true, user: true, box: false},
   },
   {
-    name: 'box',
+    name: BOX_CLASS,
     description:
       'A box, by its id: getting, watching, starting, stopping and removing it, its API and terminals, and granting it caps and revoking them.',
   },
@@ -75,7 +81,32 @@ export const FLEET_CAPS: readonly CapClassSpec[] = [
       "Setting and dropping the public credentials, every user's that has none of its own.",
     defaults: ADMINS,
   },
+  {
+    name: 'users.admin',
+    description:
+      "Listing the users, adding and removing them, making one the admin, and listing, making and removing any user's tokens.",
+    defaults: ADMINS,
+  },
 ];
+
+/** The gateway's own singular caps, by what each lets its holder do. */
+export const OWN_CAPS: Readonly<
+  Record<
+    'api' | 'images' | 'publicServices' | 'publicCredentials' | 'users',
+    CapName
+  >
+> = {
+  /** Calling its API, its models, and the boxes one manages. */
+  api: ownCap(CALL_CAP),
+  images: ownCap('images.admin'),
+  publicServices: ownCap('services.public'),
+  publicCredentials: ownCap('credentials.public'),
+  users: ownCap('users.admin'),
+};
+
+function ownCap(className: string): CapName {
+  return {service: FLEET_SERVICE, class: className};
+}
 
 /** The fleet SDK, as installed beside the gateway: the service's client. */
 export const FLEET_PACKAGE: string = dirname(
@@ -83,7 +114,7 @@ export const FLEET_PACKAGE: string = dirname(
 );
 
 /** The protobuf services the gateway serves a box. */
-const SERVED = [Boxes, Images, Services, Models, Caps];
+const SERVED = [Boxes, Images, Services, Models, Caps, Users];
 
 /** The service's spec, its package's digest `pkg`. */
 export function fleetServiceRequest(pkg: string): StageServiceRequest {
@@ -96,7 +127,7 @@ export function fleetServiceRequest(pkg: string): StageServiceRequest {
     commands: {...BOX_CLIENT.commands},
     client: BOX_CLIENT.client,
     public: true,
-    caps: capClasses(FLEET_CAPS),
+    caps: capClassesOf(FLEET_CAPS),
   });
 }
 

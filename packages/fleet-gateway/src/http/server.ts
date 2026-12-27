@@ -1,38 +1,18 @@
 /**
- * The gateway's HTTP/2 surface (fleet-protocol's wire): its sockets, each
- * taking HTTP/2 and HTTP/1.1 alike (fleet-protocol's net), for three audiences.
+ * The gateway's HTTP/2 surface: the sockets it listens on, each for its own
+ * callers. What is at each path is in docs/fleet-gateway/index.md, under "Its
+ * HTTP/2 surface".
  *
- * - Its clients', the gateway's user's alone, and, if asked, a TCP port,
- *   plain or TLS, as harnesses and services' servers reach it, each call's
- *   principal found first (../auth/principal.ts): the user its token is of,
- *   as the authenticator finds it, on either alike; a call without one
- *   refused. There, for a principal holding `fleet:call`
- *   (../caps/caps.ts): the gateway's own API, `fleet.gateway.v1.Boxes`,
- *   `Images`, `Services`, `Models` and `Caps`; a box's API at
- *   `/boxes/<id>/`, carried to the helper of the box, which is started, but
- *   `Box.Terminal`, which the gateway serves itself (../api/terminal.ts),
- *   each of a box its principal manages; and a call of a model, at
- *   `/models/messages`, in pi-messages, pi-ai's own wire (./messages.ts),
- *   which refuses a call without a principal as that wire has it. A service
- *   at `/services/<name>/`, the principal's own, else the public one, for
- *   one holding its `call`, carried to its server, which is told the call
- *   is a client's, and whose, and the caps it holds of the service, but the
- *   gateway's own, `tau`, which it serves itself (../api/tau.ts), for one
- *   holding `tau:call`; and a service's tunnel, served as its principal's,
- *   registered first, then its caps declared, a public service a holder's
- *   of `fleet:services.public`.
- * - Its boxes' helpers', in a folder every box mounts: a helper's tunnel,
- *   saying its box's token.
- * - Each box's own, in a folder that box alone mounts, the box's programs'
- *   address of the gateway, each call the box's, the one whose socket it came
- *   on, of its owner's, doing what it holds: what the clients' socket takes
- *   but tunnels, a service's server told the box, its labels, its owner and
- *   its lineage as the gateway knows them (docs/fleet-gateway/fleet.md).
+ * - **The clients' socket**, and a TCP port if asked: a call is that of the
+ *   user whose token it says. A service's server opens its tunnel here.
+ * - **The boxes' socket**, which every box mounts: a box's helper opens its
+ *   tunnel here, saying its box's token. It takes no calls.
+ * - **Each box's own socket**, which that box alone mounts: a call is the
+ *   box's, whichever of its programs makes it. It takes no tunnels.
  *
- * Nothing else is taken on either, and what a caller says of fleet's own,
- * in its `fleet-` headers, is said again by the gateway alone. A call is
- * routed in ./calls.ts, a tunnel taken in ./tunnels.ts, each once its caller
- * is found (./callers.ts).
+ * ./callers.ts finds whose a client's call is, ./calls.ts routes and serves
+ * calls, and ./tunnels.ts takes tunnels. Each asks the gateway's parts
+ * (../gateway.ts), and holds nothing itself.
  * @module @sleepymug/fleet-gateway/http/server
  */
 
@@ -48,8 +28,8 @@ import {
   type Response,
   type TunnelRequest,
 } from '@sleepymug/fleet-protocol/net';
-import type {Authenticator} from '../auth/authenticator.ts';
-import type {BoxSockets, FleetGateway} from '../gateway.ts';
+import type {SocketServer} from '../boxes/sockets.ts';
+import type {FleetGateway} from '../gateway.ts';
 import {Callers} from './callers.ts';
 import {Calls} from './calls.ts';
 import {Tunnels} from './tunnels.ts';
@@ -74,8 +54,6 @@ export interface TcpOptions {
 
 /** How the gateway is served, beyond its sockets. */
 export interface ServeOptions {
-  /** What finds the user a token is of, as every call says one. */
-  authenticator: Authenticator;
   /** A TCP port its users reach it on too; none served without it. */
   tcp?: TcpOptions;
   /** Told what goes wrong outside a call. */
@@ -93,9 +71,9 @@ export interface Serving {
 export async function serve(
   gateway: FleetGateway,
   sockets: Sockets,
-  {authenticator, tcp: tcpOptions, log = () => {}}: ServeOptions,
+  {tcp: tcpOptions, log = () => {}}: ServeOptions = {},
 ): Promise<Serving> {
-  const callers = new Callers(gateway, authenticator, log);
+  const callers = new Callers(gateway.users, log);
   const calls = new Calls(gateway, callers, log);
   const tunnels = new Tunnels(gateway, callers, log);
   const toClients = {
@@ -127,11 +105,11 @@ export async function serve(
       mode: 0o666,
       request: refuseOnHelpers,
       tunnel: request => {
-        tunnels.fromBoxes(request);
+        void tunnels.fromBoxes(request);
       },
     });
     listeners.push(boxes);
-    const stop = await gateway.serveSockets(own);
+    const stop = await gateway.boxes.serveSockets(own);
     return {
       tcp: tcp?.address,
       close: async () => {
@@ -161,7 +139,7 @@ function refuseOnHelpers(req: Request, res: Response): void {
  * Each box's own socket, which anyone in the box may open, since the box is
  * its own; it takes no tunnel, so no box serves a service.
  */
-class OwnSockets implements BoxSockets {
+class OwnSockets implements SocketServer {
   /** Each socket served, by its box's id. */
   private readonly listeners = new Map<string, Listener>();
 
@@ -171,7 +149,7 @@ class OwnSockets implements BoxSockets {
     const listener = await listen(path, {
       mode: 0o666,
       request: (req, res) => {
-        this.calls.fromBox(id, req, res);
+        void this.calls.fromBox(id, req, res);
       },
     });
     this.listeners.set(id, listener);

@@ -11,9 +11,9 @@ import {
   Services,
   type UploadPackageRequest,
 } from '@sleepymug/fleet-protocol/gateway';
-import {principalOf} from '../auth/principal.ts';
+import {principalOf} from '../users/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
-import {DigestMismatch} from '../store.ts';
+import {DigestMismatch} from '../store/store.ts';
 
 /** The routes of `Services`, each call as `gateway` does it. */
 export function servicesRoutes(
@@ -22,7 +22,7 @@ export function servicesRoutes(
   return router =>
     router.service(Services, {
       stage: async req => {
-        const spec = await gateway.stage(req);
+        const spec = await gateway.services.stage(req);
         return {
           spec: spec.digest,
           upload:
@@ -56,7 +56,7 @@ export function servicesRoutes(
           }
         }
         try {
-          await gateway.upload(digest, chunks());
+          await gateway.services.upload(digest, chunks());
         } catch (error) {
           if (error instanceof DigestMismatch) {
             throw new ConnectError(error.message, Code.InvalidArgument);
@@ -66,10 +66,10 @@ export function servicesRoutes(
         return {};
       },
       list: async (_req, ctx) => ({
-        services: await gateway.services(principalOf(ctx)),
+        services: await gateway.services.list(principalOf(ctx)),
       }),
       forget: async ({name}, ctx) => {
-        await gateway.forget(principalOf(ctx), name);
+        await gateway.services.forget(principalOf(ctx), name);
         return {};
       },
     });

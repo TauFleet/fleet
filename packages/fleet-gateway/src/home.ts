@@ -27,8 +27,6 @@ export interface FleetPaths {
   boxSockets: string;
   /** Its database: what it keeps, but what has a place below (./db/). */
   database: string;
-  /** The records of its boxes (./boxes/registry.ts). */
-  boxes: string;
   /**
    * Trees by their digest: services' packages and clients, and what the clients
    * import (./store.ts).
@@ -39,8 +37,6 @@ export interface FleetPaths {
    * the log of their usage (./models/models.ts).
    */
   models: string;
-  /** What each holder holds, its caps (./caps/caps.ts). */
-  caps: string;
 }
 
 /**
@@ -71,9 +67,7 @@ export function fleetPaths(home: string): FleetPaths {
     gatewaySocket: join(gatewayDir, GATEWAY_SOCKET),
     boxSockets: join(home, 'box-sockets'),
     database: join(home, 'fleet.db'),
-    boxes: join(home, 'boxes'),
     store: join(home, 'store'),
     models: join(home, 'models'),
-    caps: join(home, 'caps.json'),
   };
 }

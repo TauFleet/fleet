@@ -1,17 +1,8 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
+import {mkdir, readdir, readFile, realpath, writeFile} from 'node:fs/promises';
 import {connect, createServer, type Socket} from 'node:net';
-import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {test} from 'node:test';
 import {promisify} from 'node:util';
@@ -26,20 +17,18 @@ import {
 import {BoxState} from '@sleepymug/fleet-protocol/gateway';
 import {Fleet, type FleetBox, Reason, reasonOf} from '@sleepymug/fleet';
 import {writeTar, bytesEntry} from '@sleepymug/fleet-protocol/pack';
-import {FileUsers} from './auth/file.ts';
 import {TestGateway} from './testing.ts';
-import {echoRoutes, echoSchema, serving, until} from './test.util.ts';
+import {
+  echoClient,
+  echoService,
+  recordsOf,
+  serving,
+  until,
+} from './test.util.ts';
 
 test("a box holding a service's call has its client, which a program below /fleet imports, and the service is told the box, or, outside a box, the client", async t => {
-  const {dir, client, driver, paths, token} = await serving(t);
-  const {schema, Echo} = await echoSchema(dir);
-  await client.serve({
-    name: 'echo',
-    description: 'Says back what it is told.',
-    schema,
-    services: [Echo],
-    routes: echoRoutes(Echo),
-  });
+  const {client, driver, paths, token} = await serving(t);
+  await client.serve(await echoService());
   const box = await client.create({labels: {who: 'test'}});
   const made = await box.info();
   assert.deepEqual(made.services, ['echo', 'tau']);
@@ -100,7 +89,6 @@ test("a box holding a service's call has its client, which a program below /flee
 
 test("a service's package's commands are on a box's PATH, and the README and the service list say what each does, as its spec says", async t => {
   const {dir, client, driver} = await serving(t);
-  const {schema, Echo} = await echoSchema(dir);
   const pkg = join(dir, 'echo-package');
   await mkdir(pkg, {recursive: true});
   await writeFile(
@@ -117,16 +105,9 @@ test("a service's package's commands are on a box's PATH, and the README and the
     '#!/usr/bin/env node\nconsole.log(process.argv.slice(2).join(" "))\n',
   );
   await writeFile(join(pkg, 'quiet.js'), '#!/usr/bin/env node\n');
-  const definition = {
-    name: 'echo',
-    description: 'Says back.',
-    schema,
-    services: [Echo],
-    routes: echoRoutes(Echo),
-    package: pkg,
-  };
   await client.serve({
-    ...definition,
+    ...(await echoService()),
+    package: pkg,
     commands: {say: 'Says its arguments back.'},
   });
   assert.deepEqual(
@@ -157,7 +138,6 @@ test("a service's package's commands are on a box's PATH, and the README and the
 
 test("a service whose package is its client has it in a box's node_modules by the package's name, which a program below /fleet imports, as the README says", async t => {
   const {dir, client, driver} = await serving(t);
-  const {schema, Echo} = await echoSchema(dir);
   const pkg = join(dir, 'echo-client');
   await mkdir(pkg, {recursive: true});
   await writeFile(
@@ -175,11 +155,7 @@ test("a service whose package is its client has it in a box's node_modules by th
     'export const hello = who => `hello ${who}`\n',
   );
   await client.serve({
-    name: 'echo',
-    description: 'Says back.',
-    schema,
-    services: [Echo],
-    routes: echoRoutes(Echo),
+    ...(await echoService()),
     package: pkg,
     client: '`hello(who)` greets `who`.',
   });
@@ -205,18 +181,10 @@ test("a service whose package is its client has it in a box's node_modules by th
 });
 
 test("a client calls a service through the gateway as a client; a box, holding its call as every box does, as itself, of its owner's", async t => {
-  const {dir, client} = await serving(t);
-  const {schema, Echo} = await echoSchema(dir);
-  await client.serve({
-    name: 'echo',
-    description: 'Says back.',
-    schema,
-    services: [Echo],
-    routes: echoRoutes(Echo),
-  });
-  const echo = client.client('echo', Echo) as unknown as {
-    say(req: {text: string}): Promise<{text: string; from: string}>;
-  };
+  const {client} = await serving(t);
+  const service = await echoService();
+  await client.serve(service);
+  const echo = echoClient(client, service);
   assert.equal((await echo.say({text: 'hi'})).from, 'client of admin');
 
   const bare = await client.create({});
@@ -627,15 +595,8 @@ test("a call of a box's API needs the box started, which the call does not do", 
 });
 
 test("a service gone fails its calls, and the box's client calls it again once it is back; a name served by another is refused", async t => {
-  const {dir, client, driver} = await serving(t);
-  const {schema, Echo} = await echoSchema(dir);
-  const definition = {
-    name: 'echo',
-    description: 'Says back.',
-    schema,
-    services: [Echo],
-    routes: echoRoutes(Echo),
-  };
+  const {client, driver} = await serving(t);
+  const definition = await echoService();
   const first = await client.serve(definition);
   await assert.rejects(client.serve(definition), (error: unknown) =>
     /another server serves echo/u.test(String(error)),
@@ -678,15 +639,8 @@ test("a service gone fails its calls, and the box's client calls it again once i
 
 test("the gateway restarted, a running box's helper dials it again, and a service's server opens its tunnel again", async t => {
   const server = await serving(t);
-  const {dir, client} = server;
-  const {schema, Echo} = await echoSchema(dir);
-  await client.serve({
-    name: 'echo',
-    description: 'Says back.',
-    schema,
-    services: [Echo],
-    routes: echoRoutes(Echo),
-  });
+  const {client} = server;
+  await client.serve(await echoService());
   const box = await client.create();
   await box.start();
   await server.restart();
@@ -710,22 +664,15 @@ test("the gateway restarted, a running box's helper dials it again, and a servic
 
 test('a box is given its tree once, as its record keeps, and again once its record does not', async t => {
   const server = await serving(t);
-  const {dir, client, driver, paths} = server;
-  const {schema, Echo} = await echoSchema(dir);
-  await client.serve({
-    name: 'echo',
-    description: 'Says back.',
-    schema,
-    services: [Echo],
-    routes: echoRoutes(Echo),
-  });
+  const {client, driver} = server;
+  await client.serve(await echoService());
   const box = await client.create({revoke: ['tau:call']});
   await box.start();
-  const recordFile = join(paths.boxes, `${box.id}.json`);
-  const record = JSON.parse(await readFile(recordFile, 'utf8')) as {
-    tree?: string;
+  const treeKept = async (): Promise<string | undefined> => {
+    const record = await recordsOf(server.gateway).boxes.get(box.id);
+    return record?.installedTree;
   };
-  const tree = record.tree;
+  const tree = await treeKept();
   assert.match(tree ?? '', /^[0-9a-f]{64}$/u);
   const readme = join(driver.root(box.id), 'fleet', 'README.md');
   assert.deepEqual((await readdir(dirname(readme))).sort(), [
@@ -748,8 +695,7 @@ test('a box is given its tree once, as its record keeps, and again once its reco
     'changed',
     'a box that holds its tree is not given it again',
   );
-  delete record.tree;
-  await writeFile(recordFile, JSON.stringify(record));
+  await recordsOf(server.gateway).boxes.setInstalledTree(box.id, undefined);
   await server.restart();
   await until(
     async () => (await readFile(readme, 'utf8')) !== 'changed',
@@ -763,23 +709,23 @@ test('a box is given its tree once, as its record keeps, and again once its reco
     'the box to be taken as started',
   );
   assert.match(await readFile(readme, 'utf8'), /## echo/u);
-  assert.equal(
-    (JSON.parse(await readFile(recordFile, 'utf8')) as {tree?: string}).tree,
-    tree,
-  );
+  assert.equal(await treeKept(), tree);
 });
 
-test('a box is recorded before its container is made: a record not written, or a container not made, leaves nothing, and a record without one is a box gone, which is removed', async t => {
+test('a box is recorded, with its caps, before its container is made: one it is refused a cap for, or whose container is not made, leaves nothing, and a record without a container is a box gone, which is removed', async t => {
   const server = await serving(t);
-  const {dir, client, driver, paths} = server;
-  await writeFile(paths.boxes, 'in the way');
-  await assert.rejects(client.create({}));
-  assert.deepEqual(
-    await readdir(join(dir, 'boxes')).catch(() => []),
-    [],
-    'no container is made for a box not recorded',
-  );
-  await rm(paths.boxes);
+  const {client, driver} = server;
+  const leavesNothing = async (): Promise<void> => {
+    assert.deepEqual(await recordsOf(server.gateway).boxes.list(), []);
+    const {caps} = await client.caps.list({});
+    assert.deepEqual(
+      caps.filter(({cap}) => cap.startsWith('fleet:box/')),
+      [],
+    );
+  };
+  // Refused once its record is written, and its defaults granted.
+  await assert.rejects(client.create({grant: ['notes:call']}));
+  await leavesNothing();
 
   const create = driver.create.bind(driver);
   driver.create = async () => {
@@ -788,7 +734,7 @@ test('a box is recorded before its container is made: a record not written, or a
   await assert.rejects(client.create({}));
   driver.create = create;
   assert.deepEqual(await client.list(), []);
-  assert.deepEqual(await readdir(paths.boxes).catch(() => []), []);
+  await leavesNothing();
 
   // As if the gateway died once the record was written, before the container
   // was made.
@@ -805,7 +751,7 @@ test('a box is recorded before its container is made: a record not written, or a
 });
 
 test('an image the backend lists is admitted by a name once it passes the check, and a box made with the name runs it on', async t => {
-  const {client, gateway, driver, paths} = await serving(t);
+  const {client, gateway, driver} = await serving(t);
   const report = await client.images.check({image: 'tools'});
   assert.equal(report.compatible, true);
   assert.deepEqual(
@@ -855,30 +801,23 @@ test('an image the backend lists is admitted by a name once it passes the check,
   );
   // A box from another image, with the same services, has a tree of its own.
   await plain.start();
-  const treeOf = async (id: string): Promise<string | undefined> =>
-    (
-      JSON.parse(await readFile(join(paths.boxes, `${id}.json`), 'utf8')) as {
-        tree?: string;
-      }
-    ).tree;
+  const treeOf = async (id: string): Promise<string | undefined> => {
+    const record = await recordsOf(gateway).boxes.get(id);
+    return record?.installedTree;
+  };
   assert.notEqual(await treeOf(box.id), await treeOf(plain.id));
 });
 
 test('a gateway started later has the images admitted and the specs staged', async t => {
   const server = await serving(t);
-  const {dir, client} = server;
+  const {client} = server;
   await client.images.admit({
     name: 'tools',
     image: 'tools',
     description: 'More tools.',
   });
-  const {schema, Echo} = await echoSchema(dir);
   const echo = {
-    name: 'echo',
-    description: 'Says back.',
-    schema,
-    services: [Echo],
-    routes: echoRoutes(Echo),
+    ...(await echoService()),
     env: {ECHO: 'loud'},
   };
   await client.serve({...echo, name: 'echo-public', public: true});
@@ -887,8 +826,10 @@ test('a gateway started later has the images admitted and the specs staged', asy
   const digests = listed
     .filter(({name}) => name.startsWith('echo'))
     .map(({spec}) => spec);
-  const specsOf = () =>
-    Promise.all(digests.map(digest => server.gateway.specs.get(digest)));
+  const specsOf = () => {
+    const {specs} = recordsOf(server.gateway);
+    return Promise.all(digests.map(digest => specs.get(digest)));
+  };
   const images = await server.gateway.images.list();
   const specs = await specsOf();
   assert.deepEqual(
@@ -930,19 +871,15 @@ test('users reach the gateway over TCP by their tokens, and on its socket: each 
 
 test("each user serves private services of its own, which its boxes reach by name; a public one, served by a holder of fleet:services.public, reaches every box; each is told the box and its owner, or the client's user", async t => {
   const {gateway, alice, bob, carol} = await withUsers(t);
-  const {schema, Echo} = await echoSchema(gateway.dir);
-  const echo = (server: string, name = 'echo', isPublic = false) => ({
+  const echo = async (server: string, name = 'echo', isPublic = false) => ({
+    ...(await echoService(server)),
     name,
-    description: 'Says back.',
-    schema,
-    services: [Echo],
-    routes: echoRoutes(Echo, server),
     public: isPublic,
   });
   // Two users' own echo, by one name; and a public one, the admin's.
-  await alice.serve(echo('alice'));
-  await carol.serve(echo('carol'));
-  await bob.serve(echo('bob', 'shout', true));
+  await alice.serve(await echo('alice'));
+  await carol.serve(await echo('carol'));
+  await bob.serve(await echo('bob', 'shout', true));
   assert.deepEqual(
     (await alice.serviceList()).map(service => [service.name, service.public]),
     [
@@ -989,13 +926,10 @@ test("each user serves private services of its own, which its boxes reach by nam
   ]);
 
   // As clients: a user's own echo, and the public one, each told the user.
-  const call = (fleet: Fleet, name: string) =>
-    fleet.client(name, Echo) as unknown as {
-      say(req: {text: string}): Promise<{text: string; from: string}>;
-    };
-  const own = await call(alice, 'echo').say({text: 'hi'});
+  const service = await echoService();
+  const own = await echoClient(alice, service).say({text: 'hi'});
   assert.deepEqual([own.text, own.from], ['alice: hi', 'client of alice']);
-  const shouted = await call(carol, 'shout').say({text: 'hi'});
+  const shouted = await echoClient(carol, service, 'shout').say({text: 'hi'});
   assert.deepEqual(
     [shouted.text, shouted.from],
     ['bob: hi', 'client of carol'],
@@ -1003,7 +937,7 @@ test("each user serves private services of its own, which its boxes reach by nam
 
   // A box's calls of a service go where its user's names resolve now:
   // alice's own shout, served since, is her box's too.
-  await alice.serve(echo('alice', 'shout'));
+  await alice.serve(await echo('alice', 'shout'));
   assert.deepEqual(await say(alices), [
     'alice: hi',
     `${alices.id} of alice`,
@@ -1030,39 +964,3 @@ async function withUsers(t: {
     carol: await gateway.client('carol', {address}),
   };
 }
-
-test("the file's users are known by their tokens, each token by its hash alone, a token removed is known no more, a user removed keeps its id, and changes made side by side are all kept", async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'fleet-users-'));
-  t.after(() => rm(dir, {recursive: true, force: true}));
-  const users = new FileUsers(join(dir, 'users.json'));
-  await users.setUser('alice');
-  const laptop = await users.createToken('alice', 'laptop');
-  const phone = await users.createToken('alice', 'phone');
-  assert.deepEqual(await users.authenticate(laptop), {id: 'alice'});
-  await users.setUser('alice', true);
-  assert.equal(await users.admin(), 'alice');
-  const file = await readFile(join(dir, 'users.json'), 'utf8');
-  assert.equal(file.includes(laptop), false);
-  const listed = async (): Promise<Array<[string, string[] | 'removed']>> =>
-    (await users.list()).map(entry => [
-      entry.id,
-      'removed' in entry
-        ? 'removed'
-        : entry.tokens.map(token => token.name).sort(),
-    ]);
-  assert.deepEqual(await listed(), [['alice', ['laptop', 'phone']]]);
-  await users.removeToken('alice', 'laptop');
-  assert.equal(await users.authenticate(laptop), undefined);
-  assert.equal((await users.authenticate(phone))?.id, 'alice');
-  await users.setUser('bob');
-  await users.removeUser('bob');
-  await Promise.all(
-    ['a', 'b', 'c', 'd'].map(name =>
-      new FileUsers(join(dir, 'users.json')).createToken('alice', name),
-    ),
-  );
-  assert.deepEqual(await listed(), [
-    ['alice', ['a', 'b', 'c', 'd', 'phone']],
-    ['bob', 'removed'],
-  ]);
-});

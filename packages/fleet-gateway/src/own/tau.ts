@@ -28,8 +28,8 @@ import {
 } from '@sleepymug/fleet-protocol/gateway';
 import {connectTransport, type Upstream} from '@sleepymug/fleet-protocol/net';
 import {CALL_CAP, HEADERS} from '@sleepymug/fleet-protocol/wire';
-import type {CapClassSpec} from '../caps/caps.ts';
-import {capClasses} from './caps.ts';
+import type {CapClassSpec} from '../caps/classes.ts';
+import {capClassesOf} from '../services/cap-classes.ts';
 
 /** What the service is, for whoever lists the services, and a box's README. */
 const DESCRIPTION =
@@ -65,7 +65,7 @@ export function tauServiceRequest(pkg: string): StageServiceRequest {
     commands: {...FLEET_BOX_CLIENT.commands},
     client: FLEET_BOX_CLIENT.client,
     public: true,
-    caps: capClasses(TAU_CAPS),
+    caps: capClassesOf(TAU_CAPS),
   });
 }
 

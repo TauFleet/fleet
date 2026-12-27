@@ -53,7 +53,7 @@ users (docs/fleet-gateway/index.md); and its clients' command, `fleet`.
    docker pull node:26.9.0-trixie
    ```
 
-3. Its admin, once, as the user that runs it: `fleet-gateway init`
+3. Its admin, once, before it runs, as the user that runs it: `fleet-gateway init`
    makes this machine's user's name the admin, granted what the admin is
    granted, as checking and admitting images (docs/fleet-gateway/caps.md),
    or the user it names, and writes the client config,
@@ -162,8 +162,6 @@ crossing the network in the clear; so a port other machines reach is
 `https://`, with a certificate and its key:
 
 ```
-fleet-gateway user add alice
-fleet-gateway token create alice laptop          # printed once
 fleet-gateway --listen https://0.0.0.0:7443 --tls-cert cert.pem --tls-key key.pem
 ```
 
@@ -175,8 +173,16 @@ listen: https://0.0.0.0:7443
 tls: {cert: /etc/fleet/cert.pem, key: /etc/fleet/key.pem}
 ```
 
+Each person has a user of its own, which the admin adds from its own client
+once the gateway runs, given its first token, printed this once
+([Users](#users)):
+
+```
+fleet user add alice
+```
+
 Where alice is, `@sleepymug/fleet` alone, logged in to the gateway's
-address with her token, which `fleet login` asks for, and writes, once the
+address with that token, which `fleet login` asks for, and writes, once the
 gateway answers to it, with the address, in her client's config file,
 `~/.config/fleet/config.yaml`, hers alone:
 
@@ -200,6 +206,45 @@ A file mounted into a container as a secret keeps its mode (Compose's
 secrets are 0444 unless given `mode: 0400`). A gateway's certificate signed
 by a CA of its own is trusted with `$NODE_EXTRA_CA_CERTS`, the CA's
 certificate's file.
+
+## Users
+
+The admin manages the users from its own client, while the gateway runs
+(docs/fleet-gateway/index.md#users). Each user makes its own tokens. One for
+each machine is best, so that a lost one can be removed alone:
+
+```
+fleet user list
+fleet user add alice                    # prints her first token, this once
+fleet token create laptop               # one's own, for another machine
+fleet token rm laptop                   # refused from the next call on
+```
+
+**A user who left.** Remove its tokens first, so that nobody calls as it. The
+user itself cannot be removed while it owns a box, and the admin cannot reach
+another user's boxes. So make a token for the user, remove its boxes with that,
+and then remove the user, which removes the token too:
+
+```
+fleet token list --user alice
+fleet token rm --user alice first laptop
+token=$(fleet token create leaving --user alice)
+FLEET_TOKEN=$token fleet box list
+FLEET_TOKEN=$token fleet box rm box-…
+fleet user rm alice
+```
+
+`$FLEET_TOKEN` takes the place of the client config's token; the address stays
+the config's.
+
+**An admin that lost its token.** Stop the gateway, and make another token on
+its machine. `init` does not overwrite a client config that holds a token, so
+move that aside first:
+
+```
+mv ~/.config/fleet/config.yaml ~/.config/fleet/config.yaml.old
+fleet-gateway init
+```
 
 ## Running it as a service
 
@@ -227,7 +272,7 @@ loginctl enable-linger "$USER"       # running without a login
 
 Restarting it, as after an upgrade or a change of its config, keeps every
 box: the boxes run on, their helpers, and each service's server, dialing
-the next gateway on their own, which knows the boxes its registry has
+the next gateway on their own, which knows the boxes its database has
 (docs/fleet-gateway/index.md); a call made while it is down fails.
 
 A newer gateway brings the home's database along as it starts, having kept a

@@ -1,15 +1,16 @@
 /**
- * `@sleepymug/fleet-gateway/testing`: a gateway for a test, in this process,
- * as a service's server is tested with: its home a folder of its own, its
- * sockets there, its boxes local ones (./boxes/local.ts), its users in
- * memory (./auth/memory.ts), and a client of it, `fleet`, the admin's, which
- * serves the service under test as its server does.
+ * `@sleepymug/fleet-gateway/testing`: a gateway for a test, in this process, as
+ * a service's server is tested with. Its home and its sockets are in a folder
+ * of its own, and its boxes are local ones (./boxes/local.ts). It has a client,
+ * `fleet`, its admin's, which serves the service under test as its server does.
+ *
  * Its models see none of this machine's credentials, but those `models.env`
  * gives.
- * A local box is no container: its layout, `/fleet` and `/run/fleet`, is
- * rooted in its folder, which `TestBox.path` says, but its programs run on
- * this machine, as the test's user, with this machine's Node, and every
- * other path they name is this machine's own.
+ *
+ * A local box is no container. Its layout, `/fleet` and `/run/fleet`, is in its
+ * folder, which `TestBox.path` says. Its programs run on this machine, as the
+ * test's user, with this machine's Node, and every other path they name is this
+ * machine's own.
  * @module @sleepymug/fleet-gateway/testing
  */
 
@@ -19,14 +20,12 @@ import {join} from 'node:path';
 import type {MessageInitShape} from '@bufbuild/protobuf';
 import type {CreateBoxRequestSchema} from '@sleepymug/fleet-protocol/gateway';
 import {Fleet, type FleetBox} from '@sleepymug/fleet';
-import type {Authenticator} from './auth/authenticator.ts';
-import {MemoryUsers} from './auth/memory.ts';
 import {LocalDriver} from './boxes/local.ts';
-import {Registry} from './boxes/registry.ts';
 import {FleetGateway} from './gateway.ts';
 import type {ProviderConfig} from './models/providers.ts';
 import type {RetryPolicy} from './models/retries.ts';
 import {fleetPaths, type FleetPaths} from './home.ts';
+import {makeAdmin} from './init.ts';
 import {serve, type Serving} from './http/server.ts';
 import {systemPlatform} from './platform.ts';
 
@@ -37,12 +36,6 @@ export interface TestGatewayOptions {
    * nothing is without it.
    */
   log?: (message: string) => void;
-  /**
-   * Its users: what finds the user a token is of, and `token`, the admin's,
-   * which `fleet` says. Without it, they are in memory, the admin
-   * {@link ADMIN} among them, and `client` adds others.
-   */
-  users?: {authenticator: Authenticator; token: string};
   /** Whether the gateway is served on a TCP port of the loopback too, `tcp`. */
   tcp?: boolean;
   /**
@@ -62,7 +55,7 @@ export interface TestGatewayOptions {
   };
 }
 
-/** The admin of a test's gateway whose users are in memory, by its id. */
+/** The admin of a test's gateway, by its id. */
 export const ADMIN = 'admin';
 
 /** A gateway, and it served. */
@@ -75,7 +68,6 @@ interface Served {
 interface ServedWith {
   paths: FleetPaths;
   driver: LocalDriver;
-  authenticator: Authenticator;
   log: (message: string) => void;
   /** Its own environment. */
   env: Readonly<Record<string, string>>;
@@ -86,7 +78,6 @@ interface ServedWith {
 async function serveGateway({
   paths,
   driver,
-  authenticator,
   log,
   env,
   options,
@@ -114,7 +105,7 @@ async function serveGateway({
     const serving = await serve(
       gateway,
       {clients: paths.socket, boxes: paths.gatewaySocket},
-      {authenticator, log, tcp},
+      {log, tcp},
     );
     return {gateway, serving};
   } catch (error) {
@@ -145,8 +136,6 @@ export class TestGateway {
     readonly fleet: Fleet,
     /** The admin's token, which `fleet` says. */
     readonly token: string,
-    /** Its users, unless the test gave its own. */
-    private readonly users: MemoryUsers | undefined,
     private current: Served,
     private readonly reopen: () => Promise<Served>,
   ) {}
@@ -154,13 +143,6 @@ export class TestGateway {
   /** A gateway in a folder of its own, served on its sockets. */
   static async open(options: TestGatewayOptions = {}): Promise<TestGateway> {
     const log = options.log ?? ((): void => {});
-    let users: MemoryUsers | undefined;
-    let given = options.users;
-    if (given === undefined) {
-      users = new MemoryUsers();
-      given = {authenticator: users, token: users.add(ADMIN, true)};
-    }
-    const {authenticator, token} = given;
     const dir = await mkdtemp(join(tmpdir(), 'fleet-test-'));
     const paths = fleetPaths(join(dir, 'home'));
     const driver = new LocalDriver({
@@ -169,11 +151,11 @@ export class TestGateway {
       log,
     });
     const env = options.models?.env ?? {};
-    const reopen = () =>
-      serveGateway({paths, driver, authenticator, log, env, options});
+    const reopen = () => serveGateway({paths, driver, log, env, options});
     // What is opened is closed again if what follows fails.
     let current: Served | undefined;
     try {
+      const {token} = await makeAdmin(paths, ADMIN);
       current = await reopen();
       return new TestGateway(
         dir,
@@ -181,7 +163,6 @@ export class TestGateway {
         driver,
         await Fleet.connect({address: paths.socket, token, log}),
         token,
-        users,
         current,
         reopen,
       );
@@ -206,23 +187,23 @@ export class TestGateway {
   }
 
   /**
-   * A client of user `id`'s, which is added, the admin if `admin`, connected at
-   * `address`, the clients' socket unless given, as the TCP port `tcp` says;
-   * closed as the gateway is. A test that gave its own users connects its
-   * own.
+   * A client of user `id`'s, with a new token of its. The user is added if it
+   * is not there, and made the admin if `admin`. The client connects at
+   * `address`, such as `tcp`, or else to the clients' socket. It is closed as
+   * the gateway is.
    */
   async client(
     id: string,
     {admin = false, address}: {admin?: boolean; address?: string} = {},
   ): Promise<Fleet> {
-    if (this.users === undefined) {
-      throw new Error(
-        "fleet: the test gave the gateway's users, and connects its clients itself",
-      );
-    }
+    const {users} = this.gateway;
+    const known = await users.list();
+    if (!known.some(user => user.id === id)) await users.add(id);
+    if (admin) await users.setAdmin(id);
+    const name = `client-${this.clients.length + 1}`;
     const fleet = await Fleet.connect({
       address: address ?? this.paths.socket,
-      token: this.users.add(id, admin),
+      token: await users.createToken(id, name),
     });
     this.clients.push(fleet);
     return fleet;
@@ -261,9 +242,8 @@ export class TestGateway {
       [this.fleet, ...this.clients].map(fleet => fleet.close()),
     );
     await closeServed(this.current);
-    for (const box of await new Registry(this.paths.boxes).list()) {
-      await this.driver.remove(box.id).catch(() => {});
-    }
+    // Its boxes' folders are in the folder removed.
+    await this.driver.close();
     await rm(this.dir, {recursive: true, force: true});
   }
 }

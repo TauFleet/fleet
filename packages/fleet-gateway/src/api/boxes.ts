@@ -1,6 +1,6 @@
 /**
  * fleet.gateway.v1's `Boxes`, served from the gateway's boxes: each call as the
- * gateway does it (../gateway.ts), a watch as long as its call lasts; a box
+ * gateway does it (../boxes/boxes.ts), a watch as long as its call lasts; a box
  * made stamped with its caller's user, for its maker, and each other reached
  * by those that manage it, holding its `fleet:box/<id>` (../caps/caps.ts).
  * @module @sleepymug/fleet-gateway/api/boxes
@@ -14,7 +14,7 @@ import {
   type WatchBoxResponse,
   WatchBoxResponseSchema,
 } from '@sleepymug/fleet-protocol/gateway';
-import {principalOf} from '../auth/principal.ts';
+import {principalOf} from '../users/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 
 /** The routes of `Boxes`, each call as `gateway` does it. */
@@ -23,21 +23,23 @@ export function boxesRoutes(
 ): (router: ConnectRouter) => void {
   return router =>
     router.service(Boxes, {
-      create: (req, ctx) => gateway.createBox(req, principalOf(ctx)),
-      list: (req, ctx) => ({
-        boxes: gateway.listBoxes(req.labels, principalOf(ctx)),
+      create: (req, ctx) => gateway.boxes.create(req, principalOf(ctx)),
+      list: async (req, ctx) => ({
+        boxes: await gateway.boxes.list(req.labels, principalOf(ctx)),
       }),
-      get: (req, ctx) => gateway.getBox(req.box, principalOf(ctx)),
+      get: (req, ctx) => gateway.boxes.get(req.box, principalOf(ctx)),
       start: async (req, ctx) => {
-        await gateway.boxFor(req.box, principalOf(ctx)).start();
+        const box = await gateway.boxes.managed(req.box, principalOf(ctx));
+        await box.start();
         return {};
       },
       stop: async (req, ctx) => {
-        await gateway.boxFor(req.box, principalOf(ctx)).stop();
+        const box = await gateway.boxes.managed(req.box, principalOf(ctx));
+        await box.stop();
         return {};
       },
       remove: async (req, ctx) => {
-        await gateway.removeBox(req.box, principalOf(ctx));
+        await gateway.boxes.remove(req.box, principalOf(ctx));
         return {};
       },
       watch: (req, ctx) => watch(gateway, req.box, ctx),
@@ -54,7 +56,7 @@ async function* watch(
 ): AsyncGenerator<WatchBoxResponse> {
   const states: Array<BoxState | 'removed'> = [];
   let wake: (() => void) | undefined;
-  const stop = gateway.watch(box, principalOf(ctx), state => {
+  const stop = await gateway.boxes.watch(box, principalOf(ctx), state => {
     states.push(state);
     wake?.();
   });

@@ -13,26 +13,29 @@ import {
   Images,
   ImageSchema,
 } from '@sleepymug/fleet-protocol/gateway';
-import {principalOf} from '../auth/principal.ts';
+import {principalOf, type Principal} from '../users/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 import type {ImageRecord} from '../images/records.ts';
+import {OWN_CAPS} from '../own/fleet.ts';
 
 /** The routes of `Images`, each call as `gateway` does it. */
 export function imagesRoutes(
   gateway: FleetGateway,
 ): (router: ConnectRouter) => void {
+  const needImages = (by: Principal, what: string): Promise<void> =>
+    gateway.caps.need(by, OWN_CAPS.images, what);
   return router =>
     router.service(Images, {
       check: async (req, ctx) => {
         // It runs the image's own programs, as admitting does.
-        gateway.needOwn(principalOf(ctx), 'images', 'checking an image');
+        await needImages(principalOf(ctx), 'checking an image');
         const {id, compatible, requirements} = await gateway.images.check(
           req.image,
         );
         return {id, compatible, requirements};
       },
       admit: async (req, ctx) => {
-        gateway.needOwn(principalOf(ctx), 'images', 'admitting an image');
+        await needImages(principalOf(ctx), 'admitting an image');
         return imageOf(
           await gateway.images.admit(req.name, req.image, req.description),
         );
@@ -42,7 +45,7 @@ export function imagesRoutes(
         return {images: images.map(imageOf)};
       },
       remove: async (req, ctx) => {
-        gateway.needOwn(principalOf(ctx), 'images', 'forgetting an image');
+        await needImages(principalOf(ctx), 'forgetting an image');
         await gateway.images.remove(req.name);
         return {};
       },

@@ -7,7 +7,7 @@ the credentials it calls them with and where a pi-ai client calls them
 serves its service to the gateway with; who calls a service, and the caps it
 holds of it, as the gateway says (docs/fleet-gateway/caps.md); and the
 command `fleet`, built on it, which shows and drives the gateway's boxes,
-caps, images, services and models
+caps, images, services, models and users
 (docs/fleet/cli/index.md). It holds one HTTP/2 connection to the gateway's
 clients' socket, dialed again as a call needs it once it is lost, which
 carries every call the client makes; a service it serves goes over a tunnel
@@ -33,7 +33,7 @@ await fleet.close()                                      // what the client held
 | Member | What it does |
 |---|---|
 | `Fleet.connect({ address?, token?, log? })` | Connect to the gateway at its address, or at `address`, a socket's path or a URL, `http://host:port` or `https://host:port`, which must answer now, else `FleetUnreachable`; saying `token`, a user's, on every call and tunnel, or the token said with its address, none with `address` given ([Design](#design)); a refusal is the gateway's `ConnectError`, as `unauthenticated` for a token the gateway knows no user by; `log` is told what goes wrong outside a call, as a tunnel lost. |
-| `boxes`, `images`, `services`, `caps` | The gateway's own API, `fleet.gateway.v1.Boxes`, `Images`, `Services` and `Caps`, as Connect clients: `caps.list`, `grant`, `revoke`, `create` and `destroy` (docs/fleet-gateway/caps.md); `services.forget`, a service that will not be back. |
+| `boxes`, `images`, `services`, `caps`, `users` | The gateway's own API, `fleet.gateway.v1.Boxes`, `Images`, `Services`, `Caps` and `Users`, as Connect clients: `caps.list`, `grant`, `revoke`, `create` and `destroy` (docs/fleet-gateway/caps.md); `services.forget`, a service that will not be back; `users.list`, `add`, `remove` and `setAdmin`, and `listTokens`, `createToken` and `removeToken`, the caller's own user's unless `user` names another (docs/fleet-gateway/index.md#users). |
 | `models` | The gateway's models, a `FleetModels` ([Models](#models)). |
 | `create(spec)` | `Boxes.Create`: a box, stopped, for `spec.maker`, a box the client manages, else the client's box or user, with its default caps, those `spec.grant` names, less `spec.revoke`, as a `FleetBox`. |
 | `list(labels?)`, `imageList()`, `serviceList()` | `Boxes.List`, `Images.List` and `Services.List`. |

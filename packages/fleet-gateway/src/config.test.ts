@@ -13,7 +13,7 @@ import {
   mergeConfig,
 } from './config.ts';
 
-test("the gateway's config file says its home, port, certificate, image, driver and authenticator, its paths relative to the file", async t => {
+test("the gateway's config file says its home, port, certificate, image and driver, its paths relative to the file", async t => {
   const dir = await mkdtemp(join(tmpdir(), 'fleet-config-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
   assert.equal(
@@ -37,7 +37,6 @@ test("the gateway's config file says its home, port, certificate, image, driver 
       '  key: ~/key.pem',
       'image: node:26.9.0-trixie',
       'driver: local',
-      'auth: file:users.json',
     ].join('\n'),
   );
   assert.deepEqual(await loadGatewayConfig(file), {
@@ -52,7 +51,6 @@ test("the gateway's config file says its home, port, certificate, image, driver 
     },
     image: 'node:26.9.0-trixie',
     driver: 'local',
-    auth: {kind: 'file', path: join(dir, 'users.json')},
   });
 });
 
@@ -70,7 +68,7 @@ test('the command line comes first, then $FLEET_HOME, then the file, then the de
     ].join('\n'),
   );
   const commandLine = commandLineLayer(
-    {listen: 'http://127.0.0.1:7000', auth: 'file:team.json', driver: 'local'},
+    {listen: 'http://127.0.0.1:7000', driver: 'local'},
     dir,
   );
   assert.deepEqual(
@@ -80,7 +78,6 @@ test('the command line comes first, then $FLEET_HOME, then the file, then the de
       listen: {address: 'http://127.0.0.1:7000', host: '127.0.0.1'},
       image: 'node:26.9.0-trixie',
       driver: 'local',
-      auth: {kind: 'file', path: join(dir, 'team.json')},
       providers: {},
     },
   );
@@ -117,7 +114,6 @@ test('the command line comes first, then $FLEET_HOME, then the file, then the de
     home: dir,
     image: DEFAULT_IMAGE,
     driver: 'docker',
-    auth: {kind: 'file', path: join(dir, 'users.json')},
     providers: {},
   });
 });

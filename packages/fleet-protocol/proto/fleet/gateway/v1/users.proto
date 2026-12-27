@@ -1,0 +1,117 @@
+syntax = "proto3";
+
+package fleet.gateway.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// The gateway's users, and the tokens their clients say, by which the
+// gateway knows whose each call is. One of them is the gateway's admin. The
+// users are for a holder of `fleet:users.admin` (caps.proto) to list, add,
+// remove, and make the admin, as the admin holds it; a user's tokens are for
+// its own clients, and for such a holder, to list, make and remove. A box is
+// not its user here: a prompt may steer it, and a user's token is all its
+// user may do, so its programs reach any user's tokens, its owner's too, only
+// as the box holds `fleet:users.admin`.
+service Users {
+  // Every user, by id, those removed among them.
+  rpc List(ListUsersRequest) returns (ListUsersResponse);
+  // Add a user, with a user's caps and no token: none calls as it until one
+  // is made. An id some user has, or a user removed had, is refused.
+  rpc Add(AddUserRequest) returns (AddUserResponse);
+  // Remove a user. It is refused while the user owns any box, saying which:
+  // they are removed first; and for the admin: another is made the admin
+  // first. Its tokens, its caps and its private services' go with it, and
+  // the tunnels it opened are closed. Its id stays, removed, and is not
+  // taken again.
+  rpc Remove(RemoveUserRequest) returns (RemoveUserResponse);
+  // Make a user the gateway's admin, in place of the one there is: it is
+  // granted the admin's caps, which the other, with its boxes, loses
+  // (caps.proto).
+  rpc SetAdmin(SetAdminRequest) returns (SetAdminResponse);
+  // A user's tokens, by name, never the tokens themselves.
+  rpc ListTokens(ListTokensRequest) returns (ListTokensResponse);
+  // Make a token of a user's, by a name none of its others has, and say it,
+  // this once: the gateway keeps no more than what it knows it by.
+  rpc CreateToken(CreateTokenRequest) returns (CreateTokenResponse);
+  // Remove a token of a user's: it is refused from the next call on, and the
+  // tunnels opened with it are closed.
+  rpc RemoveToken(RemoveTokenRequest) returns (RemoveTokenResponse);
+}
+
+// A user, as the gateway keeps it.
+message User {
+  // Its id: lowercase letters, digits, `.`, `_` and `-`, a letter or a digit
+  // first.
+  string id = 1;
+  // Whether it is the gateway's admin.
+  bool admin = 2;
+  google.protobuf.Timestamp created_at = 3;
+  // When it was removed; unset for a user there is.
+  google.protobuf.Timestamp removed_at = 4;
+}
+
+// A token of a user's, as the gateway lists it.
+message Token {
+  // Its name, among its user's.
+  string name = 1;
+  google.protobuf.Timestamp created_at = 2;
+  // Whose call made it, a user or a box, by its id; empty for one no call
+  // did, as `fleet-gateway init` makes it.
+  string created_by = 3;
+}
+
+message ListUsersRequest {}
+
+message ListUsersResponse {
+  // By id.
+  repeated User users = 1;
+}
+
+message AddUserRequest {
+  // Its id, as a `User` has it.
+  string user = 1;
+}
+
+message AddUserResponse {}
+
+message RemoveUserRequest {
+  string user = 1;
+}
+
+message RemoveUserResponse {}
+
+message SetAdminRequest {
+  string user = 1;
+}
+
+message SetAdminResponse {}
+
+message ListTokensRequest {
+  // Whose, by its id; the caller's own user without it.
+  string user = 1;
+}
+
+message ListTokensResponse {
+  // By name.
+  repeated Token tokens = 1;
+}
+
+message CreateTokenRequest {
+  // Whose, by its id; the caller's own user without it.
+  string user = 1;
+  // Its name, such as `laptop`, for the client that is to say it.
+  string name = 2;
+}
+
+message CreateTokenResponse {
+  // The token, which its user's clients say.
+  string token = 1;
+}
+
+message RemoveTokenRequest {
+  // Whose, by its id; the caller's own user without it.
+  string user = 1;
+  string name = 2;
+}
+
+message RemoveTokenResponse {}

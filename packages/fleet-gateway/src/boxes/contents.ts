@@ -35,8 +35,9 @@ import {
   writeTar,
   type WriteEntry,
 } from '@sleepymug/fleet-protocol/pack';
-import type {Spec, Specs} from '../services/specs.ts';
-import type {Store} from '../store.ts';
+import type {Spec} from '../services/records.ts';
+import type {Specs} from '../services/specs.ts';
+import type {Store} from '../store/store.ts';
 
 /** A box's tree, to install. */
 export interface Contents {

@@ -14,10 +14,13 @@ import type {StageServiceRequest} from '@sleepymug/fleet-protocol/gateway';
 import {stagePackage} from '@sleepymug/fleet-protocol/pack';
 import {FLEET_SERVICE} from '@sleepymug/fleet-protocol/wire';
 import {FLEET_TAU_SERVICE as TAU_SERVICE} from '@sleepymug/tau/fleet';
-import type {Spec, Specs} from '../services/specs.ts';
-import type {Store} from '../store.ts';
-import {FLEET_PACKAGE, fleetServiceRequest} from './fleet.ts';
-import {TAU_PACKAGE, tauServiceRequest} from './tau.ts';
+import type {BoxDriver} from '../boxes/driver.ts';
+import type {Declaration} from '../caps/spaces.ts';
+import type {Spec} from '../services/records.ts';
+import type {Specs} from '../services/specs.ts';
+import type {Store} from '../store/store.ts';
+import {FLEET_CAPS, FLEET_PACKAGE, fleetServiceRequest} from './fleet.ts';
+import {TAU_CAPS, TAU_PACKAGE, tauServiceRequest} from './tau.ts';
 
 /** Each of the gateway's own services: its package, and its spec with it. */
 const OWN: ReadonlyMap<
@@ -28,6 +31,12 @@ const OWN: ReadonlyMap<
   [FLEET_SERVICE, {dir: FLEET_PACKAGE, request: fleetServiceRequest}],
 ]);
 
+/** The gateway's own services, as they declare their caps. */
+export const OWN_DECLARATIONS: readonly Declaration[] = [
+  {service: FLEET_SERVICE, classes: FLEET_CAPS},
+  {service: TAU_SERVICE, classes: TAU_CAPS},
+];
+
 /** Whether `name` is one of the gateway's own services, which none serves. */
 export function isOwn(name: string): boolean {
   return OWN.has(name);
@@ -37,8 +46,8 @@ export function isOwn(name: string): boolean {
 export interface OwnServicesDeps {
   specs: Specs;
   store: Store;
-  /** The boxes' architecture, in Node's naming, as their driver says it. */
-  arch: () => Promise<string>;
+  /** The boxes' driver, which says the platform they run on. */
+  driver: Pick<BoxDriver, 'platform'>;
 }
 
 /** The gateway's own services' specs, each staged once, as first needed. */
@@ -48,7 +57,7 @@ export class OwnServices {
   constructor(private readonly deps: OwnServicesDeps) {}
 
   /** The spec of the gateway's own service `name`, staged. */
-  spec(name: string): Promise<Spec> {
+  private spec(name: string): Promise<Spec> {
     const own = OWN.get(name);
     if (own === undefined) {
       throw new Error(`fleet: ${name} is no service of the gateway's own`);
@@ -56,7 +65,7 @@ export class OwnServices {
     let staged = this.staged.get(name);
     if (staged === undefined) {
       staged = (async () => {
-        const arch = await this.deps.arch();
+        const {arch} = await this.deps.driver.platform();
         const pkg = await this.deps.store.make(dir =>
           stagePackage(own.dir, dir, arch),
         );

@@ -1,15 +1,11 @@
 /**
- * The services' specs, as their servers stage them: a service's name, what it
- * is, its schema, the protobuf services it serves, its package, if it has one,
- * what it adds to a box's environment, what each of the package's commands
- * does, and, for a service whose client is not made from its schema, how
- * programs use its client: its package, or, for one without, another's.
- * Staging checks the spec, makes its client from its schema (../codegen/),
- * unless the spec says how programs use another, and keeps both, the client
- * in the store, under the spec's digest, which a server's tunnel names; the
- * same spec staged again is the one already kept (./records.ts). Specs
- * outlast the gateway, so a server that comes back after the gateway restarts
- * finds its own.
+ * The services' specs, as their servers stage them (./records.ts says what a
+ * spec has). Staging checks a spec, makes its client from its schema
+ * (../codegen/) unless the spec says how programs use another, and keeps both.
+ *
+ * A spec is known by its digest, which a server's tunnel names. The same spec
+ * staged again is the one already kept. Specs outlast the gateway, so a server
+ * that comes back after the gateway restarts finds its own.
  * @module @sleepymug/fleet-gateway/services/specs
  */
 
@@ -28,51 +24,15 @@ import {
   SchemaError,
   type ClientSpec,
 } from '../codegen/index.ts';
-import type {
-  CapClass,
-  StageServiceRequest,
-} from '@sleepymug/fleet-protocol/gateway';
+import type {StageServiceRequest} from '@sleepymug/fleet-protocol/gateway';
 import {boxLayout, clientPackage} from '@sleepymug/fleet-protocol/layout';
 import {CALL_CAP, SERVICE_NAME} from '@sleepymug/fleet-protocol/wire';
-import {checkClasses, type CapClassSpec} from '../caps/caps.ts';
+import {checkClasses, type CapClassSpec} from '../caps/classes.ts';
 import type {Database} from '../db/database.ts';
-import type {Store} from '../store.ts';
+import type {Store} from '../store/store.ts';
 import {compareText} from '../util/order.ts';
-
-/** A spec, as the gateway keeps it. */
-export interface Spec {
-  /** Its digest, which names it. */
-  readonly digest: string;
-  readonly name: string;
-  readonly description: string;
-  /** The protobuf services it serves. */
-  readonly services: readonly string[];
-  /** The digest of its package, in the store once uploaded; empty for none. */
-  readonly package: string;
-  readonly env: Readonly<Record<string, string>>;
-  /**
-   * What each of its package's commands does, in a sentence, by the command's
-   * name.
-   */
-  readonly commands: Readonly<Record<string, string>>;
-  /**
-   * How a box's programs use its client: its package, or, for one without, the
-   * client the sentence names; empty for a client made from its schema.
-   */
-  readonly client: string;
-  /**
-   * The digest of the client made from its schema, in the store; empty for a
-   * spec that says how programs use another.
-   */
-  readonly generated: string;
-  /**
-   * Whether it is public, reached from every box and told the user each call
-   * is of; else private, its server's user's alone.
-   */
-  readonly public: boolean;
-  /** Its classes of caps, each once, by name, as declared. */
-  readonly caps: readonly CapClassSpec[];
-}
+import {specOfCapClass} from './cap-classes.ts';
+import type {Spec} from './records.ts';
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 const DIGEST = /^[0-9a-f]{64}$/u;
@@ -91,7 +51,7 @@ export class Specs {
    * the one kept.
    */
   async stage(request: StageServiceRequest): Promise<Spec> {
-    const caps = request.caps.map(classOf);
+    const caps = request.caps.map(specOfCapClass);
     checkCaps(request.name, caps);
     check(request);
     const said: Said = {
@@ -268,20 +228,4 @@ function sorted(
 
 function invalid(message: string): ConnectError {
   return new ConnectError(`fleet: ${message}`, Code.InvalidArgument);
-}
-
-/** A class of caps, as a spec declares it in protobuf. */
-function classOf({name, description, kind}: CapClass): CapClassSpec {
-  switch (kind.case) {
-    case 'singular': {
-      const {admin, user, box} = kind.value;
-      return {name, description, defaults: {admin, user, box}};
-    }
-    case 'parameterized':
-      return {name, description};
-    default:
-      throw invalid(
-        `the class of caps ${name} says neither singular nor parameterized`,
-      );
-  }
 }

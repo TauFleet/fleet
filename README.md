@@ -37,8 +37,8 @@ fleet-gateway init        # its admin, and this machine's client config
 fleet-gateway             # until interrupted
 ```
 
-Images, the config file, models, clients on other machines and running it as
-a service: [docs/deploy.md](docs/deploy.md).
+Images, the config file, models, users, clients on other machines and running
+it as a service: [docs/deploy.md](docs/deploy.md).
 
 ## Developing
 

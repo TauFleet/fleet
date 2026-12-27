@@ -4,8 +4,9 @@
  * the gateway at an address, and list, make,
  * start, stop and remove boxes, run programs and shells in them, list the
  * caps held, and grant and revoke a box's, check, admit, list and forget the
- * images boxes run, list and forget the services, and list the models and
- * providers, logging in to and out of them.
+ * images boxes run, list and forget the services, list the models and
+ * providers, logging in to and out of them, and manage the users and their
+ * tokens.
  * @module @sleepymug/fleet/cli/main
  */
 
@@ -22,6 +23,8 @@ import {image} from './image.ts';
 import {terminalInteraction} from './login.ts';
 import {models} from './models.ts';
 import {service} from './service.ts';
+import {token} from './token.ts';
+import {user} from './user.ts';
 
 const USAGE = `Usage: fleet <command>
 
@@ -85,6 +88,26 @@ Commands:
   models logout <provider> [--public]
                                 drop one's own credential for a provider, or
                                 the public one
+  user list [--json]            list the users: id, whether each is the admin,
+                                or removed, when it was added; this and what
+                                else is of users is for a holder of
+                                fleet:users.admin, as the admin is
+  user add <user>               add a user, and print its first token, first,
+                                said this once, which it logs in with
+  user rm <user>...             remove users that own no box, with their
+                                tokens and caps; their ids are not taken again
+  user admin <user>             make a user the gateway's admin, in place of
+                                the one there is
+  token list [--user <user>] [--json]
+                                list one's own tokens, or, for a holder of
+                                fleet:users.admin, any user's: name, when it
+                                was made, who made it
+  token create <name> [--user <user>]
+                                make a token of one's own, or, for such a
+                                holder, any user's, by a name, and print it,
+                                said this once
+  token rm <name>... [--user <user>]
+                                remove tokens, refused from the next call on
 
 The other commands reach the gateway, which fleet-gateway runs, at $FLEET_ADDRESS,
 a socket's path or a URL, http://host:port or https://host:port, saying a
@@ -100,6 +123,8 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   service,
   caps,
   image,
+  user,
+  token,
 };
 
 /** `fleet login`: the client's config made to reach a gateway. */

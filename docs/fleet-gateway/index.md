@@ -30,32 +30,28 @@ gives things are docs/VOCAB.md's.
   fleet SDK's (docs/fleet/cli/index.md).
 - `@sleepymug/fleet-gateway/gateway`: `FleetGateway.open({ paths, driver, platform,
   image })`, the gateway in its home, until its `close()`, and `serve(gateway,
-  { clients, boxes }, { authenticator, tcp?, log? })`,
+  { clients, boxes }, { tcp?, log? })`,
   which serves it on its sockets, its clients', its boxes' helpers', and
   each box's own, and on a TCP port, `tcp`'s `address`, with its `tls`, if
-  given, until it is closed, which comes before the gateway's; `fleetPaths`,
-  `fleetHome()`, the gateway's home; `systemPlatform`; its drivers,
-  `DockerDriver` and `LocalDriver`; and `Authenticator`, which finds the
-  user a token is of, `authenticate(token)`, and the admin, `admin()`,
-  `FileUsers`, the users of a file and their tokens, and `MemoryUsers`,
-  those in memory, for a test or a gateway embedded in a program, whose
-  `add(id, admin?)` adds a user, the admin if asked, and gives a new token
-  of its ([Users](#users)).
+  given, until it is closed, which comes before the gateway's; `makeAdmin(paths,
+  user)`, which makes the first admin of the gateway of a home, unless `user`
+  is its admin already, and gives a new token of its, while no gateway runs
+  there ([Users](#users)); `fleetPaths`, `fleetHome()`, the gateway's home;
+  `systemPlatform`; and its drivers, `DockerDriver` and `LocalDriver`.
 - `@sleepymug/fleet-gateway/testing` (`testing.ts`), a gateway for a test, as a
-  service's server is tested with: `TestGateway.open({ log?, users?,
+  service's server is tested with: `TestGateway.open({ log?,
   tcp?, models? })`, served on a loopback TCP port too, `tcp`, if asked, in a folder
-  of its own, on its own sockets, its boxes local ones, its users a
-  `MemoryUsers` with its admin, `admin` (`ADMIN`), unless `users` gives its
-  own, `{ authenticator, token }`, the token the admin's; its models with
+  of its own, on its own sockets, its boxes local ones, its admin `admin`
+  (`ADMIN`); its models with
   `models`' custom providers, lanes, `retry` and `stallMs`, as the config
   file says them, `models.heartbeatMs`, how often a call's stream says it
   is alive, which a test shortens, and `models.env` its own environment, whose credentials are public, none
   without it, no file of this machine's among them; with a client of
   it, `fleet`, on its socket, saying the admin's token, `token`, whose
   `serve` serves the service under test; `client(id, { admin?, address? })`,
-  a client of another user's, added to its `MemoryUsers`, the admin in
-  place of `admin` if asked, on its socket, or at `address`, as `tcp`, closed with
-  the gateway; `box(spec)`, a box made, as `fleet.create` makes one, with its
+  a client of a user's, added if it is not there, and made the admin in
+  place of `admin` if asked, saying a new token of its, on its socket, or at
+  `address`, as `tcp`, closed with the gateway; `box(spec)`, a box made, as `fleet.create` makes one, with its
   `grant` and `revoke`, and started, a `TestBox`, whose `run(source,
   args)` runs an ES module from its `/fleet/programs`, giving what it wrote
   to stdout, and `path(path)` says where a path of its layout is here;
@@ -76,13 +72,10 @@ The gateway's **home** is `$FLEET_HOME`, or `~/.fleet`:
 | Place | What it holds |
 |---|---|
 | `fleet.sock` | Its clients' socket, its address for them (docs/fleet/index.md): its owner's alone, mode 0600. |
-| `users.json` | The file authenticator's users and the hashes of their tokens ([Users](#users)), unless `--auth` names another file; mode 0600. |
 | `gateway/gateway.sock` | Its boxes' socket, which their helpers dial, in a folder every box mounts at `/run/fleet/gateway`. |
 | `box-sockets/<id>/fleet.sock` | Each box's own socket, its programs' address of the gateway, on which they call its services, and, for a box holding `fleet:call`, the gateway's API, in a folder that box alone mounts at `/run/fleet/box`, made with the box, served from then on, and removed with it. |
-| `fleet.db` | Its database, SQLite's, mode 0600: the images admitted, the services' specs, which trees the store has, and the installation's id ([The database](#the-database)); `fleet.db-wal` beside it while a gateway runs, and `fleet.db.v<n>`, a copy from before it was migrated. |
-| `boxes/<id>.json` | Each box it made, as it made it: its id, its image's name, the image's id, reference, description and Node, with its version, as admitted then, the digest of the helper copied into it, its labels, environment, its token's SHA-256 hash, when, who made it, a user, its lineage, the box it was made for, its maker, if any, and that box's lineage; and the digest of the tree its helper last installed whole (`boxes/registry.ts`). |
-| `caps.json` | What each holder holds, each instance, each service declared with its classes, the users known and the admin as last known, mode 0600 (docs/fleet-gateway/caps.md). |
-| `store/<digest>/` | Trees by their digest: the helper, services' packages, their clients, and what the clients import (`store.ts`). |
+| `fleet.db` | Its database, SQLite's, mode 0600: its users and their tokens' hashes, its boxes, what each holder holds, the images admitted, the services' specs, which trees the store has, and the installation's id ([The database](#the-database)); `fleet.db-wal` beside it while a gateway runs, and `fleet.db.v<n>`, a copy from before it was migrated. |
+| `store/<digest>/` | Trees by their digest: the helper, services' packages, their clients, and what the clients import (`store/store.ts`). |
 | `models/credentials/public.json`, `models/credentials/users/<user>.json` | The models' credentials, the public ones and each user's own, by provider, as pi's `auth.json` has them, mode 0600 (docs/fleet-gateway/models.md). |
 | `models/usage.jsonl` | Each call of a model's usage, a JSON line a call, mode 0600. |
 
@@ -91,13 +84,8 @@ The gateway's **home** is `$FLEET_HOME`, or `~/.fleet`:
 ```
 fleet-gateway [--image <image>] [--driver docker|local]
               [--listen <url> [--tls-cert <file> --tls-key <file>]]
-              [--auth file[:<path>]] [--config <file>]
-fleet-gateway init [<user>]
-fleet-gateway user add <user> [--admin]
-fleet-gateway user rm <user>
-fleet-gateway user list
-fleet-gateway token create <user> <name>
-fleet-gateway token rm <user> <name>
+              [--config <file>]
+fleet-gateway init [<user>] [--config <file>]
 ```
 
 - It runs the gateway, until SIGINT or SIGTERM, its home in `$FLEET_HOME`,
@@ -116,26 +104,18 @@ fleet-gateway token rm <user> <name>
   over the port could, from a box of its own, read the gateway's home, or
   its user's client config and the admin's token in it, and do
   everything.
-- `--auth` names the authenticator, which finds the user a token is of:
-  `file`, `users.json` in the home, or `file:<path>`, the file it names.
-  `init` is run once, on the gateway's machine, as its user: it makes
-  `<user>`, by default this machine's user's name, the admin, unless
-  another is, which it refuses, makes a token of its,
-  `init`, or `init-2` and on for the next free name, and writes the client
-  config (docs/fleet/index.md#design), `$FLEET_CONFIG` or
+- `init` makes the gateway's first admin, by default by this machine's
+  user's name, or, for the admin there is, another token of its, and writes
+  the client config (docs/fleet/index.md#design), `$FLEET_CONFIG` or
   `fleet/config.yaml` in `$XDG_CONFIG_HOME`, or `~/.config`, saying the
   home's `fleet.sock` and that token, the file mode 0600 and its folders
   0700, so that `fleet` and the fleet SDK on this machine reach the gateway
-  as the admin; a config that holds a token already it leaves as it is,
-  and does nothing. `user` and `token` manage that file's users and their tokens, the
-  gateway running or not: `user add` adds a user, or, `--admin`, makes one
-  the admin, in place of any other; `token create` prints a token, this once,
-  which the file keeps the hash of; `token rm` and `user rm` take effect
-  from the next call on. `user rm` removes a user's tokens and keeps its
-  id, removed, which `user add` refuses, so that no user added later takes
-  the boxes and private services stamped with it; its boxes stay, no
-  other user's to reach. `user list` shows each user, whether it is the
-  admin, and its tokens' names, a user removed as `removed`.
+  as the admin. The token's name is `init`, or `init-2` and on, the next one
+  free. It is run on the gateway's machine, as its user, while no gateway runs
+  in the home: it opens the database itself, and is refused while a gateway
+  has it. It is refused a user when the admin is another, saying who, and a
+  config that holds a token already, which it leaves as it is, and does
+  nothing.
 - It admits `--image`, an image Docker has, by default
   `node:26.9.0-trixie`, as `default`, which each box made without an image
   of its own runs; one that is not compatible is said in its log, and each
@@ -155,8 +135,7 @@ fleet-gateway token rm <user> <name>
   `listen` beside it fails. A path in it is relative
   to its folder, a leading `~` the user's home; none there says nothing,
   and a field it does not know fails the command, saying where and why.
-  The `init`, `user` and `token` commands read it too, for the home and
-  the authenticator. It alone says what of the models is not pi-ai's own:
+  `init` reads it too, for the home. It alone says what of the models is not pi-ai's own:
   `lanes`, how many calls of them run at once; `retry`, how a call is
   tried again while none of its response has reached its caller, and
   `stallMs`, how long a response falls silent before it is given up; and
@@ -171,7 +150,6 @@ fleet-gateway token rm <user> <name>
     key: /etc/fleet/key.pem
   image: node:26.9.0-trixie           # its own image
   driver: docker                      # or local
-  auth: file                          # or file:<path>
   lanes: 4                            # calls of models at once, at most
   retry: {retries: 5, delayMs: 500, maxDelayMs: 60000}  # a call tried again
   stallMs: 300000                     # a response silent this long is given up
@@ -184,9 +162,8 @@ fleet-gateway token rm <user> <name>
       modelOverrides:
         gpt-6.2-astra: {contextWindow: 1000000}
   ```
-- Exit codes: `0` once interrupted, or an `init`, `user` or `token`
-  command done;
-  `1` when the gateway fails to start, or such a command fails; `2` on a
+- Exit codes: `0` once interrupted, or `init` done;
+  `1` when the gateway fails to start, or `init` fails; `2` on a
   mistaken command line, with a pointer to `--help`; `141` when the reader of
   its output is gone, as `fleet-gateway … | head` leaves it once it read its
   lines, as a program that SIGPIPE ends, which Node ignores: a command ends at
@@ -196,19 +173,43 @@ fleet-gateway token rm <user> <name>
 
 Every call of a client's, on its clients' socket or over TCP alike, is a
 user's: its **principal**, found before the call goes anywhere
-(`auth/principal.ts`, `http/callers.ts`), and handed to what serves it in
+(`users/principal.ts`, `http/callers.ts`), and handed to what serves it in
 its context, is the user of the token it says, `authorization: Bearer
-<token>`, the scheme in any case, as the authenticator finds it, by its
-id. The gateway's **admin** is the one user `fleet-gateway init` makes, or
-`user add --admin` names, granted the admin's caps as the gateway first
-knows it as the admin, another user a user's (docs/fleet-gateway/caps.md).
-A call that says no token, a token no
+<token>`, the scheme in any case. A call that says no token, a token no
 user has, or an authorization that says no bearer token, is refused,
-`unauthenticated`, told to say a token made with `fleet-gateway token
-create`, or `fleet-gateway init`; an authenticator that fails is said in
-the gateway's log, and the call refused, `internal`, its failure told no
-caller. The socket, its owner's alone, keeps everyone else from the
+`unauthenticated`, told where a token comes from; a failure to look one up is
+said in the gateway's log, and the call refused, `internal`, its failure told
+no caller. The socket, its owner's alone, keeps everyone else from the
 gateway; the token says which user calls.
+
+The gateway keeps its users and their tokens in its database (`users/`). One
+of them is its **admin**, granted the admin's caps
+(docs/fleet-gateway/caps.md), `fleet:users.admin` among them, with which it
+manages the others over the gateway's API, `fleet.gateway.v1.Users`, as with
+`fleet user` and `fleet token` (docs/fleet/cli/index.md):
+
+- **The first admin** is `fleet-gateway init`'s to make, before the gateway
+  first runs, there being none to add it; and so is another token of the
+  admin's, when it has lost its own.
+- **A user is added** by an id, lowercase letters, digits, `.`, `_` and `-`,
+  a letter or a digit first, with a user's caps and no token.
+- **Another is made the admin** in place of the one there is, one at most, and
+  the admin's caps move with it.
+- **A token** is made by a name none of its user's others has, and said this
+  once: the gateway keeps its SHA-256, when it was made, and whose call made
+  it. A user's own clients list, make and remove its tokens, and a holder of
+  `fleet:users.admin` any user's. A box is not its user here: a prompt may
+  steer it, and a user's token is all its user may do, so its programs reach
+  any user's tokens, its owner's too, only as the box holds
+  `fleet:users.admin`.
+- **A token removed** is refused from the next call on, and the tunnels
+  opened with it are closed. A call under way goes on.
+- **A user is removed** once it owns no box, refused before that, saying
+  which it owns, and never while it is the admin. Its tokens, what it holds,
+  its instances and its private services, with their caps, go at once; then
+  the tunnels it opened are closed, and its models' credentials deleted. Its
+  id stays, removed, and is not taken again, so that whatever says the id
+  still, as the usage log does, says no one else.
 
 Users are kept apart first, and within a user a call does what its
 principal holds (docs/fleet-gateway/caps.md). Each user makes boxes, each
@@ -219,7 +220,8 @@ gateway's API or the box's own, takes one it does not for one not known,
 `NO_BOX`. What every user shares is changed only by a holder of the cap
 for it (docs/fleet-gateway/caps.md), refused to another,
 `permission_denied`: checking, admitting and forgetting images, serving a
-public service, and setting and dropping a public credential.
+public service, setting and dropping a public credential, and managing the
+users.
 
 A box's program calls as the **box**, on the box's own socket, which says
 it: the box is its owner's, and does what it holds, of its owner's: the
@@ -235,23 +237,6 @@ neither, reaches another's private service. Either is told who each call
 is from, the box, its owner and its lineage, or the client's user, and the
 caps it holds of the service (`Caller`).
 
-The **authenticator** is given to the surface, never loaded: its methods,
-`authenticate(token)`, the user a token is of, or none, and `admin()`, the
-admin's id, or none. `FileUsers` (`auth/file.ts`) keeps its users in a
-JSON file, the admin's id, `admin`, and, of each user, by each token's
-name, the token's SHA-256 and when it was made, never the
-token itself, which `createToken` gives once; and the id of each user
-removed, `{ "removed": <when> }`, kept so that `setUser` takes it no more.
-The file, its owner's alone, is checked as it is read, its errors naming
-it; each change is made under its lock, `users.json.lock`, made only if
-none is there, so that changes made side by side are all kept, a lock
-still there after two seconds failing the change, saying it, since one a
-command that died left is for its user to remove; and written whole to a
-file of its own and renamed into place. It is read again once it
-changes, so a token removed is known no more from the next call on. It is
-this authenticator's alone: another, as one on a database, keeps its users
-where it will, and the gateway asks it the same.
-
 ## Its HTTP/2 surface
 
 Every socket, and the TCP port, takes HTTP/2 and HTTP/1.1 alike
@@ -263,7 +248,7 @@ user's ([Users](#users)). What is where is fleet-protocol's wire
 
 | On | Path | What it is |
 |---|---|---|
-| clients' | `/fleet.gateway.v1.Boxes/*`, `Images/*`, `Services/*`, `Models/*`, `Caps/*` | The gateway's own API (below), for a caller holding `fleet:call`. |
+| clients' | `/fleet.gateway.v1.Boxes/*`, `Images/*`, `Services/*`, `Models/*`, `Caps/*`, `Users/*` | The gateway's own API (below), for a caller holding `fleet:call`. |
 | clients' | `/models/messages` | A call of a model, in pi-ai's own wire, pi-messages, which the gateway serves itself, refusing a call as that wire has it (docs/fleet-gateway/models.md). |
 | clients' | `/boxes/<id>/fleet.box.v1.Box/*` | A box's API, carried to the helper of the box, started; a box that is not fails, `NOT_STARTED`, and the call starts none. `Box.Terminal` the gateway serves itself, through the box's driver (`api/terminal.ts`). |
 | clients' | `/services/<name>/<package>.<Service>/*` | A service, the caller's own by the name, else the public one, for a caller holding its `call`, carried to its server, told the call is a client's, and whose, and the caps it holds of it; but `tau`, the gateway's own, which it serves (docs/fleet-gateway/tau.md). |
@@ -300,16 +285,33 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
 | `Models.List {}`, `Models.Providers {}` | The models the caller can use now; every provider, and whose credential the caller's calls of it use (docs/fleet-gateway/models.md). |
 | `Models.Login`, a stream each way, `Models.Logout { provider, public }` | pi-ai's login of a provider, relayed, keeping the caller's own credential, or the public one, a holder's of `fleet:credentials.public`; a credential dropped. |
 | `Caps.List`, `Grant`, `Revoke`, `Create`, `Destroy` | The caps a holder holds, granted and revoked, and a service's instances created and destroyed (docs/fleet-gateway/caps.md). |
+| `Users.List {}`, `Add`, `Remove`, `SetAdmin { user }` | The users, those removed among them; one added, removed, or made the admin; a holder's of `fleet:users.admin` ([Users](#users)). |
+| `Users.ListTokens { user }`, `CreateToken`, `RemoveToken { user, name }` | A user's tokens, the caller's own without `user`: listed, by name; one made, said this once; one removed. |
 
 ## Design
 
-- **Two layers.** The domain, `gateway.ts` with `boxes/`, `images/` and
-  `services/`, keeps the boxes, the images and the services and never sees
-  HTTP; the surface,
-  `http/` with `api/`, holds nothing, and asks the domain where
-  each call goes. Each part is given what it uses: `FleetGateway` its home's
-  paths, its `BoxDriver`, and its `Platform` (`platform.ts`: `log`, `now`,
-  `newId`, `newToken` and `after`, a timer that keeps nothing alive).
+- **Two layers.** The domain is `boxes/`, `images/`, `services/`, `models/`,
+  `users/` and `caps/`; it never sees HTTP. The surface, `http/` with `api/`,
+  holds nothing. `FleetGateway` (`gateway.ts`) puts the domain's parts
+  together. The surface asks each part directly, such as `gateway.boxes`, and
+  the gateway itself for what spans several, such as removing a user. The
+  gateway is given its home's paths, its `BoxDriver`, and its `Platform`
+  (`platform.ts`: `log`, `now`, `newId`, `newToken` and `after`, a timer that
+  keeps nothing alive).
+- **Who checks what a caller may do.** A route (`api/`) checks the gateway's own
+  caps for what every user shares: images, public credentials, and users. The
+  domain's classes check the rest themselves: `Boxes`, that the caller manages
+  the box; `Services`, that it holds a service's `call`, or may serve or forget
+  a public service; and `Caps`, who may see and change what a holder holds.
+- **A call is looked at, then served** (`http/calls.ts`). What it may do is in
+  the database, so what serves it is worked out first, while its body is left
+  unread. Then it is served at once, or not at all if its caller has gone
+  meanwhile. What is live, such as a service's tunnel, is looked up last, once
+  nothing more is awaited.
+- **Making and removing a box do not cross** (`boxes/under-way.ts`). Once a box
+  is being removed, no box is made for it, or for one made for it. Those being
+  made for it are waited for, and removed with it. A gateway that closes waits
+  for what is being made or removed, but not for a start.
 - **A driver keeps the containers** (`boxes/driver.ts`): it makes, starts,
   stops and removes a box's container, says whether it runs, and runs a
   terminal in it; and it says where boxes run, which images its backend
@@ -341,13 +343,13 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   which socket a call came on says which box it is from, so it says no
   token, and every program in the box may call as the box, the box being
   its own. One routing serves a client's call and a box's alike, each as
-  its principal's (`auth/principal.ts`): a box's services, and, for a box
+  its principal's (`users/principal.ts`): a box's services, and, for a box
   holding `fleet:call`, what a client reaches, as the box; the socket takes no
   tunnel, so no box serves a service. The domain makes the folder as the box is made,
-  before its container, which mounts it, and removes it with the box; the
-  surface serves the socket in it through `BoxSockets`, which the domain
-  asks to open each box's as the surface starts and as a box is made, and
-  to close it as the box is removed. A folder is mounted, not the socket,
+  before its container, which mounts it, and removes it with the box
+  (`boxes/sockets.ts`); the surface serves the socket in it, a
+  `SocketServer`, which the domain asks to open each box's as the surface
+  starts and as a box is made, and to close it as the box is removed. A folder is mounted, not the socket,
   so a gateway that restarts serves the box again on a socket made anew.
   The boxes' socket, mounted in every box, takes the helpers' tunnels
   alone.
@@ -368,12 +370,12 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   output around it. An image admitted is kept as Docker knew it then,
   by its id, which the boxes made from it run, whatever its name names
   later; one admitted against other requirements than the check's now is
-  checked again as a box is made from it. `default` is the image `fleet
-  serve --image` names, `node:26.9.0-trixie` without it, which the gateway
+  checked again as a box is made from it. `default` is the image
+  `fleet-gateway --image` names, `node:26.9.0-trixie` without it, which the gateway
   admits as it opens, saying in its log why if it cannot, and again as a
   box needs it, once Docker's image by that name, or what the check asks,
   is not what it was admitted as.
-- **The helper is the gateway's** (`gateway.ts`): fleet-box as installed
+- **The helper is the gateway's** (`boxes/helper.ts`): fleet-box as installed
   beside it, staged in the store for the boxes' platform with what it
   depends on, none of it native, as the first box is made, and copied
   into each box at `/opt/fleet`; the box's record keeps its digest, so a
@@ -406,8 +408,8 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   `STOPPING`, or `GONE`, its container removed by other means. A helper that
   dials in for a box the gateway did not start, as one a gateway before this
   one left running, has its box taken as started.
-- **A box's services are those whose `call` it holds**: each name, as
-  registered as the box was made, or granted the `call`, with its spec. Its
+- **A box's services are those whose `call` it holds as it starts**, each as
+  it is registered then, or was last (docs/fleet-gateway/caps.md). Its
   tree (`boxes/contents.ts`) is made from them, and named by the digest of
   what it is made from, its image's facts with its services, so one whose
   services change is given its tree again as it next starts: each
@@ -461,17 +463,20 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   call does not do. Whatever its creator knows of what uses the box, such as
   dsh-tau's idle stop (https://github.com/TauFleet/dsh-tau/blob/dev/docs/dsh-tau/runs.md), is its creator's.
 - **One operation at a time.** A box's operations, a start, a stop, a
-  removal, run one after another; calls of its API run as they come.
-- **A box's record comes first.** The gateway writes a box's record before
-  it makes its container, and removes the container before the record, so
-  a gateway that dies on the way leaves a record without a container, a
-  box gone, never a container no record knows; a container that cannot be
-  made has its record deleted.
+  removal, run one after another; calls of its API run as they come. A start
+  that still waits for its helper is given up when the box is removed.
+- **A box's record comes first** (`boxes/factory.ts`). One transaction checks
+  that the box's owner is there and what it is asked to hold, writes its
+  record, and grants its caps, its environment worked out from them, so there
+  is no box without its caps, nor caps of none; its container is made after
+  it, and removed before the record is, so a gateway that dies on the way
+  leaves a record without a container, a box gone, never a container no
+  record knows. A container that cannot be made has its record deleted.
 - **A box gone.** A box whose container is not there when it is asked to
   start fails with `BOX_GONE`, and is `GONE`: the gateway does not make it
   again, since only its maker knows what was in it.
-- **A gateway started later** knows the boxes its registry has, and the
-  specs its database keeps; a running box's helper and a service's server dial
+- **A gateway started later** has what its database keeps, the boxes, the
+  users, the caps and the specs among it; a running box's helper and a service's server dial
   it again on their own, the server staging its spec again if the gateway
   lost it.
 - **When the gateway stops**, its boxes run on, their helpers dialing the
@@ -486,24 +491,39 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
 The gateway keeps its records in one SQLite database, `fleet.db` in its home,
 through node:sqlite, its queries Kysely's:
 
-| Table | What it holds |
-|---|---|
-| `images` | Each image admitted, by name: the image as Docker names it and its id then, its Node's path and version, what it is for, when, and what the check asked (`images/records.ts`). |
-| `specs` | Each service's spec as staged, by its digest, and the tree of the client made from its schema (`services/records.ts`). |
-| `trees` | Each tree in the store, by its digest, and when it came in (`trees.ts`): its folder is moved in first, then its row written, so a tree with a row is there, whole. |
-| `installation` | One row: the installation's id, which some of pi-ai's logins say, made as a gateway first opens in the home (`installation.ts`). |
+| Table | What it holds | Its record store |
+|---|---|---|
+| `users` | The users, those removed too. | `users/records.ts` |
+| `tokens` | The users' tokens, by their hashes. | `users/records.ts` |
+| `boxes` | The boxes, as they were made. | `boxes/records.ts` |
+| `lineage` | The boxes each box was made for, on up. | `boxes/records.ts` |
+| `cap_spaces` | The services that declared caps. | `caps/space-records.ts` |
+| `cap_classes` | The classes of caps each declares, with their defaults. | `caps/space-records.ts` |
+| `caps` | The caps there are to hold, instances among them. | `caps/cap-records.ts` |
+| `grants` | Who holds each cap. | `caps/cap-records.ts` |
+| `images` | The images admitted. | `images/records.ts` |
+| `specs` | The services' specs, as staged. | `services/records.ts` |
+| `trees` | Which trees the store has. | `store/records.ts` |
+| `installation` | The installation's id, which some of pi-ai's logins say. | `installation/records.ts` |
+
+What each column holds is said in `db/schema.ts`, and what must hold of them,
+the references, the unique indexes and the checks, in `db/migrations.ts`.
 
 - **One process has it open**, on one connection, from before the gateway
   reads anything else of its home until it is closed: a second gateway on
   the home fails to start, saying that one runs, and so does any other
-  program that opens the file meanwhile. What a write said it kept is kept
-  through a loss of power.
-- **SQL is in the record stores alone**, each beside what it is of, taking
-  and giving records and deciding nothing; what follows from them is the
-  classes' that use them. A column is a plain value of a record's; what a
-  record nests is JSON. The schema says what must hold: a spec's client
-  refers to its tree; its package does not, since it is uploaded after its
-  spec is staged.
+  program that opens the file meanwhile.
+- **What it said it kept survives a loss of power.** The store's trees may
+  not. A tree's files are written before its row is, but the gateway does not
+  wait for the disk to have them. So a tree that came in just before the power
+  was lost may have its row and be damaged.
+- **SQL is in the record stores alone.** Each store is beside what it is of. It
+  takes and gives records, and decides nothing; what follows from them is
+  decided by the classes that use it. What must always hold is the schema's to
+  say: there is one admin at most; a cap is granted a holder once; and what goes
+  with a thing is deleted with it, as a box's grants with the box.
+- **It is read each time it is asked**, and mirrored nowhere, except that the
+  gateway keeps each box's record, as it was made, beside the box.
 - **One statement, or a transaction** (`db/database.ts`).
   `db.records.images.get(name)` runs a statement of its own;
   `db.transaction(async records => { … })` runs several as one, on the
@@ -572,7 +592,7 @@ gateway in `~/.fleet`, and prints what it does on stderr:
 
 ```
 $ fleet-gateway init
-added the admin me, init, in /home/me/.fleet/users.json, and wrote /home/me/.config/fleet/config.yaml, which reaches /home/me/.fleet/fleet.sock as me
+added the admin me, init, and wrote /home/me/.config/fleet/config.yaml, which reaches /home/me/.fleet/fleet.sock as me
 $ fleet-gateway
 fleet: serving on /home/me/.fleet/fleet.sock, and to its boxes on /home/me/.fleet/gateway/gateway.sock
 fleet: admitted node:26.9.0-trixie as the image default, Node v26.9.0 at /usr/local/bin/node

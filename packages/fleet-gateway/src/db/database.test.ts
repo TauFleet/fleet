@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test, type TestContext} from 'node:test';
 import {promisify} from 'node:util';
-import {installationOf} from '../installation.ts';
+import {installationOf} from '../installation/installation.ts';
 import {Database} from './database.ts';
 
 const NOW = new Date('2026-01-02T03:04:05.678Z');

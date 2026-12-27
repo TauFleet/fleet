@@ -3,8 +3,43 @@
  * @module @sleepymug/fleet-gateway/services/records
  */
 
+import type {CapClassSpec} from '../caps/classes.ts';
 import type {Handle, SpecsTable} from '../db/schema.ts';
-import type {Spec} from './specs.ts';
+
+/** A spec, as the gateway keeps it. */
+export interface Spec {
+  /** Its digest, which names it. */
+  readonly digest: string;
+  readonly name: string;
+  readonly description: string;
+  /** The protobuf services it serves. */
+  readonly services: readonly string[];
+  /** The digest of its package, in the store once uploaded; empty for none. */
+  readonly package: string;
+  readonly env: Readonly<Record<string, string>>;
+  /**
+   * What each of its package's commands does, in a sentence, by the command's
+   * name.
+   */
+  readonly commands: Readonly<Record<string, string>>;
+  /**
+   * How a box's programs use its client: its package, or, for one without, the
+   * client the sentence names; empty for a client made from its schema.
+   */
+  readonly client: string;
+  /**
+   * The digest of the client made from its schema, in the store; empty for a
+   * spec that says how programs use another.
+   */
+  readonly generated: string;
+  /**
+   * Whether it is public, reached from every box and told the user each call
+   * is of; else private, its server's user's alone.
+   */
+  readonly public: boolean;
+  /** Its classes of caps, each once, by name, as declared. */
+  readonly caps: readonly CapClassSpec[];
+}
 
 /** What of a spec its row has in JSON. */
 type Body = Pick<Spec, 'services' | 'env' | 'commands' | 'caps'>;

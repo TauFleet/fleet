@@ -5,6 +5,7 @@
  */
 
 import {parseArgs} from 'node:util';
+import {type Timestamp, timestampDate} from '@bufbuild/protobuf/wkt';
 import {Fleet} from '../fleet.ts';
 
 /** A command, given the arguments after its name. */
@@ -80,6 +81,11 @@ export async function forEachName(
       process.exitCode = 1;
     }
   }
+}
+
+/** When `at` is, as an ISO date; undefined for no time. */
+export function isoDate(at: Timestamp | undefined): string | undefined {
+  return at === undefined ? undefined : timestampDate(at).toISOString();
 }
 
 /** Print `value` as JSON. */

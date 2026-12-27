@@ -29,6 +29,7 @@ which its server gives as it registers.
 | `fleet:images.admin` | the gateway | ✓ ✗ ✗ | Check, admit and forget images. |
 | `fleet:services.public` | the gateway | ✓ ✗ ✗ | Serve a public service. |
 | `fleet:credentials.public` | the gateway | ✓ ✗ ✗ | Set and drop the public credentials (docs/fleet-gateway/models.md). |
+| `fleet:users.admin` | the gateway | ✓ ✗ ✗ | List, add and remove users, make one the admin, and list, make and remove any user's tokens (docs/fleet-gateway/index.md#users). |
 | `tau:call` | the gateway | ✓ ✓ ✓ | Call agents through the gateway's `tau`, those of the tau backends whose `call` it holds; in a box, tau's command and SDK (docs/fleet-gateway/tau.md). |
 | `<service>:call` | every spec; the fleet SDK's `DEFAULT_CALL` unless its definition says another | ✓ ✓ ✓ by default | Call the service, at `/services/<name>/`; in a box, its client, its package and its commands. |
 | `<service>:<class>` | the service's spec | as it says | What the service says, which it checks. |
@@ -36,9 +37,9 @@ which its server gives as it registers.
 What a holder holds is what was **granted** it, each grant written as it is
 made, never worked out as it is asked:
 
-- **A user**, the first time the gateway authenticates it, is granted each
-  singular cap whose class grants its kind: the admin's, for the gateway's
-  admin (docs/fleet-gateway/index.md#users), else a user's. A user that
+- **A user**, as it is added, is granted each singular cap whose class
+  grants its kind: the admin's, for the gateway's admin
+  (docs/fleet-gateway/index.md#users), else a user's. A user that
   becomes the admin is granted the admin's; one that no longer is loses,
   with its boxes, each cap of a class that grants the admin and no user,
   and is granted a user's.
@@ -56,7 +57,7 @@ made, never worked out as it is asked:
   again, is granted no more, so what was revoked stays revoked; one its
   spec no longer declares, or declares of the other kind, is gone, its
   grants and instances with it. The gateway keeps every class declared, with
-  its defaults, so a user known or a box made while its service is down is
+  its defaults, so a user added or a box made while its service is down is
   granted them too, held once the service is back: a cap counts only while
   its service is registered, and is granted and revoked whether it is or not.
 - **A service of another id**, registered by a name another was, is another
@@ -72,7 +73,9 @@ made, never worked out as it is asked:
   and none that is registered now, whose server is there to declare it again.
 - **An instance** is created by its service's server, granted to a holder's
   line, and destroyed by it, none holding it after; a box removed holds
-  nothing, and its `fleet:box/<id>` is gone.
+  nothing, and its `fleet:box/<id>` is gone; a user removed holds nothing, and
+  its instances and its private services are gone. A cap is granted only a
+  holder that is there.
 
 Who changes what is held:
 
@@ -115,12 +118,13 @@ fleet caps --box box-…                      # what a box one manages holds
 fleet service forget notes                  # notes, gone for good, and every cap of it
 ```
 
-The caps are kept in the fleet home's `caps.json`, mode 0600: each holder's
-grants, each instance and its user, each service declared, by its name and
-id, and its classes as last declared, which was declared last by each name,
-the users the gateway knows, and the admin as last known.
-What it holds of a box with no record, as one removed while the gateway was
-down, is dropped as the gateway opens.
+The caps are kept in the gateway's database, which is asked each time one is
+checked (docs/fleet-gateway/index.md#the-database): each service declared, by
+its name and id, and which was declared last by each name; its classes as
+last declared; its caps, a singular class's one and each instance, with its
+user; and each grant. `caps/caps.ts` is what a call may ask of them.
+`caps/granting.ts` is what is granted as things are made or change, in the
+transaction that makes the change. `caps/naming.ts` finds what a name is of.
 
 ## Design
 
@@ -132,7 +136,7 @@ down, is dropped as the gateway opens.
   A user's own clients are no such risk, and within a user nothing else is
   refused.
 - **Granted as made, not worked out as asked.** Each default applies at an
-  event, a user known, a box made, a class declared, and is a grant from
+  event, a user added, a box made, a class declared, and is a grant from
   then on, as any other; so a server that registers again, as its tunnel
   comes back, undoes no revoke, and what a box holds is what is written,
   whatever its maker holds later.
@@ -169,9 +173,10 @@ down, is dropped as the gateway opens.
   service, the revokes with it, so it is not for a box, which a prompt may
   steer, whatever it holds.
 - **The admin's caps are no box's by default.** What they change is every
-  user's, the images, the public services and the public credentials, and a
-  box may be steered by a prompt; so the admin grants one to a box that is to
-  have it, `fleet box create --grant fleet:images.admin`.
+  user's, the images, the public services, the public credentials and the
+  users themselves, and a box may be steered by a prompt; so the admin
+  grants one to a box that is to have it, `fleet box create --grant
+  fleet:images.admin`.
 - **`call` is a service's client.** Holding a service's `call` is calling
   it and having its client, so a box's clients are what it may call; by
   default every box holds every service's `call` but `fleet`'s, unless its
@@ -185,14 +190,10 @@ down, is dropped as the gateway opens.
   so a `call` granted later brings no environment.
 - What is held of a service that never registers again is kept until a
   client forgets it; nothing says one is gone for good.
-- A box from before the gateway kept caps holds none, its `fleet:box/<id>`
-  among them, so none reaches it: it is not taken in, but removed by hand, its
-  container and its record, `boxes/<id>.json` in the home.
 
 ## Built on
 
-- The users and their admin, as the authenticator finds them
-  (docs/fleet-gateway/index.md#users); the boxes' records, with their
-  lineage (`boxes/registry.ts`); the services registered now, and their
-  specs, with their classes
+- The users and their admin (docs/fleet-gateway/index.md#users); the boxes'
+  records, with their lineage (`boxes/records.ts`); the services registered
+  now, and their specs, with their classes
   (docs/fleet-gateway/services/index.md).

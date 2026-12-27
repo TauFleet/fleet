@@ -13,11 +13,7 @@ test('a gateway that cannot serve its boxes leaves no other socket served', asyn
   // Its folder cannot be made, in a file.
   await writeFile(join(dir, 'file'), '');
   const boxes = join(dir, 'file', 'boxes', 'gateway.sock');
-  const authenticator = {
-    authenticate: async () => undefined,
-    admin: async () => undefined,
-  };
-  await assert.rejects(serve(gateway, {clients, boxes}, {authenticator}));
+  await assert.rejects(serve(gateway, {clients, boxes}));
   assert.equal(existsSync(clients), false);
   const upstream = dial(clients);
   t.after(() => {
