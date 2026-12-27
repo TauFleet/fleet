@@ -53,7 +53,7 @@ await child.remove()
 ## The gateway's own services
 
 `tau` and `fleet` are the gateway's: each spec is the gateway's own,
-staged as it first needs it, with its package, as installed beside the
+staged as it starts, with its package, as installed beside the
 gateway, staged for the boxes' platform, as the helper is: tau's,
 `@sleepymug/tau`, for `tau`, and the fleet SDK's, `@sleepymug/fleet`, for
 `fleet`. Each package is its service's client, so a box holding its

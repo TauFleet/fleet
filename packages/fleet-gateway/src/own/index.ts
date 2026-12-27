@@ -1,7 +1,7 @@
 /**
  * The gateway's own services, `tau` (./tau.ts) and `fleet` (./fleet.ts)
  * (docs/fleet-gateway/fleet.md): which no server serves, each spec the
- * gateway's, staged as it is first needed, as any service's is, with its
+ * gateway's, staged as the gateway starts, as any service's is, with its
  * package, as installed beside the gateway, staged for the boxes' platform,
  * as the helper is, its client: tau's, and the fleet SDK's; and its classes
  * of caps, declared as long as the gateway runs. A box holding either's

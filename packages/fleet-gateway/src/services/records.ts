@@ -58,6 +58,33 @@ export class SpecRecords {
     return row === undefined ? undefined : specOf(row);
   }
 
+  /** The specs that services declared themselves with, each its last. */
+  async declared(): Promise<Spec[]> {
+    const rows = await this.handle
+      .selectFrom('specs')
+      .selectAll()
+      .where('digest', 'in', ({selectFrom}) =>
+        selectFrom('cap_spaces')
+          .select('spec')
+          .where('spec', 'is not', null)
+          .$narrowType<{spec: string}>(),
+      )
+      .execute();
+    return rows.map(specOf);
+  }
+
+  /**
+   * Delete the specs whose digests are not among `kept`.
+   * @returns how many went.
+   */
+  async deleteBut(kept: ReadonlySet<string>): Promise<number> {
+    const {numDeletedRows} = await this.handle
+      .deleteFrom('specs')
+      .where('digest', 'not in', [...kept])
+      .executeTakeFirst();
+    return Number(numDeletedRows);
+  }
+
   /** Keep a spec, its client's tree in the store; one there stays as it is. */
   async add(spec: Spec): Promise<void> {
     await this.handle

@@ -27,4 +27,21 @@ export class TreeRecords {
       .onConflict(conflict => conflict.doNothing())
       .execute();
   }
+
+  /** Every tree, by its digest. */
+  async list(): Promise<string[]> {
+    const rows = await this.handle
+      .selectFrom('trees')
+      .select('digest')
+      .execute();
+    return rows.map(({digest}) => digest);
+  }
+
+  /** Delete the records of the trees whose digests are not among `kept`. */
+  async deleteBut(kept: ReadonlySet<string>): Promise<void> {
+    await this.handle
+      .deleteFrom('trees')
+      .where('digest', 'not in', [...kept])
+      .execute();
+  }
 }

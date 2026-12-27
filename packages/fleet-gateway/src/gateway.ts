@@ -29,6 +29,7 @@ import {type Registration, Registrations} from './services/registrations.ts';
 import {Services} from './services/services.ts';
 import {Specs} from './services/specs.ts';
 import {Store} from './store/store.ts';
+import {deleteUnused} from './store/unused.ts';
 import {Users} from './users/users.ts';
 import {messageOf} from './util/error.ts';
 
@@ -163,7 +164,10 @@ async function partsOn(db: Database, deps: GatewayDeps): Promise<Parts> {
     platform.log(line(registration));
   });
   const caps = new Caps(db, liveServices(registrations));
-  const shared = {db, store, specs, own, caps, platform};
+  const helper = new Helper(store, driver);
+  const runtime = await stagedRuntime(store);
+  await deleteUnused({db, store, helper, own, runtime, platform});
+  const shared = {db, store, specs, own, caps, helper, runtime, platform};
   const {images, boxes} = await boxParts(shared, deps);
   const {deviceId} = await installationOf(db);
   return {
@@ -186,6 +190,12 @@ async function partsOn(db: Database, deps: GatewayDeps): Promise<Parts> {
   };
 }
 
+/** What the clients import, staged in the store, by its digest. */
+async function stagedRuntime(store: Store): Promise<string> {
+  const roots = await runtimeRoots();
+  return await store.make(dir => stageModules(roots, dir));
+}
+
 /** Declare the caps of the gateway's own services, there as long as it runs. */
 async function declareOwn(db: Database): Promise<void> {
   await db.transaction(async records => {
@@ -202,15 +212,17 @@ interface Shared {
   readonly specs: Specs;
   readonly own: OwnServices;
   readonly caps: Caps;
+  readonly helper: Helper;
+  /** The digest of what the clients import. */
+  readonly runtime: string;
   readonly platform: Platform;
 }
 
 /** The boxes, and the images they run. */
 async function boxParts(
-  {db, store, specs, own, caps, platform}: Shared,
+  {db, store, specs, own, caps, helper, runtime, platform}: Shared,
   {paths, driver, image}: GatewayDeps,
 ): Promise<{images: Images; boxes: Boxes}> {
-  const helper = new Helper(store, driver);
   const images = new Images({
     db,
     driver,
@@ -218,8 +230,6 @@ async function boxParts(
     defaultRef: image,
     helper: async () => store.path(await helper.digest()),
   });
-  const roots = await runtimeRoots();
-  const runtime = await store.make(dir => stageModules(roots, dir));
   const sockets = new BoxSockets(paths.boxSockets);
   const made = {db, driver, platform, caps, own, sockets};
   const boxes = await Boxes.open({

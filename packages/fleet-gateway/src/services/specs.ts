@@ -4,8 +4,9 @@
  * (../codegen/) unless the spec says how programs use another, and keeps both.
  *
  * A spec is known by its digest, which a server's tunnel names. The same spec
- * staged again is the one already kept. Specs outlast the gateway, so a server
- * that comes back after the gateway restarts finds its own.
+ * staged again is the one already kept. A spec that a service registered with
+ * outlasts the gateway, so a server that comes back after the gateway restarts
+ * finds its own. One that none did goes at the next start (../store/unused.ts).
  * @module @sleepymug/fleet-gateway/services/specs
  */
 

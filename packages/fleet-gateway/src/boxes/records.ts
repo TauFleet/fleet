@@ -95,6 +95,16 @@ export class BoxRecords {
     );
   }
 
+  /** The helpers the boxes were made with, by their digests, each once. */
+  async helpers(): Promise<string[]> {
+    const rows = await this.handle
+      .selectFrom('boxes')
+      .select('helper')
+      .distinct()
+      .execute();
+    return rows.map(({helper}) => helper);
+  }
+
   async add(record: BoxRecord): Promise<void> {
     await this.handle.insertInto('boxes').values(rowOf(record)).execute();
     if (record.parents.length === 0) return;

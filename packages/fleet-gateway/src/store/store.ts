@@ -6,18 +6,22 @@
  *
  * A tree comes in whole or not at all, and never changes once it is in. Its
  * folder is moved in, and then recorded (./records.ts), so a tree with a record
- * is there.
+ * is there. It goes the other way round: its record first, then its folder
+ * (./unused.ts).
  * @module @sleepymug/fleet-gateway/store/store
  */
 
 import {randomBytes} from 'node:crypto';
-import {mkdir, rename, rm} from 'node:fs/promises';
+import {mkdir, readdir, rename, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {digestOf, unpackTree} from '@sleepymug/fleet-protocol/pack';
 import type {Database} from '../db/database.ts';
 import type {Platform} from '../platform.ts';
+import {messageOf} from '../util/error.ts';
 
 const DIGEST = /^[0-9a-f]{64}$/u;
+/** A folder on its way in, or out, which only a gateway that died leaves. */
+const LEFTOVER = /^\.(?:incoming|outgoing)-/u;
 
 /** A tree whose digest is not what was said of it. */
 export class DigestMismatch extends Error {}
@@ -28,7 +32,7 @@ export class Store {
   constructor(
     private readonly dir: string,
     private readonly db: Database,
-    private readonly platform: Pick<Platform, 'now'>,
+    private readonly platform: Pick<Platform, 'log' | 'now'>,
   ) {}
 
   /** Where the tree with `digest` is. */
@@ -79,9 +83,50 @@ export class Store {
     }
   }
 
+  /**
+   * Delete the folders of the trees that have no record, and those a gateway
+   * that died left on their way in or out. No tree may be coming in meanwhile.
+   * One that cannot be deleted is said in the log, and left.
+   * @returns how many went.
+   */
+  async deleteUnrecorded(): Promise<number> {
+    const recorded = new Set(await this.db.records.trees.list());
+    const names = await readdir(this.dir);
+    const unrecorded = names.filter(
+      name => LEFTOVER.test(name) || (DIGEST.test(name) && !recorded.has(name)),
+    );
+    let deleted = 0;
+    for (const name of unrecorded) {
+      try {
+        await this.deleteFolder(name);
+        deleted++;
+      } catch (error) {
+        this.platform.log(
+          `cannot delete ${join(this.dir, name)}, which nothing uses: ${messageOf(error)}`,
+        );
+      }
+    }
+    return deleted;
+  }
+
+  /**
+   * Delete a folder of the store. It is moved out of its place first: if the
+   * deletion is cut short, what is left of a tree is not taken for the tree.
+   */
+  private async deleteFolder(name: string): Promise<void> {
+    const outgoing = this.passing('outgoing');
+    await rename(join(this.dir, name), outgoing);
+    await rm(outgoing, {recursive: true});
+  }
+
+  /** A new name in the store for a folder on its way in or out. */
+  private passing(way: 'incoming' | 'outgoing'): string {
+    return join(this.dir, `.${way}-${randomBytes(8).toString('hex')}`);
+  }
+
   /** A folder of the store's own to write a tree in before it is in. */
   private async incoming(): Promise<string> {
-    const dir = join(this.dir, `.incoming-${randomBytes(8).toString('hex')}`);
+    const dir = this.passing('incoming');
     await mkdir(dir, {recursive: true, mode: 0o700});
     return dir;
   }

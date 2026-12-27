@@ -75,7 +75,7 @@ The gateway's **home** is `$FLEET_HOME`, or `~/.fleet`:
 | `gateway/gateway.sock` | Its boxes' socket, which their helpers dial, in a folder every box mounts at `/run/fleet/gateway`. |
 | `box-sockets/<id>/fleet.sock` | Each box's own socket, its programs' address of the gateway, on which they call its services, and, for a box holding `fleet:call`, the gateway's API, in a folder that box alone mounts at `/run/fleet/box`, made with the box, served from then on, and removed with it. |
 | `fleet.db` | Its database, SQLite's, mode 0600: its users and their tokens' hashes, its boxes, what each holder holds, the images admitted, the services' specs, which trees the store has, and the installation's id ([The database](#the-database)); `fleet.db-wal` beside it while a gateway runs, and `fleet.db.v<n>`, a copy from before it was migrated. |
-| `store/<digest>/` | Trees by their digest: the helper, services' packages, their clients, and what the clients import (`store/store.ts`). |
+| `store/<digest>/` | Trees by their digest: the helper, services' packages, their clients, and what the clients import ([The store](#the-store)). |
 | `models/credentials/public.json`, `models/credentials/users/<user>.json` | The models' credentials, the public ones and each user's own, by provider, as pi's `auth.json` has them, mode 0600 (docs/fleet-gateway/models.md). |
 | `models/usage.jsonl` | Each call of a model's usage, a JSON line a call, mode 0600. |
 
@@ -377,7 +377,7 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   is not what it was admitted as.
 - **The helper is the gateway's** (`boxes/helper.ts`): fleet-box as installed
   beside it, staged in the store for the boxes' platform with what it
-  depends on, none of it native, as the first box is made, and copied
+  depends on, none of it native, as the gateway starts, and copied
   into each box at `/opt/fleet`; the box's record keeps its digest, so a
   box keeps the helper it was made with, as it keeps its image. No image
   holds fleet's own.
@@ -438,7 +438,7 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   tunnel, as from the call's caller (docs/fleet-gateway/tau.md); `fleet`,
   its own API, to a box's programs, as the box
   (docs/fleet-gateway/fleet.md). Each spec is staged as any service's, as
-  it is first needed, its package tau's, or the fleet SDK's, as installed
+  the gateway starts, its package tau's, or the fleet SDK's, as installed
   beside the gateway, staged for the boxes' platform, its client, so that a
   box holding either's `call` as it starts gets the package and its
   commands, at the gateway's versions; their classes of caps are the gateway's own,
@@ -478,13 +478,42 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
 - **A gateway started later** has what its database keeps, the boxes, the
   users, the caps and the specs among it; a running box's helper and a service's server dial
   it again on their own, the server staging its spec again if the gateway
-  lost it.
+  has it no more.
 - **When the gateway stops**, its boxes run on, their helpers dialing the
   next gateway, but a driver's whose boxes cannot outlive it, as
   `LocalDriver`'s, which it ends as it closes (`BoxDriver.close`). Its
   surface is closed first, then the gateway, `FleetGateway.close`, which
   waits for what it does unasked, admitting its own image and taking boxes
   as started, and closes its database last.
+
+## The store
+
+The store, `store/` in the home, keeps trees, each a folder named by its
+digest, so that the same tree is kept once (`store/store.ts`). A tree comes in
+whole or not at all, and never changes. The database records which there are.
+
+Each upgrade of a service, or of the gateway, leaves the specs and the trees of
+before it. The gateway deletes those that nothing uses as it starts
+(`store/unused.ts`). What is used:
+
+- **A spec** is used if a service declared its caps with it last, whether the
+  service is registered or away, and whatever its id; or if it is one of the
+  gateway's own services', as it is now.
+- **A tree** is used if it is the gateway's helper, or the helper a box was made
+  with; if it is what the clients import; or if it is the package or the client
+  of a spec that is used.
+
+Everything else goes, the records first, in one transaction, then the folders.
+So does a folder that has no record, as a gateway that died may leave one. A
+folder that cannot be deleted is said in the log, and is left for the next
+start.
+
+It is done before the gateway is served, since a server may later have staged a
+spec, or uploaded a package, that nothing refers to yet. A server that dials
+with a spec that went stages it again. The gateway first stages its helper and
+its own services' packages, to know that they are used. If it cannot, as while
+Docker is down, it says so in its log, deletes nothing, and starts all the same;
+then each is staged as it is first needed.
 
 ## The database
 
