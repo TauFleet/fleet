@@ -86,9 +86,9 @@ export class Users {
   }
 
   /**
-   * The records' part of `FleetGateway.removeUser`: delete a user's tokens, its
-   * caps and its private services, and keep its id as removed. The admin, and a
-   * user that owns a box, are refused.
+   * The records' part of `FleetGateway.removeUser`: delete a user's sessions,
+   * its password, its tokens, its caps and its private services, and keep its
+   * id as removed. The admin, and a user that owns a box, are refused.
    */
   async removeRecords(id: string): Promise<void> {
     const removedAt = this.platform.now().toISOString();
@@ -107,6 +107,8 @@ export class Users {
           Code.FailedPrecondition,
         );
       }
+      await records.sessions.deleteOf(id);
+      await records.passwords.deleteOf(id);
       await records.tokens.deleteOf(id);
       await dropUser(records, id);
       await records.users.setRemoved(id, removedAt);

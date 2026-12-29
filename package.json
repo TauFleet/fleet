@@ -13,7 +13,8 @@
     "test:node-floor": "pnpm build && node scripts/test-node-floor.mjs",
     "perf": "pnpm build && node scripts/perf/run.mjs",
     "lint": "eslint .",
-    "fix": "eslint --fix ."
+    "fix": "eslint --fix .",
+    "test:web": "pnpm build && playwright test"
   },
   "devEngines": {
     "packageManager": {
@@ -23,13 +24,19 @@
     }
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@bufbuild/buf": "1.75.0",
     "@bufbuild/protoc-gen-es": "2.17.0",
+    "@connectrpc/connect": "2.4.2",
+    "@playwright/test": "1.66.1",
     "@sleepymug/fleet": "workspace:*",
     "@sleepymug/fleet-gateway": "workspace:*",
+    "@sleepymug/tau": "0.4.0",
     "@types/node": "26.6.2",
     "eslint": "10.17.0",
     "eslint-plugin-jsdoc": "65.5.0",
+    "eslint-plugin-jsx-a11y": "6.10.2",
+    "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-sonarjs": "4.2.3",
     "eslint-plugin-unicorn": "81.0.2",
     "globals": "15.15.0",

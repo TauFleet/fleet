@@ -4,13 +4,15 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file fleet/gateway/v1/models.proto.
  */
 export const file_fleet_gateway_v1_models: GenFile = /*@__PURE__*/
-  fileDesc("Ch1mbGVldC9nYXRld2F5L3YxL21vZGVscy5wcm90bxIQZmxlZXQuZ2F0ZXdheS52MSIoCgVNb2RlbBIKCgJpZBgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCSITChFMaXN0TW9kZWxzUmVxdWVzdCI9ChJMaXN0TW9kZWxzUmVzcG9uc2USJwoGbW9kZWxzGAEgAygLMhcuZmxlZXQuZ2F0ZXdheS52MS5Nb2RlbCKLAQoIUHJvdmlkZXISDAoEbmFtZRgBIAEoCRINCgV0aXRsZRgCIAEoCRIqCgRhdXRoGAMgAygLMhwuZmxlZXQuZ2F0ZXdheS52MS5BdXRoT3B0aW9uEjYKCmNyZWRlbnRpYWwYBCABKA4yIi5mbGVldC5nYXRld2F5LnYxLkNyZWRlbnRpYWxTb3VyY2UibAoKQXV0aE9wdGlvbhIsCgZtZXRob2QYASABKA4yHC5mbGVldC5nYXRld2F5LnYxLkF1dGhNZXRob2QSDAoEbmFtZRgCIAEoCRITCgtsb2dpbl9sYWJlbBgDIAEoCRINCgVsb2dpbhgEIAEoCCIWChRMaXN0UHJvdmlkZXJzUmVxdWVzdCJGChVMaXN0UHJvdmlkZXJzUmVzcG9uc2USLQoJcHJvdmlkZXJzGAEgAygLMhouZmxlZXQuZ2F0ZXdheS52MS5Qcm92aWRlciJ3CgxMb2dpblJlcXVlc3QSLQoFc3RhcnQYASABKAsyHC5mbGVldC5nYXRld2F5LnYxLkxvZ2luU3RhcnRIABIwCgZhbnN3ZXIYAiABKAsyHi5mbGVldC5nYXRld2F5LnYxLlByb21wdEFuc3dlckgAQgYKBHN0ZXAiXAoKTG9naW5TdGFydBIQCghwcm92aWRlchgBIAEoCRIsCgZtZXRob2QYAiABKA4yHC5mbGVldC5nYXRld2F5LnYxLkF1dGhNZXRob2QSDgoGcHVibGljGAMgASgIIi0KDFByb21wdEFuc3dlchIOCgZwcm9tcHQYASABKA0SDQoFdmFsdWUYAiABKAkivgEKDUxvZ2luUmVzcG9uc2USLAoFZXZlbnQYASABKAsyGy5mbGVldC5nYXRld2F5LnYxLkF1dGhFdmVudEgAEi4KBnByb21wdBgCIAEoCzIcLmZsZWV0LmdhdGV3YXkudjEuQXV0aFByb21wdEgAEhMKCXdpdGhkcmF3bhgDIAEoDUgAEjIKBGRvbmUYBCABKAsyIi5mbGVldC5nYXRld2F5LnYxLlN0b3JlZENyZWRlbnRpYWxIAEIGCgRzdGVwIrgBCglBdXRoRXZlbnQSKgoEaW5mbxgBIAEoCzIaLmZsZWV0LmdhdGV3YXkudjEuQXV0aEluZm9IABItCghhdXRoX3VybBgCIAEoCzIZLmZsZWV0LmdhdGV3YXkudjEuQXV0aFVybEgAEjMKC2RldmljZV9jb2RlGAMgASgLMhwuZmxlZXQuZ2F0ZXdheS52MS5EZXZpY2VDb2RlSAASEgoIcHJvZ3Jlc3MYBCABKAlIAEIHCgVldmVudCJGCghBdXRoSW5mbxIPCgdtZXNzYWdlGAEgASgJEikKBWxpbmtzGAIgAygLMhouZmxlZXQuZ2F0ZXdheS52MS5BdXRoTGluayImCghBdXRoTGluaxILCgN1cmwYASABKAkSDQoFbGFiZWwYAiABKAkiLAoHQXV0aFVybBILCgN1cmwYASABKAkSFAoMaW5zdHJ1Y3Rpb25zGAIgASgJIu0BCgpEZXZpY2VDb2RlEhEKCXVzZXJfY29kZRgBIAEoCRIYChB2ZXJpZmljYXRpb25fdXJpGAIgASgJEiQKF29wZW5fYnJvd3Nlcl9vbl9jb25maXJtGAMgASgISACIAQESIQoUY29weV9jb2RlX29uX2NvbmZpcm0YBCABKAhIAYgBARIYChBpbnRlcnZhbF9zZWNvbmRzGAUgASgNEhoKEmV4cGlyZXNfaW5fc2Vjb25kcxgGIAEoDUIaChhfb3Blbl9icm93c2VyX29uX2NvbmZpcm1CFwoVX2NvcHlfY29kZV9vbl9jb25maXJtIpsBCgpBdXRoUHJvbXB0EgoKAmlkGAEgASgNEioKBGtpbmQYAiABKA4yHC5mbGVldC5nYXRld2F5LnYxLlByb21wdEtpbmQSDwoHbWVzc2FnZRgDIAEoCRITCgtwbGFjZWhvbGRlchgEIAEoCRIvCgdvcHRpb25zGAUgAygLMh4uZmxlZXQuZ2F0ZXdheS52MS5Qcm9tcHRPcHRpb24iPgoMUHJvbXB0T3B0aW9uEgoKAmlkGAEgASgJEg0KBWxhYmVsGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJImIKEFN0b3JlZENyZWRlbnRpYWwSEAoIcHJvdmlkZXIYASABKAkSLAoGbWV0aG9kGAIgASgOMhwuZmxlZXQuZ2F0ZXdheS52MS5BdXRoTWV0aG9kEg4KBnB1YmxpYxgDIAEoCCIxCg1Mb2dvdXRSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEg4KBnB1YmxpYxgCIAEoCCIQCg5Mb2dvdXRSZXNwb25zZSpZCgpBdXRoTWV0aG9kEhsKF0FVVEhfTUVUSE9EX1VOU1BFQ0lGSUVEEAASFwoTQVVUSF9NRVRIT0RfQVBJX0tFWRABEhUKEUFVVEhfTUVUSE9EX09BVVRIEAIqigEKEENyZWRlbnRpYWxTb3VyY2USIQodQ1JFREVOVElBTF9TT1VSQ0VfVU5TUEVDSUZJRUQQABIaChZDUkVERU5USUFMX1NPVVJDRV9OT05FEAESGQoVQ1JFREVOVElBTF9TT1VSQ0VfT1dOEAISHAoYQ1JFREVOVElBTF9TT1VSQ0VfUFVCTElDEAMqjAEKClByb21wdEtpbmQSGwoXUFJPTVBUX0tJTkRfVU5TUEVDSUZJRUQQABIUChBQUk9NUFRfS0lORF9URVhUEAESFgoSUFJPTVBUX0tJTkRfU0VDUkVUEAISFgoSUFJPTVBUX0tJTkRfU0VMRUNUEAMSGwoXUFJPTVBUX0tJTkRfTUFOVUFMX0NPREUQBDLUAgoGTW9kZWxzElEKBExpc3QSIy5mbGVldC5nYXRld2F5LnYxLkxpc3RNb2RlbHNSZXF1ZXN0GiQuZmxlZXQuZ2F0ZXdheS52MS5MaXN0TW9kZWxzUmVzcG9uc2USXAoJUHJvdmlkZXJzEiYuZmxlZXQuZ2F0ZXdheS52MS5MaXN0UHJvdmlkZXJzUmVxdWVzdBonLmZsZWV0LmdhdGV3YXkudjEuTGlzdFByb3ZpZGVyc1Jlc3BvbnNlEkwKBUxvZ2luEh4uZmxlZXQuZ2F0ZXdheS52MS5Mb2dpblJlcXVlc3QaHy5mbGVldC5nYXRld2F5LnYxLkxvZ2luUmVzcG9uc2UoATABEksKBkxvZ291dBIfLmZsZWV0LmdhdGV3YXkudjEuTG9nb3V0UmVxdWVzdBogLmZsZWV0LmdhdGV3YXkudjEuTG9nb3V0UmVzcG9uc2ViBnByb3RvMw");
+  fileDesc("Ch1mbGVldC9nYXRld2F5L3YxL21vZGVscy5wcm90bxIQZmxlZXQuZ2F0ZXdheS52MSIoCgVNb2RlbBIKCgJpZBgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCSITChFMaXN0TW9kZWxzUmVxdWVzdCI9ChJMaXN0TW9kZWxzUmVzcG9uc2USJwoGbW9kZWxzGAEgAygLMhcuZmxlZXQuZ2F0ZXdheS52MS5Nb2RlbCKLAQoIUHJvdmlkZXISDAoEbmFtZRgBIAEoCRINCgV0aXRsZRgCIAEoCRIqCgRhdXRoGAMgAygLMhwuZmxlZXQuZ2F0ZXdheS52MS5BdXRoT3B0aW9uEjYKCmNyZWRlbnRpYWwYBCABKA4yIi5mbGVldC5nYXRld2F5LnYxLkNyZWRlbnRpYWxTb3VyY2UibAoKQXV0aE9wdGlvbhIsCgZtZXRob2QYASABKA4yHC5mbGVldC5nYXRld2F5LnYxLkF1dGhNZXRob2QSDAoEbmFtZRgCIAEoCRITCgtsb2dpbl9sYWJlbBgDIAEoCRINCgVsb2dpbhgEIAEoCCIWChRMaXN0UHJvdmlkZXJzUmVxdWVzdCJGChVMaXN0UHJvdmlkZXJzUmVzcG9uc2USLQoJcHJvdmlkZXJzGAEgAygLMhouZmxlZXQuZ2F0ZXdheS52MS5Qcm92aWRlciJeCgxMb2dpblJlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkSLAoGbWV0aG9kGAIgASgOMhwuZmxlZXQuZ2F0ZXdheS52MS5BdXRoTWV0aG9kEg4KBnB1YmxpYxgDIAEoCCI9Cg1BbnN3ZXJSZXF1ZXN0Eg0KBWxvZ2luGAEgASgJEg4KBnByb21wdBgCIAEoDRINCgV2YWx1ZRgDIAEoCSIQCg5BbnN3ZXJSZXNwb25zZSLPAQoNTG9naW5SZXNwb25zZRIsCgVldmVudBgBIAEoCzIbLmZsZWV0LmdhdGV3YXkudjEuQXV0aEV2ZW50SAASLgoGcHJvbXB0GAIgASgLMhwuZmxlZXQuZ2F0ZXdheS52MS5BdXRoUHJvbXB0SAASEwoJd2l0aGRyYXduGAMgASgNSAASMgoEZG9uZRgEIAEoCzIiLmZsZWV0LmdhdGV3YXkudjEuU3RvcmVkQ3JlZGVudGlhbEgAEg8KBWxvZ2luGAUgASgJSABCBgoEc3RlcCK4AQoJQXV0aEV2ZW50EioKBGluZm8YASABKAsyGi5mbGVldC5nYXRld2F5LnYxLkF1dGhJbmZvSAASLQoIYXV0aF91cmwYAiABKAsyGS5mbGVldC5nYXRld2F5LnYxLkF1dGhVcmxIABIzCgtkZXZpY2VfY29kZRgDIAEoCzIcLmZsZWV0LmdhdGV3YXkudjEuRGV2aWNlQ29kZUgAEhIKCHByb2dyZXNzGAQgASgJSABCBwoFZXZlbnQiRgoIQXV0aEluZm8SDwoHbWVzc2FnZRgBIAEoCRIpCgVsaW5rcxgCIAMoCzIaLmZsZWV0LmdhdGV3YXkudjEuQXV0aExpbmsiJgoIQXV0aExpbmsSCwoDdXJsGAEgASgJEg0KBWxhYmVsGAIgASgJIiwKB0F1dGhVcmwSCwoDdXJsGAEgASgJEhQKDGluc3RydWN0aW9ucxgCIAEoCSLtAQoKRGV2aWNlQ29kZRIRCgl1c2VyX2NvZGUYASABKAkSGAoQdmVyaWZpY2F0aW9uX3VyaRgCIAEoCRIkChdvcGVuX2Jyb3dzZXJfb25fY29uZmlybRgDIAEoCEgAiAEBEiEKFGNvcHlfY29kZV9vbl9jb25maXJtGAQgASgISAGIAQESGAoQaW50ZXJ2YWxfc2Vjb25kcxgFIAEoDRIaChJleHBpcmVzX2luX3NlY29uZHMYBiABKA1CGgoYX29wZW5fYnJvd3Nlcl9vbl9jb25maXJtQhcKFV9jb3B5X2NvZGVfb25fY29uZmlybSKbAQoKQXV0aFByb21wdBIKCgJpZBgBIAEoDRIqCgRraW5kGAIgASgOMhwuZmxlZXQuZ2F0ZXdheS52MS5Qcm9tcHRLaW5kEg8KB21lc3NhZ2UYAyABKAkSEwoLcGxhY2Vob2xkZXIYBCABKAkSLwoHb3B0aW9ucxgFIAMoCzIeLmZsZWV0LmdhdGV3YXkudjEuUHJvbXB0T3B0aW9uIj4KDFByb21wdE9wdGlvbhIKCgJpZBgBIAEoCRINCgVsYWJlbBgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCSJiChBTdG9yZWRDcmVkZW50aWFsEhAKCHByb3ZpZGVyGAEgASgJEiwKBm1ldGhvZBgCIAEoDjIcLmZsZWV0LmdhdGV3YXkudjEuQXV0aE1ldGhvZBIOCgZwdWJsaWMYAyABKAgiMQoNTG9nb3V0UmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRIOCgZwdWJsaWMYAiABKAgiEAoOTG9nb3V0UmVzcG9uc2UiRgoMVXNhZ2VSZXF1ZXN0EikKBXNpbmNlGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBILCgNhbGwYAiABKAgiOQoNVXNhZ2VSZXNwb25zZRIoCgRkYXlzGAEgAygLMhouZmxlZXQuZ2F0ZXdheS52MS5EYXlVc2FnZSLIAQoIRGF5VXNhZ2USCwoDZGF5GAEgASgJEgwKBHVzZXIYAiABKAkSDQoFbW9kZWwYAyABKAkSEAoIYXR0ZW1wdHMYBCABKA0SDgoGZmFpbGVkGAUgASgNEhQKDGlucHV0X3Rva2VucxgGIAEoBBIVCg1vdXRwdXRfdG9rZW5zGAcgASgEEhkKEWNhY2hlX3JlYWRfdG9rZW5zGAggASgEEhoKEmNhY2hlX3dyaXRlX3Rva2VucxgJIAEoBBIMCgRjb3N0GAogASgBKlkKCkF1dGhNZXRob2QSGwoXQVVUSF9NRVRIT0RfVU5TUEVDSUZJRUQQABIXChNBVVRIX01FVEhPRF9BUElfS0VZEAESFQoRQVVUSF9NRVRIT0RfT0FVVEgQAiqKAQoQQ3JlZGVudGlhbFNvdXJjZRIhCh1DUkVERU5USUFMX1NPVVJDRV9VTlNQRUNJRklFRBAAEhoKFkNSRURFTlRJQUxfU09VUkNFX05PTkUQARIZChVDUkVERU5USUFMX1NPVVJDRV9PV04QAhIcChhDUkVERU5USUFMX1NPVVJDRV9QVUJMSUMQAyqMAQoKUHJvbXB0S2luZBIbChdQUk9NUFRfS0lORF9VTlNQRUNJRklFRBAAEhQKEFBST01QVF9LSU5EX1RFWFQQARIWChJQUk9NUFRfS0lORF9TRUNSRVQQAhIWChJQUk9NUFRfS0lORF9TRUxFQ1QQAxIbChdQUk9NUFRfS0lORF9NQU5VQUxfQ09ERRAEMukDCgZNb2RlbHMSUQoETGlzdBIjLmZsZWV0LmdhdGV3YXkudjEuTGlzdE1vZGVsc1JlcXVlc3QaJC5mbGVldC5nYXRld2F5LnYxLkxpc3RNb2RlbHNSZXNwb25zZRJcCglQcm92aWRlcnMSJi5mbGVldC5nYXRld2F5LnYxLkxpc3RQcm92aWRlcnNSZXF1ZXN0GicuZmxlZXQuZ2F0ZXdheS52MS5MaXN0UHJvdmlkZXJzUmVzcG9uc2USSgoFTG9naW4SHi5mbGVldC5nYXRld2F5LnYxLkxvZ2luUmVxdWVzdBofLmZsZWV0LmdhdGV3YXkudjEuTG9naW5SZXNwb25zZTABEksKBkFuc3dlchIfLmZsZWV0LmdhdGV3YXkudjEuQW5zd2VyUmVxdWVzdBogLmZsZWV0LmdhdGV3YXkudjEuQW5zd2VyUmVzcG9uc2USSwoGTG9nb3V0Eh8uZmxlZXQuZ2F0ZXdheS52MS5Mb2dvdXRSZXF1ZXN0GiAuZmxlZXQuZ2F0ZXdheS52MS5Mb2dvdXRSZXNwb25zZRJICgVVc2FnZRIeLmZsZWV0LmdhdGV3YXkudjEuVXNhZ2VSZXF1ZXN0Gh8uZmxlZXQuZ2F0ZXdheS52MS5Vc2FnZVJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * A model, as the gateway calls it.
@@ -191,44 +193,11 @@ export const ListProvidersResponseSchema: GenMessage<ListProvidersResponse> = /*
   messageDesc(file_fleet_gateway_v1_models, 6);
 
 /**
+ * What to log in to.
+ *
  * @generated from message fleet.gateway.v1.LoginRequest
  */
 export type LoginRequest = Message<"fleet.gateway.v1.LoginRequest"> & {
-  /**
-   * @generated from oneof fleet.gateway.v1.LoginRequest.step
-   */
-  step: {
-    /**
-     * What to log in to, first, and once.
-     *
-     * @generated from field: fleet.gateway.v1.LoginStart start = 1;
-     */
-    value: LoginStart;
-    case: "start";
-  } | {
-    /**
-     * The answer to a prompt the gateway relayed.
-     *
-     * @generated from field: fleet.gateway.v1.PromptAnswer answer = 2;
-     */
-    value: PromptAnswer;
-    case: "answer";
-  } | { case: undefined; value?: undefined };
-};
-
-/**
- * Describes the message fleet.gateway.v1.LoginRequest.
- * Use `create(LoginRequestSchema)` to create a new message.
- */
-export const LoginRequestSchema: GenMessage<LoginRequest> = /*@__PURE__*/
-  messageDesc(file_fleet_gateway_v1_models, 7);
-
-/**
- * What to log in to.
- *
- * @generated from message fleet.gateway.v1.LoginStart
- */
-export type LoginStart = Message<"fleet.gateway.v1.LoginStart"> & {
   /**
    * The provider, by its name.
    *
@@ -252,38 +221,58 @@ export type LoginStart = Message<"fleet.gateway.v1.LoginStart"> & {
 };
 
 /**
- * Describes the message fleet.gateway.v1.LoginStart.
- * Use `create(LoginStartSchema)` to create a new message.
+ * Describes the message fleet.gateway.v1.LoginRequest.
+ * Use `create(LoginRequestSchema)` to create a new message.
  */
-export const LoginStartSchema: GenMessage<LoginStart> = /*@__PURE__*/
-  messageDesc(file_fleet_gateway_v1_models, 8);
+export const LoginRequestSchema: GenMessage<LoginRequest> = /*@__PURE__*/
+  messageDesc(file_fleet_gateway_v1_models, 7);
 
 /**
  * The answer to a prompt.
  *
- * @generated from message fleet.gateway.v1.PromptAnswer
+ * @generated from message fleet.gateway.v1.AnswerRequest
  */
-export type PromptAnswer = Message<"fleet.gateway.v1.PromptAnswer"> & {
+export type AnswerRequest = Message<"fleet.gateway.v1.AnswerRequest"> & {
+  /**
+   * The login's id.
+   *
+   * @generated from field: string login = 1;
+   */
+  login: string;
+
   /**
    * The prompt's id.
    *
-   * @generated from field: uint32 prompt = 1;
+   * @generated from field: uint32 prompt = 2;
    */
   prompt: number;
 
   /**
    * What was entered, or, for a choice, the id of the option chosen.
    *
-   * @generated from field: string value = 2;
+   * @generated from field: string value = 3;
    */
   value: string;
 };
 
 /**
- * Describes the message fleet.gateway.v1.PromptAnswer.
- * Use `create(PromptAnswerSchema)` to create a new message.
+ * Describes the message fleet.gateway.v1.AnswerRequest.
+ * Use `create(AnswerRequestSchema)` to create a new message.
  */
-export const PromptAnswerSchema: GenMessage<PromptAnswer> = /*@__PURE__*/
+export const AnswerRequestSchema: GenMessage<AnswerRequest> = /*@__PURE__*/
+  messageDesc(file_fleet_gateway_v1_models, 8);
+
+/**
+ * @generated from message fleet.gateway.v1.AnswerResponse
+ */
+export type AnswerResponse = Message<"fleet.gateway.v1.AnswerResponse"> & {
+};
+
+/**
+ * Describes the message fleet.gateway.v1.AnswerResponse.
+ * Use `create(AnswerResponseSchema)` to create a new message.
+ */
+export const AnswerResponseSchema: GenMessage<AnswerResponse> = /*@__PURE__*/
   messageDesc(file_fleet_gateway_v1_models, 9);
 
 /**
@@ -327,6 +316,14 @@ export type LoginResponse = Message<"fleet.gateway.v1.LoginResponse"> & {
      */
     value: StoredCredential;
     case: "done";
+  } | {
+    /**
+     * The login's id, first, which its answers name.
+     *
+     * @generated from field: string login = 5;
+     */
+    value: string;
+    case: "login";
   } | { case: undefined; value?: undefined };
 };
 
@@ -662,6 +659,128 @@ export const LogoutResponseSchema: GenMessage<LogoutResponse> = /*@__PURE__*/
   messageDesc(file_fleet_gateway_v1_models, 20);
 
 /**
+ * @generated from message fleet.gateway.v1.UsageRequest
+ */
+export type UsageRequest = Message<"fleet.gateway.v1.UsageRequest"> & {
+  /**
+   * From this time on; from the first there is, without it.
+   *
+   * @generated from field: google.protobuf.Timestamp since = 1;
+   */
+  since?: Timestamp | undefined;
+
+  /**
+   * Every user's, `fleet:users.admin`'s to ask; else the caller's own.
+   *
+   * @generated from field: bool all = 2;
+   */
+  all: boolean;
+};
+
+/**
+ * Describes the message fleet.gateway.v1.UsageRequest.
+ * Use `create(UsageRequestSchema)` to create a new message.
+ */
+export const UsageRequestSchema: GenMessage<UsageRequest> = /*@__PURE__*/
+  messageDesc(file_fleet_gateway_v1_models, 21);
+
+/**
+ * @generated from message fleet.gateway.v1.UsageResponse
+ */
+export type UsageResponse = Message<"fleet.gateway.v1.UsageResponse"> & {
+  /**
+   * The latest day first, then by user, then by model.
+   *
+   * @generated from field: repeated fleet.gateway.v1.DayUsage days = 1;
+   */
+  days: DayUsage[];
+};
+
+/**
+ * Describes the message fleet.gateway.v1.UsageResponse.
+ * Use `create(UsageResponseSchema)` to create a new message.
+ */
+export const UsageResponseSchema: GenMessage<UsageResponse> = /*@__PURE__*/
+  messageDesc(file_fleet_gateway_v1_models, 22);
+
+/**
+ * What a user used of a model in a day. An attempt is one request to the
+ * model's provider: a call that is tried again is several.
+ *
+ * @generated from message fleet.gateway.v1.DayUsage
+ */
+export type DayUsage = Message<"fleet.gateway.v1.DayUsage"> & {
+  /**
+   * The day, UTC, as `2026-12-28`.
+   *
+   * @generated from field: string day = 1;
+   */
+  day: string;
+
+  /**
+   * The user, by its id.
+   *
+   * @generated from field: string user = 2;
+   */
+  user: string;
+
+  /**
+   * The model, `<provider>/<id>`, as `Model.id` is.
+   *
+   * @generated from field: string model = 3;
+   */
+  model: string;
+
+  /**
+   * @generated from field: uint32 attempts = 4;
+   */
+  attempts: number;
+
+  /**
+   * The attempts that failed, of those.
+   *
+   * @generated from field: uint32 failed = 5;
+   */
+  failed: number;
+
+  /**
+   * Tokens, as the provider reports them.
+   *
+   * @generated from field: uint64 input_tokens = 6;
+   */
+  inputTokens: bigint;
+
+  /**
+   * @generated from field: uint64 output_tokens = 7;
+   */
+  outputTokens: bigint;
+
+  /**
+   * @generated from field: uint64 cache_read_tokens = 8;
+   */
+  cacheReadTokens: bigint;
+
+  /**
+   * @generated from field: uint64 cache_write_tokens = 9;
+   */
+  cacheWriteTokens: bigint;
+
+  /**
+   * What they cost at pi-ai's list prices, in US dollars.
+   *
+   * @generated from field: double cost = 10;
+   */
+  cost: number;
+};
+
+/**
+ * Describes the message fleet.gateway.v1.DayUsage.
+ * Use `create(DayUsageSchema)` to create a new message.
+ */
+export const DayUsageSchema: GenMessage<DayUsage> = /*@__PURE__*/
+  messageDesc(file_fleet_gateway_v1_models, 23);
+
+/**
  * How one logs in to a provider.
  *
  * @generated from enum fleet.gateway.v1.AuthMethod
@@ -818,18 +937,28 @@ export const Models: GenService<{
   /**
    * Log in to a provider, with pi-ai's login of it, and keep the credential
    * it gives: the caller's own, or the public one, `fleet:credentials.public`'s
-   * to set. The
-   * first request says what to log in to; the gateway then relays what the
-   * login tells the user and each prompt it asks, which the client answers
-   * by the prompt's id, and ends with the credential stored, or fails as
-   * the login does. Cancelling the call cancels the login.
+   * to set. The first response gives the login's id; those after it relay
+   * what the login tells the user and each prompt it asks, which the client
+   * answers with `Answer`; and the last says the credential stored, or the
+   * call fails as the login does. Cancelling the call cancels the login.
    *
    * @generated from rpc fleet.gateway.v1.Models.Login
    */
   login: {
-    methodKind: "bidi_streaming";
+    methodKind: "server_streaming";
     input: typeof LoginRequestSchema;
     output: typeof LoginResponseSchema;
+  },
+  /**
+   * Answer a prompt of a login of the caller's own, under way: a box answers
+   * none of its owner's. An answer to a prompt the login no longer waits on is not read.
+   *
+   * @generated from rpc fleet.gateway.v1.Models.Answer
+   */
+  answer: {
+    methodKind: "unary";
+    input: typeof AnswerRequestSchema;
+    output: typeof AnswerResponseSchema;
   },
   /**
    * Drop the caller's own credential for a provider, or the public one,
@@ -842,6 +971,18 @@ export const Models: GenService<{
     methodKind: "unary";
     input: typeof LogoutRequestSchema;
     output: typeof LogoutResponseSchema;
+  },
+  /**
+   * What models were used for since a time, by day, user and model: the
+   * caller's own user's, or, for a holder of `fleet:users.admin`, every
+   * user's.
+   *
+   * @generated from rpc fleet.gateway.v1.Models.Usage
+   */
+  usage: {
+    methodKind: "unary";
+    input: typeof UsageRequestSchema;
+    output: typeof UsageResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_fleet_gateway_v1_models, 0);

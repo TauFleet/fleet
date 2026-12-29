@@ -18,7 +18,7 @@ service Services {
   // Upload a service's package: the first request names its digest, each
   // after it carries a part of the package as a tar archive.
   rpc Upload(stream UploadPackageRequest) returns (UploadPackageResponse);
-  // The services registered now, by name.
+  // The services registered now, by name, and, if asked, those away.
   rpc List(ListServicesRequest) returns (ListServicesResponse);
   // Forget a service that is not registered now, and every cap of it that
   // anyone holds: the caller's own, private, by the name, else the public
@@ -83,7 +83,12 @@ message UploadPackageRequest {
 
 message UploadPackageResponse {}
 
-message ListServicesRequest {}
+message ListServicesRequest {
+  // Whether to list those away too: the caller's own private ones and the
+  // public ones that were registered and are not now, as they last were, until
+  // each is forgotten.
+  bool away = 1;
+}
 
 message ListServicesResponse {
   repeated Service services = 1;
@@ -112,6 +117,8 @@ message Service {
   reserved "kind";
   // Its classes of caps.
   repeated CapClass caps = 9;
+  // Whether it is away: not registered now.
+  bool away = 10;
 }
 
 // A command of a service's package, on the PATH in a box that has it.

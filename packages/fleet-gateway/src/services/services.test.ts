@@ -315,3 +315,22 @@ test("each user serves private services of its own, which its boxes reach by nam
     `${alices.id} of alice`,
   ]);
 });
+
+test('a service away is listed as it last was, if asked, until it is back or forgotten', async t => {
+  const {client} = await serving(t);
+  const listed = async (): Promise<Array<[string, boolean]>> => {
+    const {services} = await client.services.list({away: true});
+    const others = services.filter(({env}) => 'ECHO' in env);
+    return others.map(({name, away}) => [name, away]);
+  };
+  const echo = {...(await echoService()), env: {ECHO: '1'}};
+  const registration = await client.serve(echo);
+  assert.deepEqual(await listed(), [['echo', false]]);
+  registration.close();
+  await until(async () => (await listed()).some(([, away]) => away));
+  assert.deepEqual(await listed(), [['echo', true]]);
+  const now = await client.serviceList();
+  assert.ok(now.every(({name}) => name !== 'echo'));
+  await client.services.forget({name: 'echo'});
+  assert.deepEqual(await listed(), []);
+});

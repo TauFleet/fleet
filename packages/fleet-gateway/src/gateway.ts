@@ -1,7 +1,8 @@
 /**
  * The gateway (docs/fleet-gateway/index.md), put together from its parts:
- * boxes, images, services, the gateway's own services, models, users and caps,
- * each in its folder. It opens the database first and closes it last.
+ * boxes, images, services, the gateway's own services, models, users, their
+ * sessions and caps, each in its folder. It opens the database first and closes
+ * it last.
  *
  * The HTTP surface (./http/) asks each part directly, and the gateway itself
  * only for what spans several, such as removing a user.
@@ -24,14 +25,17 @@ import {installationOf} from './installation/installation.ts';
 import {GatewayModels, type ModelsOptions} from './models/models.ts';
 import {OWN_DECLARATIONS, OwnServices} from './own/index.ts';
 import type {Platform} from './platform.ts';
+import {cookieName} from './http/web-session.ts';
 import {liveServices} from './services/live.ts';
 import {type Registration, Registrations} from './services/registrations.ts';
 import {Services} from './services/services.ts';
 import {Specs} from './services/specs.ts';
+import {Sessions} from './sessions/sessions.ts';
 import {Store} from './store/store.ts';
 import {deleteUnused} from './store/unused.ts';
 import {Users} from './users/users.ts';
 import {messageOf} from './util/error.ts';
+import {hashOf} from './util/hash.ts';
 
 /** What the gateway is built on. */
 export interface GatewayDeps {
@@ -58,9 +62,11 @@ interface Parts {
   readonly registrations: Registrations;
   readonly caps: Caps;
   readonly users: Users;
+  readonly sessions: Sessions;
   readonly boxes: Boxes;
   readonly services: Services;
   readonly models: GatewayModels;
+  readonly sessionCookie: string;
 }
 
 /** The gateway, as its HTTP surface asks of it. */
@@ -69,9 +75,12 @@ export class FleetGateway {
   readonly images: Images;
   readonly caps: Caps;
   readonly users: Users;
+  readonly sessions: Sessions;
   readonly boxes: Boxes;
   readonly services: Services;
   readonly models: GatewayModels;
+  /** The name of the cookie a browser says its session in. */
+  readonly sessionCookie: string;
   private readonly db: Database;
   private readonly registrations: Registrations;
   /** Settles once its own image is admitted, or its log says why not. */
@@ -87,9 +96,11 @@ export class FleetGateway {
     this.registrations = parts.registrations;
     this.caps = parts.caps;
     this.users = parts.users;
+    this.sessions = parts.sessions;
     this.boxes = parts.boxes;
     this.services = parts.services;
     this.models = parts.models;
+    this.sessionCookie = parts.sessionCookie;
     this.admitted = this.admitDefault();
   }
 
@@ -148,6 +159,7 @@ export class FleetGateway {
   async close(): Promise<void> {
     await this.admitted;
     await this.boxes.settled();
+    await this.models.usage.settled();
     await this.db.close();
   }
 }
@@ -177,9 +189,12 @@ async function partsOn(db: Database, deps: GatewayDeps): Promise<Parts> {
     registrations,
     caps,
     users: new Users(db, platform),
+    sessions: new Sessions(db, platform),
     boxes,
     services: new Services({...shared, registrations, boxes}),
+    sessionCookie: cookieName(hashOf(deviceId).slice(0, 8)),
     models: new GatewayModels({
+      db,
       dir: paths.models,
       deviceId,
       platform,

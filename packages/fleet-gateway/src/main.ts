@@ -59,8 +59,9 @@ image, admitted as default, is ${DEFAULT_IMAGE} unless given.
 It keeps its home in $FLEET_HOME, or ~/.fleet, and serves its clients on
 fleet.sock there; and, with --listen, on a TCP port too, http://host:port,
 or https://host:port with a certificate and its key, its boxes Docker's,
-since a local one is not isolated from this machine. Every call, on either,
-says a user's token.
+since a local one is not isolated from this machine; the web UI is there, at
+/ui/. Every call, on either, says a user's token, or, from the web UI, the
+session one signed in to there, with a password (\`fleet password\`) or a token.
 
 init, run while no gateway runs in the home, makes the gateway's admin,
 <user>, or this machine's user's name, or, for the admin there is, another
@@ -179,6 +180,7 @@ async function serveUntilInterrupted(
   log(
     `serving on ${clients.join(' and ')}, and to its boxes on ${paths.gatewaySocket}`,
   );
+  if (served.web !== undefined) log(`the web UI is at ${served.web}`);
   if (!driver.isolates) {
     log('its boxes are folders here, which nothing isolates');
   }
@@ -222,7 +224,7 @@ async function tcpOf(
   }
   if (!isLoopback(host)) {
     log(
-      `${address} is plain TCP off this machine's loopback: its calls' tokens cross the network in the clear`,
+      `${address} is plain TCP off this machine's loopback: its calls' tokens and passwords cross the network in the clear`,
     );
   }
   return {address};

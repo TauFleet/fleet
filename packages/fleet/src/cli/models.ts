@@ -1,12 +1,12 @@
 /**
- * `fleet models`: the models one can use, and their providers, logged in to
- * and out of.
+ * `fleet models`: the models one can use, what they were used for, and their
+ * providers, logged in to and out of.
  * @module @sleepymug/fleet/cli/models
  */
 
 import {parseArgs} from 'node:util';
 import type {Fleet} from '../fleet.ts';
-import type {AuthType, ModelInfo, ProviderInfo} from '../models.ts';
+import type {AuthType, DayUsage, ModelInfo, ProviderInfo} from '../models.ts';
 import {
   type Command,
   printJson,
@@ -18,7 +18,15 @@ import {
 } from './command.ts';
 import {terminalInteraction} from './login.ts';
 
-const VERBS: Readonly<Record<string, Command>> = {providers, login, logout};
+const VERBS: Readonly<Record<string, Command>> = {
+  providers,
+  login,
+  logout,
+  usage,
+};
+
+/** How many days `fleet models usage` goes back, unless it says. */
+const USAGE_DAYS = 30;
 
 /** The flag of each way of logging in. */
 const FLAGS: Readonly<Record<AuthType, string>> = {
@@ -161,6 +169,48 @@ async function logout(args: string[]): Promise<void> {
   await withClient(async fleet => {
     await fleet.models.logout(provider, {public: values.public === true});
   });
+}
+
+async function usage(args: string[]): Promise<void> {
+  const {values, positionals} = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      days: {type: 'string'},
+      all: {type: 'boolean'},
+      json: {type: 'boolean'},
+    },
+  });
+  if (positionals.length > 0) {
+    throw new UsageError('models usage takes no arguments');
+  }
+  const days = Number(values.days ?? USAGE_DAYS);
+  if (!Number.isInteger(days) || days < 1) {
+    throw new UsageError('--days takes how many days, 1 or more');
+  }
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  await withClient(async fleet => {
+    const used = await fleet.models.usage({since, all: values.all === true});
+    if (values.json === true) {
+      printJson(used);
+      return;
+    }
+    printTable([
+      ['DAY', 'USER', 'MODEL', 'CALLS', 'IN', 'CACHED', 'OUT', 'COST'],
+      ...used.map(usageRow),
+    ]);
+  });
+}
+
+function usageRow(used: DayUsage): string[] {
+  const counts = [used.attempts, used.input, used.cacheRead, used.output];
+  return [
+    used.day,
+    used.user,
+    used.model,
+    ...counts.map(String),
+    `$${used.cost.toFixed(2)}`,
+  ];
 }
 
 function oneProvider(verb: string, positionals: string[]): string {

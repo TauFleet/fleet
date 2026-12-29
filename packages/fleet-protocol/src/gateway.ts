@@ -1,7 +1,7 @@
 /**
  * The gateway's API, fleet.gateway.v1 (proto/fleet/gateway/v1): `Boxes`,
- * `Images`, `Services`, `Models`, `Caps` and `Users`, which its clients
- * call, harnesses and services' servers;
+ * `Images`, `Services`, `Models`, `Caps`, `Users` and `Sessions`, which its
+ * clients call, harnesses, services' servers and the web UI;
  * `Caller`, which the gateway tells a service each call comes from;
  * `Failure`, why it refused a call.
  * @module @sleepymug/fleet-protocol/gateway
@@ -14,4 +14,5 @@ export * from './gen/fleet/gateway/v1/failure_pb.ts';
 export * from './gen/fleet/gateway/v1/images_pb.ts';
 export * from './gen/fleet/gateway/v1/models_pb.ts';
 export * from './gen/fleet/gateway/v1/services_pb.ts';
+export * from './gen/fleet/gateway/v1/sessions_pb.ts';
 export * from './gen/fleet/gateway/v1/users_pb.ts';

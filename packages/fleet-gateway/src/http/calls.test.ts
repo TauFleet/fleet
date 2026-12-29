@@ -12,7 +12,7 @@ test('a call whose caller goes while who calls is looked up is neither served no
   const log = (message: string): void => {
     logs.push(message);
   };
-  const calls = new Calls(gateway, new Callers(gateway.users, log), log);
+  const calls = new Calls(gateway, new Callers(gateway, log), log);
   for (const said of [token, 'no token of any user']) {
     const req: unknown = {
       url: '/fleet.gateway.v1.Boxes/Create',

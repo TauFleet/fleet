@@ -24,6 +24,7 @@ import type {Caps} from '../caps/caps.ts';
 import type {Space} from '../caps/spaces.ts';
 import type {Database} from '../db/database.ts';
 import {noBox} from '../failure.ts';
+import {OWN_CAPS} from '../own/fleet.ts';
 import type {OwnServices} from '../own/index.ts';
 import type {Platform} from '../platform.ts';
 import type {Principal} from '../users/principal.ts';
@@ -60,6 +61,9 @@ export interface BoxesDeps {
   /** What the boxes' trees are made from. */
   contents: ContentsDeps;
 }
+
+/** Labels that boxes are listed by. */
+type Labels = Readonly<Record<string, string>>;
 
 /** A box, as the gateway keeps it. */
 interface Kept {
@@ -109,11 +113,12 @@ export class Boxes {
   }
 
   /**
-   * Remove box `id`, which `by` must manage. The boxes made for it, and for
+   * Remove box `id`, which `by` must manage, or hold `fleet:boxes.admin` for.
+   * The boxes made for it, and for
    * those, on down, are removed first, the last made first.
    */
   async remove(id: string, by: Principal): Promise<void> {
-    await this.reached(id, by);
+    await this.toEnd(id, by);
     await this.underWay.removing(id, async () => {
       for (const made of await this.deps.db.records.boxes.madeUnder(id)) {
         await this.removeAlone(made);
@@ -144,22 +149,46 @@ export class Boxes {
    * Every box `by` manages, oldest first, or those whose labels hold each of
    * `labels`.
    */
-  async list(
-    labels: Readonly<Record<string, string>>,
-    by: Principal,
-  ): Promise<Box[]> {
+  async list(labels: Labels, by: Principal): Promise<Box[]> {
     const {caps} = this.deps;
     const managed = await caps.managedBy(by);
     const calls = await caps.callsOfBoxes(by.user);
+    return this.labelled(labels)
+      .filter(({record}) => managed.has(record.id))
+      .map(kept => boxMessage(kept, calls.get(kept.record.id) ?? []));
+  }
+
+  /**
+   * Every user's boxes, as {@link list} lists one's own, for `by`, who must
+   * hold `fleet:boxes.admin`; each without its environment, which may hold its
+   * user's secrets.
+   */
+  async listAll(labels: Labels, by: Principal): Promise<Box[]> {
+    const {caps} = this.deps;
+    await caps.need(by, OWN_CAPS.boxes, "listing every user's boxes");
+    const kept = this.labelled(labels);
+    const owners = new Set(kept.map(({record}) => record.owner));
+    const calls = new Map<string, Space[]>();
+    for (const owner of owners) {
+      for (const [box, called] of await caps.callsOfBoxes(owner)) {
+        calls.set(box, called);
+      }
+    }
+    return kept.map(each => {
+      const box = boxMessage(each, calls.get(each.record.id) ?? []);
+      box.env = {};
+      return box;
+    });
+  }
+
+  /** The boxes whose labels hold each of `labels`, oldest first. */
+  private labelled(labels: Labels): Kept[] {
     const asked = Object.entries(labels);
     return [...this.boxes.values()]
-      .filter(
-        ({record}) =>
-          managed.has(record.id) &&
-          asked.every(([key, value]) => record.labels[key] === value),
+      .filter(({record}) =>
+        asked.every(([key, value]) => record.labels[key] === value),
       )
-      .sort((a, b) => compareText(a.record.createdAt, b.record.createdAt))
-      .map(kept => boxMessage(kept, calls.get(kept.record.id) ?? []));
+      .sort((a, b) => compareText(a.record.createdAt, b.record.createdAt));
   }
 
   /** Box `id`, which `by` must manage. */
@@ -171,6 +200,14 @@ export class Boxes {
   async managed(id: string, by: Principal): Promise<ManagedBox> {
     const {managed} = await this.reached(id, by);
     return managed;
+  }
+
+  /**
+   * Stop box `id`, which `by` must manage, or hold `fleet:boxes.admin` for.
+   */
+  async stop(id: string, by: Principal): Promise<void> {
+    const {managed} = await this.toEnd(id, by);
+    await managed.stop();
   }
 
   /** Run a terminal in box `id`, which `by` must manage, and is started. */
@@ -212,6 +249,15 @@ export class Boxes {
   private async reached(id: string, by: Principal): Promise<Kept> {
     await this.deps.caps.needManages(by, {user: by.user, box: id});
     return this.find(id);
+  }
+
+  /**
+   * Box `id`, for `by` to stop or remove: one it manages, or, holding
+   * `fleet:boxes.admin`, any.
+   */
+  private async toEnd(id: string, by: Principal): Promise<Kept> {
+    const isAdmin = await this.deps.caps.holds(by, OWN_CAPS.boxes);
+    return isAdmin ? this.find(id) : await this.reached(id, by);
   }
 
   private find(id: string): Kept {

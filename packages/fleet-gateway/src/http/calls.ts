@@ -1,10 +1,11 @@
 /**
  * The calls the gateway's surface takes. Each call's principal is found first:
- * a client's by its token, a box's by the socket it came on. Then the call is
- * routed by its path (fleet-protocol's wire).
+ * a client's by its token or its session, a box's by the socket it came on.
+ * Then the call is routed by its path (fleet-protocol's wire).
  * @module @sleepymug/fleet-gateway/http/calls
  */
 
+import {TLSSocket} from 'node:tls';
 import {
   Code,
   ConnectError,
@@ -29,18 +30,26 @@ import {capsRoutes} from '../api/caps.ts';
 import {imagesRoutes} from '../api/images.ts';
 import {modelsRoutes} from '../api/models.ts';
 import {servicesRoutes} from '../api/services.ts';
+import {IS_SECURE, sessionsRoutes, SIGN_IN_PATH} from '../api/sessions.ts';
 import {tauRoutes} from '../api/tau.ts';
 import {usersRoutes} from '../api/users.ts';
 import {TERMINAL_BOX, terminalRoutes} from '../api/terminal.ts';
 import {PRINCIPAL, type Principal} from '../users/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
 import {OWN_CAPS} from '../own/fleet.ts';
-import type {Callers} from './callers.ts';
+import {fromElsewhere, type Callers} from './callers.ts';
 import {refusalOf, traceOf} from './failed.ts';
 import {messages, refuseMessages} from './messages.ts';
+import {isFromElsewhere} from './web-session.ts';
 
 /** The path of `Box.Terminal` in a box's API. */
 const TERMINAL_PATH = `/${Box.typeName}/${Box.method.terminal.name}`;
+
+/**
+ * The most bytes a sign-in is read of, the one call anyone may make: a user, a
+ * password or a token.
+ */
+const SIGN_IN_BYTES = 64 * 1024;
 
 /** Where a call of a kind goes. */
 type RouteOf<Kind extends Route['kind']> = Extract<Route, {kind: Kind}>;
@@ -58,6 +67,8 @@ export class Calls {
   private readonly api: Handler;
   /** `Box.Terminal`, of any box. */
   private readonly terminals: Handler;
+  /** `Sessions.SignIn`, for whoever has no token and no session. */
+  private readonly signIn: Handler;
   /** The gateway's own service, `tau`. */
   private readonly tau: Handler;
 
@@ -79,7 +90,14 @@ export class Calls {
         modelsRoutes(gateway)(router);
         capsRoutes(gateway)(router);
         usersRoutes(gateway)(router);
+        sessionsRoutes(gateway)(router);
       },
+    });
+    this.signIn = connectNodeAdapter({
+      interceptors,
+      contextValues,
+      readMaxBytes: SIGN_IN_BYTES,
+      routes: sessionsRoutes(gateway),
     });
     this.terminals = connectNodeAdapter({
       interceptors,
@@ -93,11 +111,18 @@ export class Calls {
     });
   }
 
-  /** A client's call, on the socket, or over TCP, saying a user's token. */
+  /**
+   * A client's call, on the socket, or over TCP, saying a user's token, or a
+   * browser its session; or one that signs in, saying neither.
+   */
   async fromClients(req: Request, res: Response): Promise<void> {
-    await this.serve(req, res, () =>
-      this.callers.find(req.headers.authorization),
-    );
+    if (req.url !== SIGN_IN_PATH) {
+      await this.serve(req, res, () => this.callers.ofCall(req));
+    } else if (isFromElsewhere(req.headers)) {
+      refuse(req, res, fromElsewhere());
+    } else {
+      this.signIn(req, res);
+    }
   }
 
   /** A call on box `id`'s own socket: the box's, whatever token it says. */
@@ -229,16 +254,20 @@ export class Calls {
   private contextOf(req: Request): ContextValues {
     return createContextValues()
       .set(TERMINAL_BOX, this.terminalBoxes.get(req) ?? '')
-      .set(PRINCIPAL, this.principals.get(req));
+      .set(PRINCIPAL, this.principals.get(req))
+      .set(IS_SECURE, req.socket instanceof TLSSocket);
   }
 }
 
 /**
  * Whether a header is withheld from whom a call is carried to: fleet's own,
- * which only the gateway says, and the token the call says, no server's to see.
+ * which only the gateway says, and the token and the session the call says, no
+ * server's to see.
  */
 function isWithheld(name: string): boolean {
-  return name.startsWith('fleet-') || name === 'authorization';
+  return (
+    name.startsWith('fleet-') || name === 'authorization' || name === 'cookie'
+  );
 }
 
 /**

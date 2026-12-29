@@ -5,6 +5,8 @@ allowBuilds:
   '@bufbuild/buf': false
   # The gateway runs a local box's terminals with it.
   node-pty: true
+  # pi-ai's; its script only says which version to depend on.
+  protobufjs: false
 # The framework's own packages, each released beside the others, newer than
 # the release age pnpm waits for.
 minimumReleaseAgeExclude:

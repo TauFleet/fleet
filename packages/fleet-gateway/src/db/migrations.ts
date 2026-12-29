@@ -157,6 +157,43 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX grants_of_holder ON grants (user, box, cap);
   CREATE INDEX grants_of_box ON grants (box);
   `,
+  `
+  CREATE TABLE passwords (
+    user TEXT PRIMARY KEY REFERENCES users (id),
+    hash TEXT NOT NULL,
+    set_at TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE sessions (
+    sha256 TEXT PRIMARY KEY,
+    user TEXT NOT NULL REFERENCES users (id),
+    -- A token removed takes the sessions signed in with it along.
+    token TEXT REFERENCES tokens (sha256) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX sessions_of_user ON sessions (user);
+  CREATE INDEX sessions_of_token ON sessions (token);
+
+  CREATE TABLE usage (
+    at TEXT NOT NULL,
+    user TEXT NOT NULL REFERENCES users (id),
+    -- No reference: what a box used is kept when the box is gone.
+    box TEXT,
+    run TEXT,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    attempt INTEGER NOT NULL CHECK (attempt > 0),
+    ended TEXT NOT NULL,
+    input INTEGER NOT NULL,
+    output INTEGER NOT NULL,
+    cache_read INTEGER NOT NULL,
+    cache_write INTEGER NOT NULL,
+    cost REAL NOT NULL
+  ) STRICT;
+  CREATE INDEX usage_of_user ON usage (user, at);
+  CREATE INDEX usage_by_time ON usage (at);
+  `,
 ];
 
 /**

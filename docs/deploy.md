@@ -157,8 +157,8 @@ The gateway always serves its clients on `fleet.sock` in its home, its
 owner's alone, and its boxes on their own sockets; `--listen` serves its
 clients on a TCP port too, beside the socket, never in its place. A TCP
 port needs the docker driver, whose boxes are isolated from the host, and
-plain `http://` off the loopback is said in its log, its calls' tokens
-crossing the network in the clear; so a port other machines reach is
+plain `http://` off the loopback is said in its log, its calls' tokens and
+passwords crossing the network in the clear; so a port other machines reach is
 `https://`, with a certificate and its key:
 
 ```
@@ -207,6 +207,31 @@ secrets are 0444 unless given `mode: 0400`). A gateway's certificate signed
 by a CA of its own is trusted with `$NODE_EXTRA_CA_CERTS`, the CA's
 certificate's file.
 
+## The web UI
+
+On its TCP port, the gateway serves its web UI too (docs/fleet-web/index.md), at
+`/ui/`, where each user manages what is its own, and the admin the users, the
+images and what every user shares. For a browser on this machine alone, the port
+may be plain, on the loopback:
+
+```yaml
+listen: http://127.0.0.1:7443
+```
+
+One signs in with a password, which it sets first, from its own client:
+
+```
+fleet password
+```
+
+or, with no client, by signing in with its token, and setting one there. A user
+that forgot its own does the same, with a new token from the admin
+(`fleet token create <name> --user <user>`).
+
+A proxy in front of the gateway, as one that ends TLS, must pass on WebSockets,
+and the `Host` it was asked by, or no terminal opens: a browser says of a
+WebSocket only which page opened it, which the gateway holds against `Host`.
+
 ## Users
 
 The admin manages the users from its own client, while the gateway runs
@@ -220,22 +245,14 @@ fleet token create laptop               # one's own, for another machine
 fleet token rm laptop                   # refused from the next call on
 ```
 
-**A user who left.** Remove its tokens first, so that nobody calls as it. The
-user itself cannot be removed while it owns a box, and the admin cannot reach
-another user's boxes. So make a token for the user, remove its boxes with that,
-and then remove the user, which removes the token too:
+**A user who left.** Remove its boxes, since a user is not removed while it owns
+one, then the user, whose tokens and sessions go with it:
 
 ```
-fleet token list --user alice
-fleet token rm --user alice first laptop
-token=$(fleet token create leaving --user alice)
-FLEET_TOKEN=$token fleet box list
-FLEET_TOKEN=$token fleet box rm box-…
+fleet box list --all
+fleet box rm box-…
 fleet user rm alice
 ```
-
-`$FLEET_TOKEN` takes the place of the client config's token; the address stays
-the config's.
 
 **An admin that lost its token.** Stop the gateway, and make another token on
 its machine. `init` does not overwrite a client config that holds a token, so

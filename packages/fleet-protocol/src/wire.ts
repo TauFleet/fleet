@@ -16,6 +16,9 @@
  *   ModelFailure}.
  * - {@link TUNNEL_PATH}: a tunnel, a WebSocket speaking {@link
  *   TUNNEL_PROTOCOL}.
+ * - {@link terminalPath}: a terminal in a box, a WebSocket speaking {@link
+ *   TERMINAL_PROTOCOL}.
+ * - {@link WEB_PATH}: the web UI, on the TCP port alone.
  * @module @sleepymug/fleet-protocol/wire
  */
 
@@ -38,6 +41,17 @@ export const TUNNEL_PATH = '/fleet/tunnel';
 
 /** The WebSocket subprotocol a tunnel speaks: HTTP/2, the dialer serving it. */
 export const TUNNEL_PROTOCOL = 'fleet-tunnel';
+
+/**
+ * The WebSocket subprotocol a terminal speaks, for a browser, which cannot
+ * make the call `fleet.box.v1.Box.Terminal`, a stream both ways: the messages
+ * of that call, each behind its size, a varint, as protobuf delimits them; the
+ * bounds of the WebSocket's own messages mean nothing.
+ */
+export const TERMINAL_PROTOCOL = 'fleet-terminal';
+
+/** Where the web UI is served, on the gateway's TCP port. */
+export const WEB_PATH = '/ui/';
 
 /** What a tunnel serves: a service's calls, or a box's. */
 export type TunnelKind = 'service' | 'box';
@@ -159,6 +173,17 @@ export function servicePath(name: string): string {
 /** Where a box's calls go. */
 export function boxPath(id: string): string {
   return `/boxes/${id}`;
+}
+
+/** Where a terminal in a box is opened, a WebSocket. */
+export function terminalPath(id: string): string {
+  return `${boxPath(id)}/terminal`;
+}
+
+/** The box whose terminal `path` opens; none for another path. */
+export function terminalBoxOf(path: string): string | undefined {
+  const id = /^\/boxes\/([^/]*)\/terminal$/u.exec(path)?.[1];
+  return id !== undefined && BOX_ID.test(id) ? id : undefined;
 }
 
 /**

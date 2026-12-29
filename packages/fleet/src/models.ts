@@ -2,14 +2,14 @@
  * The gateway's models, as a client uses them (docs/fleet-gateway/models.md):
  * `fleet.gateway.v1.Models`, the models the caller can use, the providers,
  * a login relayed to an interaction shaped as pi-ai's, so that a pi-ai
- * caller passes its own, and a logout; and the endpoint a pi-ai pi-messages
- * client calls a model at, the gateway's address, the client's token, and a
- * fetch that reaches the gateway wherever it is (./fetch.ts). No part of
- * pi-ai is in it.
+ * caller passes its own, a logout, and what was used; and the endpoint a pi-ai
+ * pi-messages client calls a model at, the gateway's address, the client's
+ * token, and a fetch that reaches the gateway wherever it is (./fetch.ts). No
+ * part of pi-ai is in it.
  * @module @sleepymug/fleet/models
  */
 
-import {create} from '@bufbuild/protobuf';
+import {timestampFromDate} from '@bufbuild/protobuf/wkt';
 import type {Client} from '@connectrpc/connect';
 import {
   type AuthEvent as AuthEventMessage,
@@ -18,9 +18,8 @@ import {
   type AuthOption,
   type AuthPrompt as AuthPromptMessage,
   CredentialSource,
+  type DayUsage as DayUsageMessage,
   type DeviceCode,
-  type LoginRequest,
-  LoginRequestSchema,
   type LoginResponse,
   type Models,
   PromptKind,
@@ -115,6 +114,26 @@ export interface StoredCredential {
 }
 
 /**
+ * What a user used of a model in a day, UTC: its attempts at the model's
+ * provider, those of them that failed, its tokens, and their cost at pi-ai's
+ * list prices, in US dollars.
+ */
+export interface DayUsage {
+  /** As `2026-12-28`. */
+  readonly day: string;
+  readonly user: string;
+  /** `<provider>/<id>`. */
+  readonly model: string;
+  readonly attempts: number;
+  readonly failed: number;
+  readonly input: number;
+  readonly output: number;
+  readonly cacheRead: number;
+  readonly cacheWrite: number;
+  readonly cost: number;
+}
+
+/**
  * Where a pi-ai pi-messages client calls the gateway's models: `baseUrl`, its
  * models' `baseUrl`, the gateway's origin and `/models`; `apiKey`, the
  * client's token, or, for one without, as in a box, `none`, which pi-ai needs
@@ -190,15 +209,12 @@ export class FleetModels {
     interaction: AuthInteraction,
     {public: isPublic = false}: {public?: boolean} = {},
   ): Promise<StoredCredential> {
-    const relay = new LoginRelay(interaction);
-    relay.requests.push({
-      step: {
-        case: 'start',
-        value: {provider, method: METHODS[method], public: isPublic},
-      },
+    const relay = new LoginRelay(interaction, async (login, prompt, value) => {
+      await this.api.answer({login, prompt, value});
     });
     try {
-      const responses = this.api.login(relay.requests, {signal: relay.signal});
+      const request = {provider, method: METHODS[method], public: isPublic};
+      const responses = this.api.login(request, {signal: relay.signal});
       for await (const {step} of responses) {
         const stored = relay.take(step);
         if (stored !== undefined) return stored;
@@ -221,12 +237,48 @@ export class FleetModels {
   ): Promise<void> {
     await this.api.logout({provider, public: isPublic});
   }
+
+  /**
+   * What was used from `since` on, or ever, by day, the latest first, by the
+   * caller's own user, or, `all`, by every user, a holder's of
+   * `fleet:users.admin` to ask.
+   */
+  async usage({
+    since,
+    all = false,
+  }: {since?: Date; all?: boolean} = {}): Promise<DayUsage[]> {
+    const {days} = await this.api.usage({
+      since: since === undefined ? undefined : timestampFromDate(since),
+      all,
+    });
+    return days.map(usageOf);
+  }
 }
+
+function usageOf(used: DayUsageMessage): DayUsage {
+  return {
+    day: used.day,
+    user: used.user,
+    model: used.model,
+    attempts: used.attempts,
+    failed: used.failed,
+    input: Number(used.inputTokens),
+    output: Number(used.outputTokens),
+    cacheRead: Number(used.cacheReadTokens),
+    cacheWrite: Number(used.cacheWriteTokens),
+    cost: used.cost,
+  };
+}
+
+/** Sends the gateway the answer to a login's prompt, both by their ids. */
+type SendAnswer = (
+  login: string,
+  prompt: number,
+  value: string,
+) => Promise<void>;
 
 /** A login going on: its steps put to `interaction`, its answers sent back. */
 class LoginRelay {
-  /** What the gateway is sent. */
-  readonly requests = new Requests();
   /** Aborted once the user, or a prompt that failed, gives the login up. */
   readonly signal: AbortSignal;
   /** Why the client gave the login up, if it did. */
@@ -235,7 +287,13 @@ class LoginRelay {
   /** Each prompt waited on, by its id: what withdraws it. */
   private readonly waiting = new Map<number, AbortController>();
 
-  constructor(private readonly interaction: AuthInteraction) {
+  /** The login's id, which the gateway says first. */
+  private login = '';
+
+  constructor(
+    private readonly interaction: AuthInteraction,
+    private readonly send: SendAnswer,
+  ) {
     this.signal =
       interaction.signal === undefined
         ? this.call.signal
@@ -245,6 +303,9 @@ class LoginRelay {
   /** Take the login's next step; the last gives the credential stored. */
   take(step: LoginResponse['step']): StoredCredential | undefined {
     switch (step.case) {
+      case 'login':
+        this.login = step.value;
+        return undefined;
       case 'event': {
         const event = eventOf(step.value);
         if (event !== undefined) this.interaction.notify(event);
@@ -271,12 +332,11 @@ class LoginRelay {
     }
   }
 
-  /** Withdraw the prompts still waited on, and end the requests. */
+  /** Withdraw the prompts still waited on. */
   end(): void {
     for (const withdraw of this.waiting.values()) {
       withdraw.abort(new Error('the login ended'));
     }
-    this.requests.end();
   }
 
   /** Ask what `prompt` does; its answer is sent once it comes. */
@@ -284,17 +344,17 @@ class LoginRelay {
     const {id} = prompt;
     const withdraw = new AbortController();
     this.waiting.set(id, withdraw);
+    const fail = (error: unknown): void => {
+      this.failed = {error};
+      this.call.abort(error);
+    };
     this.interaction.prompt(promptOf(prompt, withdraw.signal)).then(
       value => {
         if (!this.waiting.delete(id)) return;
-        this.requests.push({
-          step: {case: 'answer', value: {prompt: id, value}},
-        });
+        this.send(this.login, id, value).catch(fail);
       },
       (error: unknown) => {
-        if (!this.waiting.delete(id)) return;
-        this.failed = {error};
-        this.call.abort(error);
+        if (this.waiting.delete(id)) fail(error);
       },
     );
   }
@@ -402,41 +462,4 @@ function deviceCodeOf(code: DeviceCode): AuthEvent {
     event.expiresInSeconds = code.expiresInSeconds;
   }
   return event;
-}
-
-/** A login's requests, sent as they are pushed, until they end. */
-class Requests implements AsyncIterable<LoginRequest> {
-  private readonly queue: LoginRequest[] = [];
-  private wake: (() => void) | undefined;
-  private ended = false;
-
-  push(request: Parameters<typeof create<typeof LoginRequestSchema>>[1]): void {
-    this.queue.push(create(LoginRequestSchema, request));
-    this.notify();
-  }
-
-  end(): void {
-    this.ended = true;
-    this.notify();
-  }
-
-  async *[Symbol.asyncIterator](): AsyncGenerator<LoginRequest> {
-    for (;;) {
-      const request = this.queue.shift();
-      if (request !== undefined) {
-        yield request;
-        continue;
-      }
-      if (this.ended) return;
-      await new Promise<void>(resolve => {
-        this.wake = resolve;
-      });
-    }
-  }
-
-  private notify(): void {
-    const wake = this.wake;
-    this.wake = undefined;
-    wake?.();
-  }
 }

@@ -26,17 +26,19 @@ package fleet.gateway.v1;
 // revoking any cap of its.
 service Caps {
   // The caps a holder holds, by name, with what each lets it do: the
-  // caller's own, or a box's it manages, one it does not refused as a box
-  // not known, NO_BOX.
+  // caller's own, a box's it manages, one it does not refused as a box not
+  // known, NO_BOX, or, for a holder of `fleet:users.admin`, any user's.
   rpc List(ListCapsRequest) returns (ListCapsResponse);
   // Grant a holder a cap: a box the caller manages, a cap the caller holds;
-  // or, by a cap's service's server, any holder of the users it serves, an
+  // a user, for a holder of `fleet:users.admin`, likewise; or, by a cap's
+  // service's server, any holder of the users it serves, an
   // instance only to the instance's user's. Granting a service's `call`
   // gives a box the service's client from its next start on.
   rpc Grant(GrantCapRequest) returns (GrantCapResponse);
-  // Revoke a cap of a holder's: a box the caller manages; or, by a cap's
-  // service's server, any holder of the users it serves. The boxes it made
-  // keep theirs.
+  // Revoke a cap of a holder's: a box the caller manages; a user, for a
+  // holder of `fleet:users.admin`, but the admin, whose caps go with being
+  // it; or, by a cap's service's server, any holder of the users it serves.
+  // The boxes it made keep theirs.
   rpc Revoke(RevokeCapRequest) returns (RevokeCapResponse);
   // Create an instance of a parameterized class, by its service's server
   // alone, of the service it serves by the name, its own private one, else

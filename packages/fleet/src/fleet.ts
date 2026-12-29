@@ -27,6 +27,7 @@ import {
   Models,
   type Service,
   Services,
+  Sessions,
   Users,
 } from '@sleepymug/fleet-protocol/gateway';
 import {MODELS_PATH, servicePath} from '@sleepymug/fleet-protocol/wire';
@@ -109,6 +110,11 @@ export class Fleet {
    */
   readonly users: Client<typeof Users>;
   /**
+   * Who the client's user is, and its password, which it signs in to the web UI
+   * with, as the gateway's API has them.
+   */
+  readonly sessions: Client<typeof Sessions>;
+  /**
    * The gateway's models: those the caller can use, the providers, logging in
    * and out of them, and where a pi-ai pi-messages client calls them.
    */
@@ -128,6 +134,7 @@ export class Fleet {
     this.images = createClient(Images, transport);
     this.caps = createClient(Caps, transport);
     this.users = createClient(Users, transport);
+    this.sessions = createClient(Sessions, transport);
     this.models = new FleetModels(createClient(Models, transport), {
       baseUrl: `${upstream.authority}${MODELS_PATH}`,
       // pi-ai says a key on every call; a client without a token, as in a

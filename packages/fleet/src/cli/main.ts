@@ -5,8 +5,8 @@
  * start, stop and remove boxes, run programs and shells in them, list the
  * caps held, and grant and revoke a box's, check, admit, list and forget the
  * images boxes run, list and forget the services, list the models and
- * providers, logging in to and out of them, and manage the users and their
- * tokens.
+ * providers, logging in to and out of them, and what was used, and manage the
+ * users, their tokens and one's own password.
  * @module @sleepymug/fleet/cli/main
  */
 
@@ -22,6 +22,7 @@ import {loginTo} from './gateway-login.ts';
 import {image} from './image.ts';
 import {terminalInteraction} from './login.ts';
 import {models} from './models.ts';
+import {password} from './password.ts';
 import {service} from './service.ts';
 import {token} from './token.ts';
 import {user} from './user.ts';
@@ -34,8 +35,10 @@ Commands:
                                 socket's path, saying a user's token, read
                                 from stdin, unshown on a terminal; once it
                                 answers, write both to the config
-  box list [--json]             list the boxes: id, state, image, owner,
-                                parent, services, labels
+  box list [--all] [--json]     list the boxes one manages, or, --all, every
+                                user's, for a holder of fleet:boxes.admin,
+                                who stops and removes any too: id, state,
+                                image, owner, parent, services, labels
   box create [--image <name>] [--label <key>=<value>]... [--env <name>=<value>]...
              [--for <box>] [--grant <cap>]... [--revoke <cap>]...
                                 make a box, stopped, for a box one manages, or
@@ -52,16 +55,24 @@ Commands:
   box sh <box> [-- <program> [<arg>...]]
                                 a terminal in a box, started first if it is
                                 not, its shell by default
-  caps [--box <box>] [--json]   list the caps one holds, or a box one manages
-                                does: cap, what it lets its holder do, and
+  caps [--box <box> | --user <user>] [--json]
+                                list the caps one holds, or a box one manages
+                                does, or, for a holder of fleet:users.admin, a
+                                user: cap, what it lets its holder do, and
                                 whether its service is not registered now, the
                                 cap counting for nothing until it is
   caps grant <box> <cap>...     grant caps one holds to a box one manages; a
                                 service's call gives it the client from its
                                 next start
   caps revoke <box> <cap>...    revoke caps of a box one manages
-  service list [--json]         list the services, one's own and the public:
-                                name, mode, commands, what each is
+  caps grant --user <user> <cap>...
+  caps revoke --user <user> <cap>...
+                                likewise a user's, for a holder of
+                                fleet:users.admin
+  service list [--away] [--json]
+                                list the services, one's own and the public,
+                                with those away, if asked: name, mode,
+                                commands, what each is
   service forget <name>...      forget services whose servers are gone for
                                 good, one's own by the name, else the public
                                 one, for a holder of fleet:services.public:
@@ -88,6 +99,12 @@ Commands:
   models logout <provider> [--public]
                                 drop one's own credential for a provider, or
                                 the public one
+  models usage [--days <n>] [--all] [--json]
+                                what one used in the last 30 days, or n, or,
+                                --all, every user did, for a holder of
+                                fleet:users.admin, by day and model: calls,
+                                tokens in, read from the cache and out, and
+                                their cost at list prices
   user list [--json]            list the users: id, whether each is the admin,
                                 or removed, when it was added; this and what
                                 else is of users is for a holder of
@@ -108,6 +125,9 @@ Commands:
                                 said this once
   token rm <name>... [--user <user>]
                                 remove tokens, refused from the next call on
+  password                      set one's own password, which one signs in to
+                                the gateway's web UI with, read from stdin,
+                                unshown on a terminal
 
 The other commands reach the gateway, which fleet-gateway runs, at $FLEET_ADDRESS,
 a socket's path or a URL, http://host:port or https://host:port, saying a
@@ -125,6 +145,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   image,
   user,
   token,
+  password,
 };
 
 /** `fleet login`: the client's config made to reach a gateway. */

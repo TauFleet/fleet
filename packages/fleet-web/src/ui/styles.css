@@ -1,0 +1,325 @@
+/* Plain on purpose: the system's font and colors, light or dark. */
+
+:root {
+  color-scheme: light dark;
+  --text: light-dark(#1b1f24, #e6e8eb);
+  --quiet: light-dark(#59626d, #9aa4af);
+  --back: light-dark(#ffffff, #16191d);
+  --raised: light-dark(#f5f6f8, #1f2328);
+  --line: light-dark(#d5d9de, #363c43);
+  --accent: light-dark(#0b5cad, #7cb7f5);
+  --on-accent: light-dark(#ffffff, #10151b);
+  --good: light-dark(#17692f, #74d08c);
+  --busy: light-dark(#7a4d00, #e8b75a);
+  --bad: light-dark(#b3261e, #ff9c94);
+  font: 15px/1.5 system-ui, sans-serif;
+  color: var(--text);
+  background: var(--back);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+code,
+pre {
+  font: 0.9em/1.45 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  margin: 0.5rem 0;
+  white-space: pre-wrap;
+}
+
+h1,
+h2 {
+  margin: 0;
+  font-size: 1.4rem;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  font-size: 1.1rem;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  align-items: center;
+  padding: 0.6rem 1.5rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--raised);
+}
+
+nav a {
+  color: inherit;
+  text-decoration: none;
+  padding: 0.2rem 0;
+  border-bottom: 2px solid transparent;
+}
+
+nav a.active {
+  border-color: var(--accent);
+}
+
+nav .who {
+  display: flex;
+  gap: 1rem;
+  margin-left: auto;
+}
+
+main {
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+section {
+  margin-top: 2rem;
+}
+
+.page-header,
+.section-header,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+}
+
+.page-header,
+.section-header {
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.quiet {
+  color: var(--quiet);
+}
+
+.note {
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+}
+
+.note.error {
+  color: var(--bad);
+  border-color: currentcolor;
+}
+
+.secret code {
+  display: block;
+  margin: 0.5rem 0;
+}
+
+/* Tables. */
+
+.table {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.45rem 0.9rem 0.45rem 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+
+/* A name in a table keeps whole while the text beside it wraps. */
+td code {
+  overflow-wrap: break-word;
+}
+
+th {
+  color: var(--quiet);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+td .action,
+td button {
+  margin-right: 0.4rem;
+}
+
+/* Facts. */
+
+.facts {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.facts div {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+}
+
+.facts dt {
+  color: var(--quiet);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.pairs,
+.events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.events li {
+  border-bottom: 1px solid var(--line);
+  padding: 0.25rem 0;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  font-size: 0.85em;
+  color: var(--quiet);
+}
+
+.badge.good {
+  color: var(--good);
+}
+
+.badge.busy {
+  color: var(--busy);
+}
+
+.badge.bad {
+  color: var(--bad);
+}
+
+/* What is pressed and typed into. */
+
+button,
+.button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--back);
+}
+
+button,
+.button {
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+button:hover,
+.button:hover {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+button.primary {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+button.danger {
+  color: var(--bad);
+}
+
+button.link {
+  padding: 0;
+  border: 0;
+  color: var(--accent);
+  background: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+form {
+  display: grid;
+  gap: 0.9rem;
+  justify-items: start;
+  max-width: 34rem;
+  margin-top: 1rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+}
+
+.field p {
+  margin: 0;
+  font-size: 0.9em;
+}
+
+dialog {
+  width: min(34rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  color: inherit;
+  background: var(--back);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+dialog > .actions {
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+.terminal {
+  height: calc(100vh - 12rem);
+  min-height: 16rem;
+  overflow: hidden;
+  background: #000000;
+  border-radius: 6px;
+}
+
+/* On the screen itself, whose size is worked out without it. */
+.terminal .xterm {
+  height: 100%;
+  padding: 0.5rem;
+}

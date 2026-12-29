@@ -5,8 +5,7 @@
  * @module @sleepymug/fleet-gateway/http/tunnels
  */
 
-import type {ConnectError} from '@connectrpc/connect';
-import {Code} from '@connectrpc/connect';
+import {Code, type ConnectError} from '@connectrpc/connect';
 import {Reason} from '@sleepymug/fleet-protocol/gateway';
 import type {TunnelRequest} from '@sleepymug/fleet-protocol/net';
 import {
@@ -22,7 +21,7 @@ import type {FleetGateway} from '../gateway.ts';
 import type {NamedService} from '../services/services.ts';
 import {hashOf} from '../util/hash.ts';
 import type {Callers} from './callers.ts';
-import {refusalOf} from './failed.ts';
+import {refusalOf, statusOf} from './failed.ts';
 
 /** Takes, or refuses, each tunnel asked for. */
 export class Tunnels {
@@ -48,7 +47,7 @@ export class Tunnels {
     const {authorization} = request.headers;
     const service = namedBy(request);
     try {
-      const {user} = await this.callers.find(authorization);
+      const {user} = await this.callers.ofToken(authorization);
       const opener = {user, tokenHash: hashOf(tokenOf(authorization))};
       await this.gateway.services.register(service, opener, () =>
         request.accept(TUNNEL_PROTOCOL),
@@ -130,34 +129,4 @@ function isTunnel(request: TunnelRequest, kind: TunnelKind): boolean {
     request.headers[HEADERS.tunnel] === kind &&
     request.protocols.includes(TUNNEL_PROTOCOL)
   );
-}
-
-/** The HTTP status of a refused tunnel, by its error's code. */
-function statusOf(code: Code): number {
-  switch (code) {
-    case Code.InvalidArgument:
-    case Code.OutOfRange:
-      return 400;
-    case Code.Unauthenticated:
-      return 401;
-    case Code.PermissionDenied:
-      return 403;
-    case Code.NotFound:
-      return 404;
-    case Code.AlreadyExists:
-    case Code.Aborted:
-      return 409;
-    case Code.FailedPrecondition:
-      return 412;
-    case Code.ResourceExhausted:
-      return 429;
-    case Code.Unimplemented:
-      return 501;
-    case Code.Unavailable:
-      return 503;
-    case Code.DeadlineExceeded:
-      return 504;
-    default:
-      return 500;
-  }
 }

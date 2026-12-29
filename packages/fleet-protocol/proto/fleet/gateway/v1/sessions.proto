@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package fleet.gateway.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// A person's way in, as from the web UI: a session, which a browser keeps as a
+// cookie, HttpOnly, that the gateway sets as it signs in and drops as it signs
+// out. A call that comes with it, and with no token, is its user's, as one
+// that says a token of that user's is. A program says a token instead
+// (users.proto). A session is a client's alone, not a box's.
+service Sessions {
+  // Sign in, and get the cookie. This alone is called with no token and no
+  // session. What is wrong of the user and its password is not said.
+  rpc SignIn(SignInRequest) returns (SignInResponse);
+  // Drop the session the call comes with, if any, and the cookie.
+  rpc SignOut(SignOutRequest) returns (SignOutResponse);
+  // Whose the call is.
+  rpc WhoAmI(WhoAmIRequest) returns (WhoAmIResponse);
+  // Set the password of the caller's own user, in place of the one it has. Its
+  // sessions end, but the one the call comes with. Its tokens stay.
+  rpc SetPassword(SetPasswordRequest) returns (SetPasswordResponse);
+}
+
+message SignInRequest {
+  oneof with {
+    // A user and its password.
+    PasswordSignIn password = 1;
+    // A token of a user's, as one that has no password yet signs in with the
+    // token it was given. The session goes when the token is removed.
+    string token = 2;
+  }
+}
+
+message PasswordSignIn {
+  // The user, by its id.
+  string user = 1;
+  string password = 2;
+}
+
+message SignInResponse {
+  // Whose the session is, by its id.
+  string user = 1;
+  // When the session ends.
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message SignOutRequest {}
+
+message SignOutResponse {}
+
+message WhoAmIRequest {}
+
+message WhoAmIResponse {
+  // The user, by its id.
+  string user = 1;
+  // Whether it is the gateway's admin.
+  bool admin = 2;
+  // Whether it has a password to sign in with.
+  bool has_password = 3;
+}
+
+message SetPasswordRequest {
+  // At least 8 characters.
+  string password = 1;
+}
+
+message SetPasswordResponse {}

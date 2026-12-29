@@ -26,3 +26,33 @@ export function refusalOf(
   log(`${what} failed: ${traceOf(error)}`);
   return new ConnectError('fleet: the gateway failed', Code.Internal);
 }
+
+/** The HTTP status of a refused WebSocket, by its error's code. */
+export function statusOf(code: Code): number {
+  switch (code) {
+    case Code.InvalidArgument:
+    case Code.OutOfRange:
+      return 400;
+    case Code.Unauthenticated:
+      return 401;
+    case Code.PermissionDenied:
+      return 403;
+    case Code.NotFound:
+      return 404;
+    case Code.AlreadyExists:
+    case Code.Aborted:
+      return 409;
+    case Code.FailedPrecondition:
+      return 412;
+    case Code.ResourceExhausted:
+      return 429;
+    case Code.Unimplemented:
+      return 501;
+    case Code.Unavailable:
+      return 503;
+    case Code.DeadlineExceeded:
+      return 504;
+    default:
+      return 500;
+  }
+}

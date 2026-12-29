@@ -2,7 +2,8 @@
  * fleet.gateway.v1's `Boxes`, served from the gateway's boxes: each call as the
  * gateway does it (../boxes/boxes.ts), a watch as long as its call lasts; a box
  * made stamped with its caller's user, for its maker, and each other reached
- * by those that manage it, holding its `fleet:box/<id>` (../caps/caps.ts).
+ * by those that manage it, holding its `fleet:box/<id>` (../caps/caps.ts), but
+ * that a holder of `fleet:boxes.admin` lists, stops and removes any.
  * @module @sleepymug/fleet-gateway/api/boxes
  */
 
@@ -24,9 +25,12 @@ export function boxesRoutes(
   return router =>
     router.service(Boxes, {
       create: (req, ctx) => gateway.boxes.create(req, principalOf(ctx)),
-      list: async (req, ctx) => ({
-        boxes: await gateway.boxes.list(req.labels, principalOf(ctx)),
-      }),
+      list: async ({labels, all}, ctx) => {
+        const {boxes} = gateway;
+        const by = principalOf(ctx);
+        const listed = all ? boxes.listAll(labels, by) : boxes.list(labels, by);
+        return {boxes: await listed};
+      },
       get: (req, ctx) => gateway.boxes.get(req.box, principalOf(ctx)),
       start: async (req, ctx) => {
         const box = await gateway.boxes.managed(req.box, principalOf(ctx));
@@ -34,8 +38,7 @@ export function boxesRoutes(
         return {};
       },
       stop: async (req, ctx) => {
-        const box = await gateway.boxes.managed(req.box, principalOf(ctx));
-        await box.stop();
+        await gateway.boxes.stop(req.box, principalOf(ctx));
         return {};
       },
       remove: async (req, ctx) => {

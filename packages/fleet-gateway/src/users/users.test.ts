@@ -5,6 +5,7 @@ import {dirname, join} from 'node:path';
 import {test, type TestContext} from 'node:test';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {Fleet, type FleetBox} from '@sleepymug/fleet';
+import {BoxState} from '@sleepymug/fleet-protocol/gateway';
 import {echoService, until} from '../test.util.ts';
 import {ADMIN, TestGateway, type TestBox} from '../testing.ts';
 
@@ -188,6 +189,7 @@ test("the admin is moved with its caps, which the one before loses, with its box
       ],
     );
     assert.deepEqual(await capsOf(bob), [
+      'fleet:boxes.admin',
       'fleet:call',
       'fleet:credentials.public',
       'fleet:images.admin',
@@ -207,4 +209,72 @@ test("the admin is moved with its caps, which the one before loses, with its box
   await gateway.restart();
   await check();
   assert.deepEqual(await box.info(), before);
+});
+
+test("the admin lists, stops and removes a user's box, told none of its environment, but does not reach into it", async t => {
+  const gateway = await opened(t);
+  const alice = await gateway.client('alice');
+  const box = await alice.create({env: {KEY: 'secret'}, labels: {a: 'b'}});
+  await box.start();
+  const {boxes} = gateway.fleet;
+
+  assert.deepEqual((await boxes.list({})).boxes, []);
+  const {boxes: every} = await boxes.list({all: true});
+  assert.deepEqual(
+    every.map(({id, owner, env, labels}) => ({id, owner, env, labels})),
+    [{id: box.id, owner: 'alice', env: {}, labels: {a: 'b'}}],
+  );
+  await assert.rejects(
+    gateway.fleet.box(box.id).output(['true']),
+    refusal(Code.NotFound, /no box/u),
+  );
+  await boxes.stop({box: box.id});
+  assert.equal((await box.info()).state, BoxState.STOPPED);
+  await boxes.remove({box: box.id});
+  assert.deepEqual(await alice.list(), []);
+});
+
+test("the admin grants a user a cap it holds, lists the user's, and revokes it, but not one of the admin's own", async t => {
+  const gateway = await opened(t);
+  const alice = await gateway.client('alice');
+  const {caps} = gateway.fleet;
+  const holder = {of: {case: 'user' as const, value: 'alice'}};
+  const cap = 'fleet:images.admin';
+
+  await caps.grant({holder, cap});
+  const {caps: held} = await caps.list({holder});
+  assert.deepEqual(
+    held.map(each => each.cap),
+    ['fleet:call', cap, 'tau:call'],
+  );
+  assert.deepEqual(
+    held.map(each => each.cap),
+    await capsOf(alice),
+  );
+  await assert.rejects(
+    alice.caps.grant({holder, cap: 'fleet:users.admin'}),
+    refusal(Code.PermissionDenied, /needs fleet:users\.admin/u),
+  );
+  await caps.revoke({holder, cap});
+  assert.deepEqual(await capsOf(alice), ['fleet:call', 'tau:call']);
+
+  const admin = {of: {case: 'user' as const, value: ADMIN}};
+  await assert.rejects(
+    caps.revoke({holder: admin, cap: 'fleet:users.admin'}),
+    refusal(Code.FailedPrecondition, /caps go with being it/u),
+  );
+});
+
+test("a cap the admin names for a user is of the service the user reaches, not of the admin's own by the name", async t => {
+  const gateway = await opened(t);
+  const alice = await gateway.client('alice');
+  const echo = await echoService();
+  await gateway.fleet.serve({...echo, public: true});
+  await gateway.fleet.serve(echo);
+  const holder = {of: {case: 'user' as const, value: 'alice'}};
+  assert.ok((await capsOf(alice)).includes('echo:call'));
+  await gateway.fleet.caps.revoke({holder, cap: 'echo:call'});
+  assert.ok(!(await capsOf(alice)).includes('echo:call'));
+  await gateway.fleet.caps.grant({holder, cap: 'echo:call'});
+  assert.ok((await capsOf(alice)).includes('echo:call'));
 });

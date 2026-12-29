@@ -42,15 +42,28 @@ export function positionalsOf(args: string[]): string[] {
 
 /** Whether `command`, a list that takes `--json` alone, is to be JSON. */
 export function wantsJson(command: string, args: string[]): boolean {
+  return listFlags(command, args).json;
+}
+
+/** Whether `command`, a list, is given `--json`, and each of `names`. */
+export function listFlags<Name extends string>(
+  command: string,
+  args: string[],
+  ...names: Name[]
+): Record<Name | 'json', boolean> {
+  const flags = ['json', ...names] as const;
   const {values, positionals} = parseArgs({
     args,
     allowPositionals: true,
-    options: {json: {type: 'boolean'}},
+    options: Object.fromEntries(
+      flags.map(flag => [flag, {type: 'boolean'} as const]),
+    ),
   });
   if (positionals.length > 0) {
     throw new UsageError(`${command} takes no arguments`);
   }
-  return values.json === true;
+  const given = flags.map(flag => [flag, values[flag] === true]);
+  return Object.fromEntries(given) as Record<Name | 'json', boolean>;
 }
 
 /** Run `use` with a client, closing it after. */

@@ -6,7 +6,8 @@ Each cap is a service's, one of the **classes** its spec declares, the
 gateway's own services, `fleet` and `tau`, among them; the gateway checks
 those of its own and a service's `call`, and tells a service what its caller
 holds of the rest, which the service checks itself. Users are kept apart
-first: no cap reaches another user's boxes or private services.
+first: no cap reaches into another user's boxes, or its private services; the
+admin's `fleet:boxes.admin` lists its boxes, stops and removes them, and no more.
 
 ## Provides
 
@@ -26,10 +27,11 @@ which its server gives as it registers.
 |---|---|---|---|
 | `fleet:call` | the gateway | ✓ ✓ ✗ | Call the gateway's API, its models, and the box API and terminals of the boxes it manages; in a box, the fleet SDK and the command `fleet` (docs/fleet-gateway/fleet.md). |
 | `fleet:box/<id>` | the gateway | to the line of the box's maker, as the box is made | Manage box `<id>`: get, list, watch, start, stop and remove it, call its API and terminals, and grant it caps and revoke them. |
+| `fleet:boxes.admin` | the gateway | ✓ ✗ ✗ | List, stop and remove every user's boxes. |
 | `fleet:images.admin` | the gateway | ✓ ✗ ✗ | Check, admit and forget images. |
 | `fleet:services.public` | the gateway | ✓ ✗ ✗ | Serve a public service. |
 | `fleet:credentials.public` | the gateway | ✓ ✗ ✗ | Set and drop the public credentials (docs/fleet-gateway/models.md). |
-| `fleet:users.admin` | the gateway | ✓ ✗ ✗ | List, add and remove users, make one the admin, and list, make and remove any user's tokens (docs/fleet-gateway/index.md#users). |
+| `fleet:users.admin` | the gateway | ✓ ✗ ✗ | List, add and remove users, make one the admin; list, make and remove any user's tokens; list, grant and revoke any user's caps, but the admin's; and read every user's usage of the models (docs/fleet-gateway/index.md#users). |
 | `tau:call` | the gateway | ✓ ✓ ✓ | Call agents through the gateway's `tau`, those of the tau backends whose `call` it holds; in a box, tau's command and SDK (docs/fleet-gateway/tau.md). |
 | `<service>:call` | every spec; the fleet SDK's `DEFAULT_CALL` unless its definition says another | ✓ ✓ ✓ by default | Call the service, at `/services/<name>/`; in a box, its client, its package and its commands. |
 | `<service>:<class>` | the service's spec | as it says | What the service says, which it checks. |
@@ -82,6 +84,7 @@ Who changes what is held:
 | Who | May |
 |---|---|
 | A box's manager, holding its `fleet:box/<id>`, its user among them | Grant it a cap the manager holds; revoke any of its; list what it holds. |
+| A holder of `fleet:users.admin` | Grant a user a cap the holder holds; revoke any of a user's, but the admin's, whose caps go with being it; list what a user holds. |
 | A service's server, a client of the user whose registration it is | Create and destroy the instances of the service it serves, its own private one by the name, else the public one it serves; grant and revoke that service's caps, of any holder of the users it serves, its own for a private service, every user's for a public one, an instance only to holders of the instance's user. |
 | A user | List its own caps, and those of the boxes it manages. |
 | No one | Change a user's caps but its services' servers, or the gateway, as above. |

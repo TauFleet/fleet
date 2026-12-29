@@ -5,6 +5,8 @@
 // isolatedDeclarations types what a module exports.
 import gts from 'gts';
 import jsdoc from 'eslint-plugin-jsdoc';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
+import reactHooks from 'eslint-plugin-react-hooks';
 import {defineConfig, globalIgnores} from 'eslint/config';
 import globals from 'globals';
 import sonarjs from 'eslint-plugin-sonarjs';
@@ -98,8 +100,34 @@ const READABLE = {
   'unicorn/no-await-expression-member': 'error',
 };
 
+/**
+ * The web UI's folders, each with the modules of the UI it may not import: a
+ * feature knows no other feature, which the app alone puts together, and what
+ * the features share knows none of them.
+ */
+const WEB_FOLDERS = {
+  'features/*': {
+    regex: String.raw`^\.\./(?!\.\./)|^\.\./\.\./(app|features)/`,
+    message: 'A feature knows no other: the app puts them together.',
+  },
+  api: {
+    regex: String.raw`^\.\./(app|features|ui)/`,
+    message: 'What calls the gateway knows nothing of what is shown.',
+  },
+  ui: {
+    regex: String.raw`^\.\./(api|app|features)/|^@(connectrpc|sleepymug)/`,
+    message: "The UI's parts know nothing of fleet.",
+  },
+};
+
 export default defineConfig([
-  globalIgnores(['**/lib/', '**/node_modules/', '**/src/gen/']),
+  globalIgnores([
+    '**/lib/',
+    '**/dist/',
+    '**/node_modules/',
+    '**/src/gen/',
+    'test-results/',
+  ]),
   ...gts,
   {
     files: ['eslint.config.js', '**/*.mjs'],
@@ -114,7 +142,7 @@ export default defineConfig([
     plugins: {jsdoc, sonarjs, unicorn},
     languageOptions: {
       parserOptions: {
-        project: ['packages/*/tsconfig.json'],
+        project: ['packages/*/tsconfig*.json', 'e2e/tsconfig.json'],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -266,7 +294,25 @@ export default defineConfig([
     },
   },
   {
-    files: ['**/*.test.ts', '**/*.test.util.ts', '**/*.test.tsx'],
+    // A tool's config is its default export.
+    files: ['**/*.config.ts'],
+    rules: {'no-restricted-syntax': 'off'},
+  },
+  {
+    files: ['packages/fleet-web/src/**/*.{ts,tsx}'],
+    extends: [
+      reactHooks.configs.flat.recommended,
+      jsxA11y.flatConfigs.recommended,
+    ],
+    languageOptions: {globals: globals.browser},
+  },
+  ...Object.entries(WEB_FOLDERS).map(([folder, pattern]) => ({
+    files: [`packages/fleet-web/src/${folder}/*.{ts,tsx}`],
+    ignores: ['**/*.test.*'],
+    rules: {'no-restricted-imports': ['error', {patterns: [pattern]}]},
+  })),
+  {
+    files: ['**/*.test.ts', '**/*.test.util.ts', '**/*.test.tsx', 'e2e/**'],
     rules: {
       'jsdoc/require-jsdoc': 'off',
       // A test is as long as what it tells, and asserts on what it awaits.

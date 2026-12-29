@@ -17,6 +17,7 @@ import type {CapRecord} from './cap-records.ts';
 import {type CapClassSpec, isSingular} from './classes.ts';
 import {parseName} from './names.ts';
 import {
+  isReachedBy,
   isSameSpace,
   type LiveServices,
   type Space,
@@ -53,13 +54,16 @@ export class Naming {
 
   /**
    * The cap `name`, as `by` says it to grant or revoke one of `to`'s. If `by`'s
-   * own server serves a service by the name, the cap is of that one. Else it is
-   * of the one `to`'s user reaches by the name.
+   * own server serves a service by the name that `to`'s user reaches, the cap
+   * is of that one. Else it is of the one `to`'s user reaches by the name.
    */
   async capOf(by: Principal, to: Principal, name: string): Promise<NamedCap> {
     const cap = parseName(name);
     const served = await this.servedBy(by, cap.service);
-    const space = served ?? (await this.reachedAs(cap.service, to.user));
+    const space =
+      served !== undefined && isReachedBy(served, to.user)
+        ? served
+        : await this.reachedAs(cap.service, to.user);
     return await this.capIn(space, cap);
   }
 

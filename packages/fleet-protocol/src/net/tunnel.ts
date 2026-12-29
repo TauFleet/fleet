@@ -278,6 +278,12 @@ export interface TunnelRequest {
    * @throws once the dialer is gone.
    */
   accept(protocol: string): AcceptedTunnel;
+  /**
+   * Take it as {@link accept} does, but as the bytes of the WebSocket's
+   * messages, for what the two ends say over it other than HTTP/2.
+   * @throws once the dialer is gone.
+   */
+  open(protocol: string): Duplex;
   /** Refuse it: `status`, with `headers`, and `message` as its body. */
   refuse(
     status: number,
@@ -328,27 +334,29 @@ export function upgradeRequest(
     });
     return undefined;
   }
+  const open = (protocol: string): Duplex => {
+    // Its close, which ends a tunnel, was before the tunnel.
+    if (connection.destroyed) throw dialerGone();
+    connection.write(
+      [
+        'HTTP/1.1 101 Switching Protocols',
+        'Connection: Upgrade',
+        'Upgrade: websocket',
+        `Sec-WebSocket-Accept: ${webSocketAccept(key)}`,
+        `Sec-WebSocket-Protocol: ${protocol}`,
+      ].join('\r\n') + '\r\n\r\n',
+    );
+    if (head.length > 0) connection.unshift(head);
+    return webSocketStream(connection, 'server');
+  };
   return {
     path: req.url ?? '',
     headers: req.headers,
     protocols: webSocketProtocols(req.headers['sec-websocket-protocol']),
     via: 'http1',
     refuse,
-    accept: protocol => {
-      // Its close, which ends a tunnel, was before the tunnel.
-      if (connection.destroyed) throw dialerGone();
-      connection.write(
-        [
-          'HTTP/1.1 101 Switching Protocols',
-          'Connection: Upgrade',
-          'Upgrade: websocket',
-          `Sec-WebSocket-Accept: ${webSocketAccept(key)}`,
-          `Sec-WebSocket-Protocol: ${protocol}`,
-        ].join('\r\n') + '\r\n\r\n',
-      );
-      if (head.length > 0) connection.unshift(head);
-      return callOver(webSocketStream(connection, 'server'));
-    },
+    open,
+    accept: protocol => callOver(open(protocol)),
   };
 }
 
@@ -388,17 +396,20 @@ export function connectRequest(
     });
     return undefined;
   }
+  const open = (protocol: string): Duplex => {
+    if (stream.destroyed) throw dialerGone();
+    stream.respond({':status': 200, 'sec-websocket-protocol': protocol});
+    return webSocketStream(stream, 'server');
+  };
   return {
     path: headers[':path'] ?? '',
-    headers: headersOf(headers),
+    // HTTP/2 says what HTTP/1.1's `host` does in a header of its own.
+    headers: {host: headers[':authority'], ...headersOf(headers)},
     protocols: webSocketProtocols(headers['sec-websocket-protocol']),
     via: 'http2',
     refuse,
-    accept: protocol => {
-      if (stream.destroyed) throw dialerGone();
-      stream.respond({':status': 200, 'sec-websocket-protocol': protocol});
-      return callOver(webSocketStream(stream, 'server'));
-    },
+    open,
+    accept: protocol => callOver(open(protocol)),
   };
 }
 

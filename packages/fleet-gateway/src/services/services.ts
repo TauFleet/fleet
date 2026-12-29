@@ -232,17 +232,43 @@ export class Services {
 
   // Calling.
 
-  /** The services `by` reaches now, by name, the gateway's own among them. */
-  async list(by: Principal): Promise<Service[]> {
+  /**
+   * The services `by` reaches now, by name, the gateway's own among them; and,
+   * `withAway`, those away ({@link away}).
+   */
+  async list(by: Principal, withAway = false): Promise<Service[]> {
     const own = await this.deps.own.all();
     const registered = this.deps.registrations.resolved(by.user);
-    const specs = [...own, ...registered.map(({spec}) => spec)];
-    specs.sort((a, b) => compareText(a.name, b.name));
-    return await Promise.all(specs.map(spec => this.describe(spec)));
+    const there = [...own, ...registered.map(({spec}) => spec)];
+    const away = withAway ? await this.away(by) : [];
+    const listed = await Promise.all([
+      ...there.map(spec => this.describe(spec)),
+      ...away.map(spec => this.describe(spec, true)),
+    ]);
+    return listed.sort((a, b) => compareText(a.name, b.name));
+  }
+
+  /**
+   * The specs of the services that are away, as each was registered last: those
+   * of `by`'s user's own, and the public ones, that no server serves now.
+   */
+  private async away(by: Principal): Promise<Spec[]> {
+    const {db, registrations, specs} = this.deps;
+    const known = await db.records.spaces.reachedBy(by.user);
+    const away = known.filter(({service, user, isLast}) => {
+      const named = {name: service, public: user === undefined};
+      return isLast && !registrations.isTaken(named, by.user);
+    });
+    const digests = away
+      .map(({spec}) => spec)
+      // The gateway's own have none.
+      .filter(digest => digest !== undefined);
+    const kept = await Promise.all(digests.map(digest => specs.get(digest)));
+    return kept.filter(spec => spec !== undefined);
   }
 
   /** A service, as the API says it. */
-  private async describe(spec: Spec): Promise<Service> {
+  private async describe(spec: Spec, away = false): Promise<Service> {
     const commands = Object.keys(await this.deps.specs.bin(spec)).sort();
     return create(ServiceSchema, {
       name: spec.name,
@@ -256,6 +282,7 @@ export class Services {
       spec: spec.digest,
       public: spec.public,
       caps: capClassesOf(spec.caps),
+      away,
     });
   }
 

@@ -9,12 +9,12 @@ import {type Box, BoxState} from '@sleepymug/fleet-protocol/gateway';
 import {
   type Command,
   forEachName,
+  listFlags,
   positionalsOf,
   printJson,
   printTable,
   runVerb,
   UsageError,
-  wantsJson,
   withClient,
 } from './command.ts';
 import {shell} from './shell.ts';
@@ -44,10 +44,10 @@ export async function box(args: string[]): Promise<void> {
 }
 
 async function list(args: string[]): Promise<void> {
-  const asJson = wantsJson('box list', args);
+  const {json, all} = listFlags('box list', args, 'all');
   await withClient(async fleet => {
-    const boxes = await fleet.list();
-    if (asJson) {
+    const {boxes} = await fleet.boxes.list({all});
+    if (json) {
       printJson(boxes.map(jsonOf));
       return;
     }

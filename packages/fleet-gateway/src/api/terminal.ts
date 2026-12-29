@@ -3,7 +3,8 @@
  * serves itself, through the box's driver (../boxes/driver.ts), every other
  * being its helper's: the call is the terminal, which runs while it lasts.
  * A call that ends before the terminal's program does hangs the terminal
- * up.
+ * up. A browser, which cannot make such a call, runs one over a WebSocket
+ * (../http/terminals.ts).
  * @module @sleepymug/fleet-gateway/api/terminal
  */
 
@@ -14,7 +15,6 @@ import {
   ConnectError,
   createContextKey,
   type ConnectRouter,
-  type HandlerContext,
 } from '@connectrpc/connect';
 import {
   Box,
@@ -24,7 +24,7 @@ import {
   type TerminalSize,
   type TerminalStart,
 } from '@sleepymug/fleet-protocol/box';
-import {principalOf} from '../users/principal.ts';
+import {principalOf, type Principal} from '../users/principal.ts';
 import type {DriverTerminal, TerminalSpec} from '../boxes/driver.ts';
 import type {FleetGateway} from '../gateway.ts';
 
@@ -42,17 +42,33 @@ export function terminalRoutes(
   return router =>
     router.service(Box, {
       terminal: (requests, ctx) =>
-        terminal(gateway, ctx.values.get(TERMINAL_BOX), requests, ctx),
+        runTerminal(
+          {
+            gateway,
+            box: ctx.values.get(TERMINAL_BOX),
+            by: principalOf(ctx),
+            signal: ctx.signal,
+          },
+          requests,
+        ),
     });
 }
 
-async function* terminal(
-  gateway: FleetGateway,
-  box: string,
+/** A terminal asked for, and by whom. */
+export interface AskedTerminal {
+  readonly gateway: FleetGateway;
+  /** The box it runs in, which `by` must manage, and is started. */
+  readonly box: string;
+  readonly by: Principal;
+  /** Aborted once whoever asked is gone, which hangs it up. */
+  readonly signal: AbortSignal;
+}
+
+/** Run a terminal, as `requests` say, giving what it says. */
+export async function* runTerminal(
+  {gateway, box, by, signal}: AskedTerminal,
   requests: AsyncIterable<TerminalRequest>,
-  ctx: HandlerContext,
 ): AsyncGenerator<TerminalResponse> {
-  const by = principalOf(ctx);
   const iterator = requests[Symbol.asyncIterator]();
   const first = await iterator.next();
   if (first.done === true || first.value.request.case !== 'start') {
@@ -64,7 +80,7 @@ async function* terminal(
   const hangUp = (): void => {
     void running.end(grace);
   };
-  ctx.signal.addEventListener('abort', hangUp);
+  signal.addEventListener('abort', hangUp);
   void takeInput(running, iterator);
   try {
     yield response({case: 'started', value: {pid: running.pid}});
@@ -73,7 +89,7 @@ async function* terminal(
     }
     yield response({case: 'exit', value: await running.exited});
   } finally {
-    ctx.signal.removeEventListener('abort', hangUp);
+    signal.removeEventListener('abort', hangUp);
     hangUp();
   }
 }

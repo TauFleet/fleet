@@ -387,8 +387,8 @@ export const DestroyCapResponseSchema: GenMessage<DestroyCapResponse> = /*@__PUR
 export const Caps: GenService<{
   /**
    * The caps a holder holds, by name, with what each lets it do: the
-   * caller's own, or a box's it manages, one it does not refused as a box
-   * not known, NO_BOX.
+   * caller's own, a box's it manages, one it does not refused as a box not
+   * known, NO_BOX, or, for a holder of `fleet:users.admin`, any user's.
    *
    * @generated from rpc fleet.gateway.v1.Caps.List
    */
@@ -399,7 +399,8 @@ export const Caps: GenService<{
   },
   /**
    * Grant a holder a cap: a box the caller manages, a cap the caller holds;
-   * or, by a cap's service's server, any holder of the users it serves, an
+   * a user, for a holder of `fleet:users.admin`, likewise; or, by a cap's
+   * service's server, any holder of the users it serves, an
    * instance only to the instance's user's. Granting a service's `call`
    * gives a box the service's client from its next start on.
    *
@@ -411,9 +412,10 @@ export const Caps: GenService<{
     output: typeof GrantCapResponseSchema;
   },
   /**
-   * Revoke a cap of a holder's: a box the caller manages; or, by a cap's
-   * service's server, any holder of the users it serves. The boxes it made
-   * keep theirs.
+   * Revoke a cap of a holder's: a box the caller manages; a user, for a
+   * holder of `fleet:users.admin`, but the admin, whose caps go with being
+   * it; or, by a cap's service's server, any holder of the users it serves.
+   * The boxes it made keep theirs.
    *
    * @generated from rpc fleet.gateway.v1.Caps.Revoke
    */

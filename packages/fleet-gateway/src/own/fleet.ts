@@ -66,6 +66,11 @@ export const FLEET_CAPS: readonly CapClassSpec[] = [
       'A box, by its id: getting, watching, starting, stopping and removing it, its API and terminals, and granting it caps and revoking them.',
   },
   {
+    name: 'boxes.admin',
+    description: "Listing, stopping and removing every user's boxes.",
+    defaults: ADMINS,
+  },
+  {
     name: 'images.admin',
     description: 'Checking, admitting and forgetting the images boxes run.',
     defaults: ADMINS,
@@ -84,7 +89,7 @@ export const FLEET_CAPS: readonly CapClassSpec[] = [
   {
     name: 'users.admin',
     description:
-      "Listing the users, adding and removing them, making one the admin, and listing, making and removing any user's tokens.",
+      "Listing the users, adding and removing them, making one the admin, listing, making and removing any user's tokens, listing, granting and revoking any user's caps, and reading every user's usage of the models.",
     defaults: ADMINS,
   },
 ];
@@ -92,12 +97,18 @@ export const FLEET_CAPS: readonly CapClassSpec[] = [
 /** The gateway's own singular caps, by what each lets its holder do. */
 export const OWN_CAPS: Readonly<
   Record<
-    'api' | 'images' | 'publicServices' | 'publicCredentials' | 'users',
+    | 'api'
+    | 'boxes'
+    | 'images'
+    | 'publicServices'
+    | 'publicCredentials'
+    | 'users',
     CapName
   >
 > = {
   /** Calling its API, its models, and the boxes one manages. */
   api: ownCap(CALL_CAP),
+  boxes: ownCap('boxes.admin'),
   images: ownCap('images.admin'),
   publicServices: ownCap('services.public'),
   publicCredentials: ownCap('credentials.public'),

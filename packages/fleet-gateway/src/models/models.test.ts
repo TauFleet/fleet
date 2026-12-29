@@ -5,7 +5,7 @@ import {
   type Server,
   type ServerResponse,
 } from 'node:http';
-import {readFile, stat} from 'node:fs/promises';
+import {stat} from 'node:fs/promises';
 import type {AddressInfo} from 'node:net';
 import {join} from 'node:path';
 import {test} from 'node:test';
@@ -19,7 +19,9 @@ import {stream} from '@earendil-works/pi-ai/api/pi-messages';
 import {builtinProviders} from '@earendil-works/pi-ai/providers/all';
 import type {Fleet} from '@sleepymug/fleet';
 import {HEADERS, type ModelFailure} from '@sleepymug/fleet-protocol/wire';
-import {echoService, until} from '../test.util.ts';
+import type {Selectable} from 'kysely';
+import type {Handle, UsageTable} from '../db/schema.ts';
+import {echoService, recordsOf, until} from '../test.util.ts';
 import {ADMIN, TestGateway, type TestGatewayOptions} from '../testing.ts';
 import type {CustomProvider} from './providers.ts';
 
@@ -242,18 +244,16 @@ function textOf(message: AssistantMessage): string {
     .join('');
 }
 
-/** The usage the gateway logged, a record a call. */
+/** The attempts whose usage the gateway kept, in order. */
 async function usageOf(
   gateway: TestGateway,
-): Promise<Array<Record<string, unknown>>> {
-  const log = await readFile(join(gateway.paths.models, 'usage.jsonl'), 'utf8');
-  return log
-    .trim()
-    .split('\n')
-    .map(line => JSON.parse(line) as Record<string, unknown>);
+): Promise<Array<Selectable<UsageTable>>> {
+  const {usage} = recordsOf(gateway.gateway);
+  const {handle} = usage as unknown as {handle: Handle};
+  return await handle.selectFrom('usage').selectAll().execute();
 }
 
-test("pi-ai's own pi-messages client calls a custom provider through the gateway, on its socket and over TCP, for a run of a service its user serves, and the call's usage is logged with the run", async t => {
+test("pi-ai's own pi-messages client calls a custom provider through the gateway, on its socket and over TCP, for a run of a service its user serves, and the call's usage is kept with the run", async t => {
   const {gateway, fake} = await gatewayWith(t, {}, true);
   const ann = await gateway.client('ann');
   const echo = await ann.serve(await echoService());
@@ -275,30 +275,66 @@ test("pi-ai's own pi-messages client calls a custom provider through the gateway
   const again = await call(overTcp, 'local/m1');
   assert.equal(textOf(again), 'Hello');
 
-  await until(
-    async () => (await usageOf(gateway).catch(() => [])).length === 2,
-  );
+  await until(async () => (await usageOf(gateway)).length === 2);
   const [first, second] = await usageOf(gateway);
   assert.deepEqual(
-    {...first, at: undefined, usage: undefined},
+    {...first, at: undefined},
     {
       at: undefined,
       user: 'ann',
+      box: null,
       run: 'echo/run-1',
       provider: 'local',
       model: 'm1',
       attempt: 1,
       ended: 'stop',
-      usage: undefined,
+      input: 10,
+      output: 2,
+      cache_read: 0,
+      cache_write: 0,
+      cost: 0,
     },
   );
-  assert.equal((first?.usage as {input: number}).input, 10);
-  assert.equal((first?.usage as {output: number}).output, 2);
-  assert.equal(second?.run, undefined);
-  assert.equal(
-    (await stat(join(gateway.paths.models, 'usage.jsonl'))).mode & 0o777,
-    0o600,
-  );
+  assert.equal(second?.run, null);
+
+  const mine = await ann.models.usage({since: new Date(0)});
+  assert.deepEqual(mine, [
+    {
+      day: first?.at.slice(0, 10),
+      user: 'ann',
+      model: 'local/m1',
+      attempts: 2,
+      failed: 0,
+      input: 20,
+      output: 4,
+      cacheRead: 0,
+      cacheWrite: 0,
+      cost: 0,
+    },
+  ]);
+  assert.deepEqual(await gateway.fleet.models.usage({all: true}), mine);
+  assert.deepEqual(await gateway.fleet.models.usage(), []);
+});
+
+test("a login is its caller's to answer: a box answers none of its owner's", async t => {
+  const {gateway} = await gatewayWith(t);
+  const box = await gateway.box({grant: ['fleet:call']});
+  const guess = [
+    "import {Fleet} from '@sleepymug/fleet'",
+    'const fleet = await Fleet.connect()',
+    "const guess = {login: '1', prompt: 1, value: 'sk-box'}",
+    "await fleet.models.api.answer(guess).then(() => console.log('answered'), error => console.log(error.message))",
+    'await fleet.close()',
+  ].join('\n');
+  let said = '';
+  await gateway.fleet.models.login('local', 'api_key', {
+    prompt: async () => {
+      said = await box.run(guess);
+      return 'sk-admin';
+    },
+    notify: () => {},
+  });
+  assert.match(said, /no login 1 is under way/u);
 });
 
 test("a user's calls use its own credential for a provider, else the public one; a login relayed through Models.Login stores it, and a logout drops it", async t => {
@@ -483,9 +519,7 @@ test("a provider's failure before any of its response reaches the caller is trie
     (after?.at ?? 0) - (limited?.at ?? 0) >= 400,
     'the limit was waited out as its provider asked',
   );
-  await until(
-    async () => (await usageOf(gateway).catch(() => [])).length === 6,
-  );
+  await until(async () => (await usageOf(gateway)).length === 6);
   assert.deepEqual(
     (await usageOf(gateway))
       .map(({attempt, ended}) => [attempt, ended])

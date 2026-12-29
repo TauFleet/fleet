@@ -37,6 +37,7 @@
     "@sleepymug/fleet-box": "workspace:*",
     "@sleepymug/fleet-protocol": "workspace:*",
     "@sleepymug/fleet-service-client": "workspace:*",
+    "@sleepymug/fleet-web": "workspace:*",
     "@sleepymug/tau": "0.4.0",
     "kysely": "0.29.10",
     "node-pty": "1.2.0-beta.15",

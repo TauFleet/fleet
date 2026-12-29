@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package fleet.gateway.v1;
 
+import "google/protobuf/timestamp.proto";
+
 // The models the gateway calls for its users, through pi-ai, which runs in
 // the gateway, and the credentials it calls them with: each user's own, and
 // the public ones, which a holder of `fleet:credentials.public` sets, or
@@ -17,16 +19,22 @@ service Models {
   rpc Providers(ListProvidersRequest) returns (ListProvidersResponse);
   // Log in to a provider, with pi-ai's login of it, and keep the credential
   // it gives: the caller's own, or the public one, `fleet:credentials.public`'s
-  // to set. The
-  // first request says what to log in to; the gateway then relays what the
-  // login tells the user and each prompt it asks, which the client answers
-  // by the prompt's id, and ends with the credential stored, or fails as
-  // the login does. Cancelling the call cancels the login.
-  rpc Login(stream LoginRequest) returns (stream LoginResponse);
+  // to set. The first response gives the login's id; those after it relay
+  // what the login tells the user and each prompt it asks, which the client
+  // answers with `Answer`; and the last says the credential stored, or the
+  // call fails as the login does. Cancelling the call cancels the login.
+  rpc Login(LoginRequest) returns (stream LoginResponse);
+  // Answer a prompt of a login of the caller's own, under way: a box answers
+  // none of its owner's. An answer to a prompt the login no longer waits on is not read.
+  rpc Answer(AnswerRequest) returns (AnswerResponse);
   // Drop the caller's own credential for a provider, or the public one,
   // `fleet:credentials.public`'s to drop; a credential the gateway's
   // environment gives stays.
   rpc Logout(LogoutRequest) returns (LogoutResponse);
+  // What models were used for since a time, by day, user and model: the
+  // caller's own user's, or, for a holder of `fleet:users.admin`, every
+  // user's.
+  rpc Usage(UsageRequest) returns (UsageResponse);
 }
 
 // A model, as the gateway calls it.
@@ -102,17 +110,8 @@ message ListProvidersResponse {
   repeated Provider providers = 1;
 }
 
-message LoginRequest {
-  oneof step {
-    // What to log in to, first, and once.
-    LoginStart start = 1;
-    // The answer to a prompt the gateway relayed.
-    PromptAnswer answer = 2;
-  }
-}
-
 // What to log in to.
-message LoginStart {
+message LoginRequest {
   // The provider, by its name.
   string provider = 1;
   AuthMethod method = 2;
@@ -123,12 +122,16 @@ message LoginStart {
 }
 
 // The answer to a prompt.
-message PromptAnswer {
+message AnswerRequest {
+  // The login's id.
+  string login = 1;
   // The prompt's id.
-  uint32 prompt = 1;
+  uint32 prompt = 2;
   // What was entered, or, for a choice, the id of the option chosen.
-  string value = 2;
+  string value = 3;
 }
+
+message AnswerResponse {}
 
 message LoginResponse {
   oneof step {
@@ -142,6 +145,8 @@ message LoginResponse {
     uint32 withdrawn = 3;
     // The credential stored, last.
     StoredCredential done = 4;
+    // The login's id, first, which its answers name.
+    string login = 5;
   }
 }
 
@@ -245,3 +250,36 @@ message LogoutRequest {
 }
 
 message LogoutResponse {}
+
+message UsageRequest {
+  // From this time on; from the first there is, without it.
+  google.protobuf.Timestamp since = 1;
+  // Every user's, `fleet:users.admin`'s to ask; else the caller's own.
+  bool all = 2;
+}
+
+message UsageResponse {
+  // The latest day first, then by user, then by model.
+  repeated DayUsage days = 1;
+}
+
+// What a user used of a model in a day. An attempt is one request to the
+// model's provider: a call that is tried again is several.
+message DayUsage {
+  // The day, UTC, as `2026-12-28`.
+  string day = 1;
+  // The user, by its id.
+  string user = 2;
+  // The model, `<provider>/<id>`, as `Model.id` is.
+  string model = 3;
+  uint32 attempts = 4;
+  // The attempts that failed, of those.
+  uint32 failed = 5;
+  // Tokens, as the provider reports them.
+  uint64 input_tokens = 6;
+  uint64 output_tokens = 7;
+  uint64 cache_read_tokens = 8;
+  uint64 cache_write_tokens = 9;
+  // What they cost at pi-ai's list prices, in US dollars.
+  double cost = 10;
+}

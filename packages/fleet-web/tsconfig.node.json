@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "incremental": false,
+    "noEmit": true,
+    "declaration": false,
+    "isolatedDeclarations": false,
+    "lib": ["es2024", "dom", "dom.iterable"]
+  },
+  "include": ["vite.config.ts"]
+}

@@ -20,9 +20,12 @@ export interface Schema {
   images: ImagesTable;
   installation: InstallationTable;
   lineage: LineageTable;
+  passwords: PasswordsTable;
+  sessions: SessionsTable;
   specs: SpecsTable;
   tokens: TokensTable;
   trees: TreesTable;
+  usage: UsageTable;
   users: UsersTable;
 }
 
@@ -97,6 +100,52 @@ export interface TokensTable {
   created_at: string;
   /** The user or the box whose call made it; none for one no call did. */
   created_by: string | null;
+}
+
+/** The users' passwords (../sessions/records.ts). */
+export interface PasswordsTable {
+  user: string;
+  /** What is kept of it (../sessions/passwords.ts). */
+  hash: string;
+  /** An ISO date. */
+  set_at: string;
+}
+
+/** The sessions signed in (../sessions/records.ts). */
+export interface SessionsTable {
+  /** Its secret's hash, in hex; the secret itself is its browser's alone. */
+  sha256: string;
+  user: string;
+  /** The hash of the token it was signed in with; none for a password. */
+  token: string | null;
+  /** An ISO date. */
+  created_at: string;
+  /** An ISO date. */
+  expires_at: string;
+}
+
+/** Each attempt at a models' provider (../models/records.ts). */
+export interface UsageTable {
+  /** When it ended, an ISO date. */
+  at: string;
+  user: string;
+  /** The box that called; none for a client. */
+  box: string | null;
+  /** The tau run it was for, if it named one. */
+  run: string | null;
+  provider: string;
+  model: string;
+  /** Which of its call's attempts it was, the first 1. */
+  attempt: number;
+  /** How it ended: pi-ai's stop reason. */
+  ended: string;
+  /** Its tokens, those it read from the cache and wrote there apart. */
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
+  /** In US dollars. */
+  cost: number;
 }
 
 /** The boxes (../boxes/records.ts). */

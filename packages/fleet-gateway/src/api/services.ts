@@ -65,8 +65,8 @@ export function servicesRoutes(
         }
         return {};
       },
-      list: async (_req, ctx) => ({
-        services: await gateway.services.list(principalOf(ctx)),
+      list: async ({away}, ctx) => ({
+        services: await gateway.services.list(principalOf(ctx), away),
       }),
       forget: async ({name}, ctx) => {
         await gateway.services.forget(principalOf(ctx), name);

@@ -72,10 +72,11 @@ test('a box removed takes along one that was being made for it', async t => {
   await container.asked;
   // The removal is under way once it is found to be its caller's to ask.
   const allowed = Promise.withResolvers<void>();
-  const needManages = caps.needManages.bind(caps);
-  caps.needManages = async (...asked) => {
-    await needManages(...asked);
+  const holds = caps.holds.bind(caps);
+  caps.holds = async (...asked) => {
+    const isHeld = await holds(...asked);
     allowed.resolve();
+    return isHeld;
   };
   const removing = boxes.remove(maker.id, {user: ADMIN});
   await allowed.promise;

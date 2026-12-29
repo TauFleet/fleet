@@ -15,7 +15,8 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
   `Services`, `Models`, the models the gateway calls and the credentials it
   calls them with (docs/fleet-gateway/models.md), `Caps`, what a holder may
   do (docs/fleet-gateway/caps.md), `Users`, the gateway's users and their
-  tokens (docs/fleet-gateway/index.md#users), and their messages; `Caller`, who calls a service, as the gateway tells its
+  tokens (docs/fleet-gateway/index.md#users), `Sessions`, what people sign in
+  to (docs/fleet-gateway/index.md#sessions), and their messages; `Caller`, who calls a service, as the gateway tells its
   server; and `Failure`, with its `Reason`, why the gateway refused a
   call. The gateway's own service's name, `FLEET_TAU_SERVICE`, `tau`, and
   what makes a service a tau backend, `TAU_API`, `tau.v1.Agents` and
@@ -36,7 +37,10 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
   alive, and `ModelFailure`, with `ModelFailureCode` and
   `ModelFailureReason`, why a call failed and whether its caller may try it
   again, as its `error` event says (docs/fleet-gateway/models.md); `TUNNEL_PATH`, `/fleet/tunnel`, and `TUNNEL_PROTOCOL`,
-  `fleet-tunnel`, a tunnel's WebSocket subprotocol; `HEADERS`, fleet's own, below; `HELPER_PROTOCOL`, the
+  `fleet-tunnel`, a tunnel's WebSocket subprotocol; `terminalPath(id)`, where a
+  browser opens a terminal in a box, `terminalBoxOf(path)`, whose it is, and
+  `TERMINAL_PROTOCOL`, `fleet-terminal`, its subprotocol; `WEB_PATH`, `/ui/`,
+  where the web UI is; `HEADERS`, fleet's own, below; `HELPER_PROTOCOL`, the
   helper's tunnel's version; `SERVICE_NAME` and `BOX_ID`; `FLEET_SERVICE`,
   `fleet`, the gateway's own service of its API (docs/fleet-gateway/fleet.md); `bearer(token)`
   and `tokenOf(authorization)`, a bearer token said, and read, its scheme

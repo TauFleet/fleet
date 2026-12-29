@@ -22,6 +22,7 @@ import type {BoxRecord} from '../boxes/records.ts';
 import type {Database} from '../db/database.ts';
 import type {Records} from '../db/records.ts';
 import {noBox, noCap} from '../failure.ts';
+import {OWN_CAPS} from '../own/fleet.ts';
 import type {Principal} from '../users/principal.ts';
 import {needUser} from '../users/present.ts';
 import {compareText} from '../util/order.ts';
@@ -88,16 +89,28 @@ export class Caps {
    */
   async needManages(
     by: Principal,
-    to: Principal,
+    to: BoxPrincipal,
     records: Records = this.db.records,
   ): Promise<void> {
-    if (to.box === undefined) {
-      throw new ConnectError(
-        "fleet: a user's caps are its services' to change",
-        Code.PermissionDenied,
-      );
-    }
     if (!(await this.holds(by, boxCap(to.box), records))) throw noBox(to.box);
+  }
+
+  /**
+   * Refuse, unless `by` may change what `holder` holds: a box it manages, or,
+   * holding `fleet:users.admin`, any user.
+   * @param records - those of the transaction it is asked in.
+   */
+  private async needGoverns(
+    by: Principal,
+    holder: Principal,
+    records: Records,
+  ): Promise<void> {
+    if (isBox(holder)) {
+      await this.needManages(by, holder, records);
+    } else if (!(await this.holds(by, OWN_CAPS.users, records))) {
+      const what = `changing the caps of ${holder.user}`;
+      throw noCap(by, capName(OWN_CAPS.users), what);
+    }
   }
 
   /** The boxes `holder` manages, by their ids. */
@@ -122,7 +135,8 @@ export class Caps {
 
   /**
    * The caps `holder` holds of the services it reaches by name, as `by` asks:
-   * its own, or those of a box it manages.
+   * its own, those of a box it manages, or, holding `fleet:users.admin`, any
+   * user's.
    */
   async list(by: Principal, holder: Principal): Promise<HeldCap[]> {
     await this.needSees(by, holder);
@@ -144,14 +158,13 @@ export class Caps {
 
   /** Refuse, unless `by` may see what `holder` holds, as {@link list} says. */
   private async needSees(by: Principal, holder: Principal): Promise<void> {
-    if (holder.box === undefined) {
-      if (holder.user === by.user) return;
-      throw new ConnectError(
-        "fleet: a user lists its own caps, and its boxes'",
-        Code.PermissionDenied,
-      );
+    if (isBox(holder)) {
+      if (holder.box !== by.box) await this.needManages(by, holder);
+    } else if (holder.user !== by.user) {
+      const what = `listing the caps of ${holder.user}`;
+      await this.need(by, OWN_CAPS.users, what);
+      await needUser(this.db.records, holder.user);
     }
-    if (holder.box !== by.box) await this.needManages(by, holder);
   }
 
   /**
@@ -186,7 +199,8 @@ export class Caps {
 
   /**
    * Grant the cap `name` to `to`, as `by` asks. A box's manager may grant it
-   * what the manager holds. The server of the cap's service may grant it to any
+   * what the manager holds, and so may a holder of `fleet:users.admin` a user.
+   * The server of the cap's service may grant it to any
    * holder of the users it serves. An instance goes only to holders of its own
    * user's. The cap's service need not be registered.
    */
@@ -199,7 +213,7 @@ export class Caps {
         throw new ConnectError(`fleet: no cap ${name} is there`, Code.NotFound);
       }
       if (!serves(by, space, to)) {
-        await this.needManages(by, to, records);
+        await this.needGoverns(by, to, records);
         await needGranted(records, by, cap, `granting ${name}`);
       }
       await needHolder(records, to);
@@ -208,13 +222,17 @@ export class Caps {
   }
 
   /**
-   * Revoke the cap `name` of `to`'s, as `by` asks: a box's manager, or the
-   * server of the cap's service, for any holder of the users it serves.
+   * Revoke the cap `name` of `to`'s, as `by` asks: a box's manager; a holder of
+   * `fleet:users.admin`, for any user but the admin; or the server of the cap's
+   * service, for any holder of the users it serves.
    */
   async revoke(by: Principal, to: Principal, name: string): Promise<void> {
     await this.db.transaction(async records => {
       const {space, record} = await this.naming(records).capOf(by, to, name);
-      if (!serves(by, space, to)) await this.needManages(by, to, records);
+      if (!serves(by, space, to)) {
+        await this.needGoverns(by, to, records);
+        await needNotAdmin(records, to);
+      }
       if (record !== undefined) await records.caps.revoke(to, record.key);
     });
   }
@@ -301,6 +319,30 @@ function serves(by: Principal, space: Space, to: Principal): boolean {
     by.box === undefined &&
     space.serverUser === by.user &&
     isReachedBy(space, to.user)
+  );
+}
+
+/** A box, as a holder of caps. */
+type BoxPrincipal = Principal & {readonly box: string};
+
+function isBox(holder: Principal): holder is BoxPrincipal {
+  return holder.box !== undefined;
+}
+
+/**
+ * Refuse the admin, whose caps go with being it: without them, no one could
+ * manage the users.
+ */
+async function needNotAdmin(
+  records: Records,
+  {user, box}: Principal,
+): Promise<void> {
+  if (box !== undefined) return;
+  const {admin} = await needUser(records, user);
+  if (!admin) return;
+  throw new ConnectError(
+    `fleet: ${user} is the gateway's admin, whose caps go with being it`,
+    Code.FailedPrecondition,
   );
 }
 

@@ -10,7 +10,9 @@ import {CapRecords} from '../caps/cap-records.ts';
 import {SpaceRecords} from '../caps/space-records.ts';
 import {ImageRecords} from '../images/records.ts';
 import {InstallationRecords} from '../installation/records.ts';
+import {UsageRecords} from '../models/records.ts';
 import {SpecRecords} from '../services/records.ts';
+import {PasswordRecords, SessionRecords} from '../sessions/records.ts';
 import {TreeRecords} from '../store/records.ts';
 import {TokenRecords, UserRecords} from '../users/records.ts';
 import type {Handle} from './schema.ts';
@@ -21,10 +23,13 @@ export class Records {
   readonly caps: CapRecords;
   readonly images: ImageRecords;
   readonly installation: InstallationRecords;
+  readonly passwords: PasswordRecords;
+  readonly sessions: SessionRecords;
   readonly spaces: SpaceRecords;
   readonly specs: SpecRecords;
   readonly tokens: TokenRecords;
   readonly trees: TreeRecords;
+  readonly usage: UsageRecords;
   readonly users: UserRecords;
 
   constructor(handle: Handle) {
@@ -32,10 +37,13 @@ export class Records {
     this.caps = new CapRecords(handle);
     this.images = new ImageRecords(handle);
     this.installation = new InstallationRecords(handle);
+    this.passwords = new PasswordRecords(handle);
+    this.sessions = new SessionRecords(handle);
     this.spaces = new SpaceRecords(handle);
     this.specs = new SpecRecords(handle);
     this.tokens = new TokenRecords(handle);
     this.trees = new TreeRecords(handle);
+    this.usage = new UsageRecords(handle);
     this.users = new UserRecords(handle);
   }
 }

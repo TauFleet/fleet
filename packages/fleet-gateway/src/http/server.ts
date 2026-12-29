@@ -4,14 +4,17 @@
  * HTTP/2 surface".
  *
  * - **The clients' socket**, and a TCP port if asked: a call is that of the
- *   user whose token it says. A service's server opens its tunnel here.
+ *   user whose token it says, or whose session a browser does. A service's
+ *   server opens its tunnel here, and a browser a terminal in a box. The TCP
+ *   port, which alone a browser reaches, serves the web UI too.
  * - **The boxes' socket**, which every box mounts: a box's helper opens its
  *   tunnel here, saying its box's token. It takes no calls.
  * - **Each box's own socket**, which that box alone mounts: a call is the
  *   box's, whichever of its programs makes it. It takes no tunnels.
  *
  * ./callers.ts finds whose a client's call is, ./calls.ts routes and serves
- * calls, and ./tunnels.ts takes tunnels. Each asks the gateway's parts
+ * calls, ./tunnels.ts takes tunnels, ./terminals.ts runs terminals, and
+ * ./web.ts serves the web UI. Each asks the gateway's parts
  * (../gateway.ts), and holds nothing itself.
  * @module @sleepymug/fleet-gateway/http/server
  */
@@ -24,15 +27,19 @@ import {
   listen,
   refuse,
   type Listener,
+  type ListenOptions,
   type Request,
   type Response,
   type TunnelRequest,
 } from '@sleepymug/fleet-protocol/net';
+import {terminalBoxOf, WEB_PATH} from '@sleepymug/fleet-protocol/wire';
 import type {SocketServer} from '../boxes/sockets.ts';
 import type {FleetGateway} from '../gateway.ts';
 import {Callers} from './callers.ts';
 import {Calls} from './calls.ts';
+import {Terminals} from './terminals.ts';
 import {Tunnels} from './tunnels.ts';
+import {Web, webDir} from './web.ts';
 
 /** Where the gateway listens. */
 export interface Sockets {
@@ -64,6 +71,8 @@ export interface ServeOptions {
 export interface Serving {
   /** The TCP address listened on, its port as bound, if one was asked. */
   readonly tcp: string | undefined;
+  /** Where the web UI is there, if it is served. */
+  readonly web: string | undefined;
   close(): Promise<void>;
 }
 
@@ -73,15 +82,19 @@ export async function serve(
   sockets: Sockets,
   {tcp: tcpOptions, log = () => {}}: ServeOptions = {},
 ): Promise<Serving> {
-  const callers = new Callers(gateway.users, log);
+  const callers = new Callers(gateway, log);
   const calls = new Calls(gateway, callers, log);
   const tunnels = new Tunnels(gateway, callers, log);
+  const terminals = new Terminals(gateway, callers, log);
   const toClients = {
     request: (req: Request, res: Response): void => {
       void calls.fromClients(req, res);
     },
     tunnel: (request: TunnelRequest): void => {
-      void tunnels.fromClients(request);
+      const box = terminalBoxOf(request.path);
+      void (box === undefined
+        ? tunnels.fromClients(request)
+        : terminals.open(request, box));
     },
   };
   const listeners: Listener[] = [];
@@ -92,11 +105,10 @@ export async function serve(
   };
   try {
     listeners.push(await listen(sockets.clients, {mode: 0o600, ...toClients}));
-    let tcp: Listener | undefined;
+    let tcp: ServedTcp | undefined;
     if (tcpOptions !== undefined) {
-      const {address, tls} = tcpOptions;
-      tcp = await listen(address, {...toClients, tls});
-      listeners.push(tcp);
+      tcp = await listenTcp(tcpOptions, toClients, log);
+      listeners.push(tcp.listener);
     }
     await mkdir(dirname(sockets.boxes), {recursive: true, mode: 0o700});
     // The boxes' root, whoever it is on this machine, reaches it through the
@@ -111,7 +123,8 @@ export async function serve(
     listeners.push(boxes);
     const stop = await gateway.boxes.serveSockets(own);
     return {
-      tcp: tcp?.address,
+      tcp: tcp?.listener.address,
+      web: tcp?.web,
       close: async () => {
         stop();
         await closeAll();
@@ -121,6 +134,31 @@ export async function serve(
     await closeAll();
     throw error;
   }
+}
+
+/** The TCP port, listened on. */
+interface ServedTcp {
+  readonly listener: Listener;
+  /** Where the web UI is there, if it is served. */
+  readonly web: string | undefined;
+}
+
+/** Take on a TCP port what the clients' socket takes, and serve the web UI. */
+async function listenTcp(
+  {address, tls}: TcpOptions,
+  toClients: Pick<ListenOptions, 'request' | 'tunnel'>,
+  log: (message: string) => void,
+): Promise<ServedTcp> {
+  const ui = await Web.load(webDir(), log);
+  const listener = await listen(address, {
+    ...toClients,
+    tls,
+    request: (req, res) => {
+      if (!ui.answer(req, res)) toClients.request(req, res);
+    },
+  });
+  const web = new URL(WEB_PATH, listener.address).href;
+  return {listener, web: ui.isThere ? web : undefined};
 }
 
 /** Refuse a call on the socket of the boxes' helpers, which takes none. */

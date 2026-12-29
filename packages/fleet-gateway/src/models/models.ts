@@ -10,7 +10,7 @@
  * A call made by a user uses its own credential for the model's provider,
  * else the public one: it goes to the collection of the scope whose
  * credential it uses, each attempt at its provider holding a lane
- * (./lanes.ts) while it runs, and having its usage logged (./usage.ts); one
+ * (./lanes.ts) while it runs, and having its usage kept (./usage.ts); one
  * that fails before any of its response reaches the caller is tried again,
  * as the retry policy says (./retries.ts), by why it failed (./failure.ts).
  * @module @sleepymug/fleet-gateway/models/models
@@ -41,6 +41,7 @@ import {
   type ModelFailure,
 } from '@sleepymug/fleet-protocol/wire';
 import type {Principal} from '../users/principal.ts';
+import type {Database} from '../db/database.ts';
 import type {Platform} from '../platform.ts';
 import {messageOf} from '../util/error.ts';
 import {compareText} from '../util/order.ts';
@@ -59,7 +60,7 @@ import {
   type RetryPolicy,
   waitOf,
 } from './retries.ts';
-import {UsageLog} from './usage.ts';
+import {Usage} from './usage.ts';
 
 /** What the gateway's models are, beyond pi-ai's own providers. */
 export interface ModelsOptions {
@@ -172,6 +173,8 @@ const NO_AMBIENT: AuthContext = {
 
 /** What the gateway's models are built on. */
 export interface GatewayModelsDeps {
+  /** Where their usage is kept. */
+  db: Database;
   /** Where they keep their things in the gateway's home. */
   dir: string;
   /** This installation's id, as a login that needs one says it. */
@@ -189,16 +192,17 @@ export interface GatewayModelsDeps {
 export class GatewayModels {
   /** How often, in ms, a call's stream says it is alive. */
   readonly heartbeatMs: number;
+  /** What they were used for. */
+  readonly usage: Usage;
   private readonly lanes: Lanes;
   private readonly retry: RetryPolicy;
   private readonly stallMs: number;
-  private readonly usage: UsageLog;
   private readonly ambient: AuthContext;
   private publicScope: Scope | undefined;
   private readonly users = new Map<string, Scope>();
 
   constructor(private readonly deps: GatewayModelsDeps) {
-    const {dir, options} = deps;
+    const {options} = deps;
     const own = new Set(builtinProviders().map(({id}) => id));
     for (const [name, config] of Object.entries(options.providers ?? {})) {
       if (!isCustom(config) && !own.has(name)) {
@@ -211,7 +215,7 @@ export class GatewayModels {
     this.retry = options.retry ?? DEFAULT_RETRY;
     this.stallMs = options.stallMs ?? DEFAULT_STALL_MS;
     this.heartbeatMs = options.heartbeatMs ?? MODELS_HEARTBEAT_MS;
-    this.usage = new UsageLog(join(dir, 'usage.jsonl'));
+    this.usage = new Usage(deps.db, deps.platform);
     this.ambient = options.ambient ?? defaultProviderAuthContext();
   }
 
@@ -489,7 +493,7 @@ export class GatewayModels {
         progress.response = answered;
       },
     });
-    this.logUsage(call, attempt, stream.result());
+    this.keepUsage(call, attempt, stream.result());
     const events = stream[Symbol.asyncIterator]();
     for (;;) {
       const next = await this.within(events.next());
@@ -549,31 +553,25 @@ export class GatewayModels {
     });
   }
 
-  /** Log an attempt's usage, as pi-ai reports it, once its response ends. */
-  private logUsage(
+  /** Keep an attempt's usage, as pi-ai reports it, once its response ends. */
+  private keepUsage(
     call: Call,
     attempt: number,
     ended: Promise<AssistantMessage>,
   ): void {
     void ended.then(
-      async message => {
-        await this.usage
-          .append({
-            at: this.deps.platform.now().toISOString(),
-            user: call.by.user,
-            box: call.by.box,
-            run: call.run,
-            provider: call.provider,
-            model: call.model.id,
-            attempt,
-            ended: message.stopReason,
-            usage: message.usage,
-          })
-          .catch((error: unknown) => {
-            this.deps.platform.log(
-              `cannot log a call's usage: ${messageOf(error)}`,
-            );
-          });
+      message => {
+        this.usage.add({
+          at: this.deps.platform.now().toISOString(),
+          user: call.by.user,
+          box: call.by.box,
+          run: call.run,
+          provider: call.provider,
+          model: call.model.id,
+          attempt,
+          ended: message.stopReason,
+          usage: message.usage,
+        });
       },
       () => {},
     );

@@ -1,0 +1,46 @@
+{
+  "name": "@sleepymug/fleet-web",
+  "version": "0.0.1",
+  "license": "MIT",
+  "description": "fleet's web UI, which manages what the gateway keeps, boxes, images, services, models, caps and users, over the gateway's API: the files the gateway serves on its TCP port, built",
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && vite build",
+    "prepack": "pnpm build",
+    "dev": "vite",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@bufbuild/protobuf": "2.17.0",
+    "@connectrpc/connect": "2.4.2",
+    "@connectrpc/connect-web": "2.4.2",
+    "@sleepymug/fleet-protocol": "workspace:*",
+    "@sleepymug/tau": "0.4.0",
+    "@tanstack/react-query": "5.109.0",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "@types/node": "22.18.13",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "jsdom": "31.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.5",
+    "typescript": "6.0.3",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

@@ -7,8 +7,8 @@ boxes, runs programs and shells in them, shows the caps one holds and
 grants and revokes a box's (docs/fleet-gateway/caps.md), checks, admits
 and forgets the images boxes run, shows the models one can use and
 their providers, logging in to and out of them
-(docs/fleet-gateway/models.md), and manages the gateway's users and their
-tokens (docs/fleet-gateway/index.md#users).
+(docs/fleet-gateway/models.md), and what was used, manages the gateway's users and their
+tokens (docs/fleet-gateway/index.md#users), and sets one's own password.
 
 ## Provides
 
@@ -18,8 +18,11 @@ fleet login <address>         reach the gateway at an address, a URL,
                               socket's path, saying a user's token, read
                               from stdin, unshown on a terminal; once it
                               answers, write both to the config
-fleet box list [--json]       list the boxes: id, state, image, owner,
-                              parent, services, labels
+fleet box list [--all] [--json]
+                              list the boxes one manages, or, --all, every
+                              user's, for a holder of fleet:boxes.admin, who
+                              stops and removes any too: id, state, image,
+                              owner, parent, services, labels
 fleet box create [--image <name>] [--label <key>=<value>]... [--env <name>=<value>]...
                  [--for <box>] [--grant <cap>]... [--revoke <cap>]...
                               make a box, stopped, for a box one manages, or
@@ -36,9 +39,10 @@ fleet box exec <box> [--cwd <dir>] -- <program> [<arg>...]
 fleet box sh <box> [-- <program> [<arg>...]]
                               a terminal in a box, started first if it is
                               not, its shell by default
-fleet caps [--box <box>] [--json]
+fleet caps [--box <box> | --user <user>] [--json]
                               list the caps one holds, or a box one manages
-                              does: cap, what it lets its holder do, and
+                              does, or, for a holder of fleet:users.admin, a
+                              user: cap, what it lets its holder do, and
                               whether its service is not registered now, the
                               cap counting for nothing until it is
 fleet caps grant <box> <cap>...
@@ -47,8 +51,14 @@ fleet caps grant <box> <cap>...
                               next start
 fleet caps revoke <box> <cap>...
                               revoke caps of a box one manages
-fleet service list [--json]   list the services, one's own and the public:
-                              name, mode, commands, what each is
+fleet caps grant --user <user> <cap>...
+fleet caps revoke --user <user> <cap>...
+                              likewise a user's, for a holder of
+                              fleet:users.admin
+fleet service list [--away] [--json]
+                              list the services, one's own and the public,
+                              with those away, if asked: name, mode,
+                              commands, what each is
 fleet service forget <name>...
                               forget services whose servers are gone for
                               good, one's own by the name, else the public
@@ -77,6 +87,12 @@ fleet models login <provider> [--api-key|--oauth] [--public]
 fleet models logout <provider> [--public]
                               drop one's own credential for a provider, or
                               the public one
+fleet models usage [--days <n>] [--all] [--json]
+                              what one used in the last 30 days, or n, or,
+                              --all, every user did, for a holder of
+                              fleet:users.admin, by day and model: calls,
+                              tokens in, read from the cache and out, and
+                              their cost at list prices
 fleet user list [--json]      list the users: id, whether each is the admin,
                               or removed, when it was added; this and what
                               else is of users is for a holder of
@@ -97,6 +113,9 @@ fleet token create <name> [--user <user>]
                               said this once
 fleet token rm <name>... [--user <user>]
                               remove tokens, refused from the next call on
+fleet password                set one's own password, which one signs in to
+                              the gateway's web UI with, read from stdin,
+                              unshown on a terminal
 ```
 
 - The other commands reach the gateway, which `fleet-gateway` runs
@@ -141,7 +160,7 @@ fleet token rm <name>... [--user <user>]
 - `service forget` is for a service that will not be back: one whose server
   is away is still one's boxes' and one's own to hold caps of, waited for by
   a run of its agents, and listed as missing, until it is forgotten
-  (docs/fleet-gateway/caps.md). `fleet caps` says which are not registered
+  (docs/fleet-gateway/caps.md). `service list --away` says which are not registered
   now; one that is, is refused: its server is stopped first.
 - `image check` and `image admit` take an image as Docker names it, which
   Docker must have, since the gateway pulls none, and print the
@@ -191,6 +210,9 @@ fleet token rm <name>... [--user <user>]
 - `token list`, `token create` and `token rm` are of the caller's own user,
   unless `--user` names another, for a holder of `fleet:users.admin`; a
   box's program needs it for its owner's too.
+- `password` asks for it twice on a terminal, and reads it once from another
+  stdin. It ends one's sessions, and leaves one's tokens
+  (docs/fleet-gateway/index.md#sessions).
 - `--json` prints what the gateway answers, as JSON, in place of the table.
 - Exit codes: `0` on success, or `box exec`'s and `box sh`'s program's own;
   `1` when an operation fails, an image checked is not compatible, no

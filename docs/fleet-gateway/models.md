@@ -52,8 +52,10 @@ knows pi-ai's API and wire, through its package, and nothing more.
   |---|---|
   | `List {}` | The models the caller can use now, those of each provider it has a credential for, its own or the public one, as pi-ai has them available with it: each its id, `<provider>/<model>`, and pi-ai's description of it, its `Model`, as JSON, without the headers its provider is called with. |
   | `Providers {}` | Every provider the gateway offers, by name: what pi-ai calls it, its ways of having a credential as pi-ai has them, an API key, OAuth, each with pi-ai's name and label for it and whether one logs in by it, and whose credential the caller's calls of it use, `OWN`, `PUBLIC` or `NONE`; no secrets. |
-  | `Login`, a stream each way | pi-ai's login of a provider, relayed: the first request names the provider, the way, `API_KEY` or `OAUTH`, and whether the credential is the public one, which only a holder of `fleet:credentials.public` sets (docs/fleet-gateway/caps.md), `permission_denied` to another; the gateway runs pi-ai's login with an interaction of its own, sending the client each event the login tells, a note with its links, a page to open, a device code, or progress, and each prompt it asks, text, a secret, a choice or a pasted code, with an id the client's answer names; a prompt the login no longer waits on is withdrawn, by its id; and the call ends with the credential stored, its provider, way and scope, or fails as the login does. Cancelling the call cancels the login. |
+  | `Login { provider, method, public }`, a stream | pi-ai's login of a provider, relayed (`api/logins.ts`): the request names the provider, the way, `API_KEY` or `OAUTH`, and whether the credential is the public one, which only a holder of `fleet:credentials.public` sets (docs/fleet-gateway/caps.md), `permission_denied` to another; the gateway runs pi-ai's login with an interaction of its own, sending the client the login's id, first, then each event the login tells, a note with its links, a page to open, a device code, or progress, and each prompt it asks, text, a secret, a choice or a pasted code, with an id; a prompt the login no longer waits on is withdrawn, by its id; and the call ends with the credential stored, its provider, way and scope, or fails as the login does. Cancelling the call cancels the login. |
+  | `Answer { login, prompt, value }` | Answer a prompt of a login of the caller's own, a box none of its owner's, by their ids, in a call of its own, since a browser cannot send as it receives. |
   | `Logout { provider, public }` | Drop the caller's own credential for the provider, or the public one, a holder's of `fleet:credentials.public` to drop; a credential the gateway's environment gives stays. |
+  | `Usage { since, all }` | What was used from `since` on, by day, UTC, by user and by model: attempts, those that failed, tokens and their cost, the caller's user's, or, `all`, every user's, for a holder of `fleet:users.admin`. |
 
   A login that needs a browser runs where the gateway is: pi-ai's OAuth
   flows that wait on a callback at a port of the gateway's machine also ask,
@@ -201,8 +203,8 @@ knows pi-ai's API and wire, through its package, and nothing more.
   the provider, the model, which of its call's attempts it was, `attempt`,
   the first 1, and how it ended, pi-ai's stop reason, `stop`, `length`,
   `toolUse`, `error` or `aborted`, an attempt given up as silent among the
-  last, a JSON line each, appended to `models/usage.jsonl` in the gateway's
-  home, its user's alone. Nothing reads it yet but a person.
+  last, a row each of the gateway's database (`models/records.ts`), which
+  `Models.Usage` sums.
 - **A login's installation id**, which some of pi-ai's logins say, such as
   Sign in with ChatGPT's, is the gateway's own, made once and kept in its
   database (docs/fleet-gateway/index.md#the-database).
@@ -221,7 +223,7 @@ knows pi-ai's API and wire, through its package, and nothing more.
   nothing else of it is left; were pi-ai to keep a failure's status and
   cause, the gateway would read those.
 
-- Budgets: the usage log is kept, and nothing limits a user's calls by it.
+- Budgets: the usage is kept, and nothing limits a user's calls by it.
 - A model's description is pi-ai's catalog as the gateway has it; the
   catalogs of pi-ai's dynamic providers are not refreshed.
 - A custom provider's `apiKey` is an environment variable's name or the key
