@@ -26,28 +26,28 @@ test("a client's address and token are one pair: $FLEET_ADDRESS with $FLEET_TOKE
   });
   await writeFile(
     file,
-    'address: https://fleet.example:10000\ntoken: fleet_mine\n',
+    'address: https://fleet.example:7443\ntoken: fleet_mine\n',
   );
   await chmod(file, 0o600);
   assert.deepEqual(gatewayAddress(env), {
-    address: 'https://fleet.example:10000',
+    address: 'https://fleet.example:7443',
     token: 'fleet_mine',
   });
   assert.deepEqual(gatewayAddress({...env, FLEET_TOKEN: 'fleet_secret'}), {
-    address: 'https://fleet.example:10000',
+    address: 'https://fleet.example:7443',
     token: 'fleet_secret',
   });
   // An address of its own takes the token said with it alone.
   assert.deepEqual(
-    gatewayAddress({...env, FLEET_ADDRESS: 'http://127.0.0.1:10000'}),
-    {address: 'http://127.0.0.1:10000'},
+    gatewayAddress({...env, FLEET_ADDRESS: 'http://127.0.0.1:7443'}),
+    {address: 'http://127.0.0.1:7443'},
   );
   assert.deepEqual(
     gatewayAddress({
       ...env,
-      FLEET_ADDRESS: 'http://127.0.0.1:10000',
+      FLEET_ADDRESS: 'http://127.0.0.1:7443',
       FLEET_TOKEN: 'fleet_secret',
     }),
-    {address: 'http://127.0.0.1:10000', token: 'fleet_secret'},
+    {address: 'http://127.0.0.1:7443', token: 'fleet_secret'},
   );
 });

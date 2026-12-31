@@ -57,11 +57,6 @@ export interface Sockets {
 export interface TcpOptions {
   address: string;
   tls?: {cert: string | Buffer; key: string | Buffer};
-  /**
-   * Whether the gateway is served without the port when another process has it,
-   * which the log says, as when nobody asked for the port.
-   */
-  optional?: boolean;
 }
 
 /** How the gateway is served, beyond its sockets. */
@@ -113,7 +108,7 @@ export async function serve(
     let tcp: ServedTcp | undefined;
     if (tcpOptions !== undefined) {
       tcp = await listenTcp(tcpOptions, toClients, log);
-      if (tcp !== undefined) listeners.push(tcp.listener);
+      listeners.push(tcp.listener);
     }
     await mkdir(dirname(sockets.boxes), {recursive: true, mode: 0o700});
     // The boxes' root, whoever it is on this machine, reaches it through the
@@ -148,39 +143,22 @@ interface ServedTcp {
   readonly web: string | undefined;
 }
 
-/**
- * Take on a TCP port what the clients' socket takes, and serve the web UI; none
- * for an optional port that another process has.
- */
+/** Take on a TCP port what the clients' socket takes, and serve the web UI. */
 async function listenTcp(
-  {address, tls, optional = false}: TcpOptions,
+  {address, tls}: TcpOptions,
   toClients: Pick<ListenOptions, 'request' | 'tunnel'>,
   log: (message: string) => void,
-): Promise<ServedTcp | undefined> {
+): Promise<ServedTcp> {
   const ui = await Web.load(webDir(), log);
-  let listener: Listener;
-  try {
-    listener = await listen(address, {
-      ...toClients,
-      tls,
-      request: (req, res) => {
-        if (!ui.answer(req, res)) toClients.request(req, res);
-      },
-    });
-  } catch (error) {
-    if (!optional || !isTaken(error)) throw error;
-    log(
-      `another process has ${address}, so the web UI is not served: say another port with --listen, or none`,
-    );
-    return undefined;
-  }
+  const listener = await listen(address, {
+    ...toClients,
+    tls,
+    request: (req, res) => {
+      if (!ui.answer(req, res)) toClients.request(req, res);
+    },
+  });
   const web = new URL(WEB_PATH, listener.address).href;
   return {listener, web: ui.isThere ? web : undefined};
-}
-
-/** Whether `error` says that another process has the port listened on. */
-function isTaken(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException).code === 'EADDRINUSE';
 }
 
 /** Refuse a call on the socket of the boxes' helpers, which takes none. */

@@ -42,21 +42,11 @@ export interface Listen {
   readonly tls?: {readonly cert: string; readonly key: string};
 }
 
-/**
- * The port it is served on unless its config says another, or `none`: this
- * machine's alone, for its web UI.
- */
-export const DEFAULT_LISTEN: Listen = {
-  address: 'http://127.0.0.1:10000',
-  host: '127.0.0.1',
-};
-
 /** What a layer of the config says; what it leaves out, the next one says. */
 export interface ConfigLayer {
   /** Its home, absolute. */
   readonly home?: string;
-  /** `none` for no TCP port. */
-  readonly listen?: Listen | 'none';
+  readonly listen?: Listen;
   /** Its own image, as Docker names it. */
   readonly image?: string;
   readonly driver?: DriverName;
@@ -82,7 +72,6 @@ export interface ConfigLayer {
 /** The config, its layers merged, the defaults saying what none does. */
 export interface GatewayConfig {
   readonly home: string;
-  /** {@link DEFAULT_LISTEN} itself if no layer says; none for no TCP port. */
   readonly listen?: Listen;
   readonly image: string;
   readonly driver: DriverName;
@@ -143,20 +132,17 @@ export function mergeConfig(layers: readonly ConfigLayer[]): GatewayConfig {
   const first = <K extends keyof ConfigLayer>(key: K): ConfigLayer[K] =>
     layers.find(layer => layer[key] !== undefined)?.[key];
   const home = first('home') ?? fleetHome({});
-  const driver = first('driver') ?? 'docker';
-  // A local box is not isolated from this machine, so it has no port to serve.
-  const byDefault = driver === 'docker' ? DEFAULT_LISTEN : 'none';
-  const listen = first('listen') ?? byDefault;
+  const listen = first('listen');
   const lanes = first('lanes');
   const retry = first('retry');
   const stallMs = first('stallMs');
   const config: Writable<GatewayConfig> = {
     home,
     image: first('image') ?? DEFAULT_IMAGE,
-    driver,
+    driver: first('driver') ?? 'docker',
     providers: first('providers') ?? {},
   };
-  if (listen !== 'none') config.listen = listen;
+  if (listen !== undefined) config.listen = listen;
   if (lanes !== undefined) config.lanes = lanes;
   if (retry !== undefined) config.retry = retry;
   if (stallMs !== undefined) config.stallMs = stallMs;
@@ -330,20 +316,12 @@ function driverOf(value: unknown, what: string): DriverName {
   return value;
 }
 
-/**
- * The TCP port `address` names, with its certificate, `tls`, if it has one; or
- * `none`, as it is.
- */
-function listenOf(
-  address: string,
-  tls: Listen['tls'],
-  names: Names,
-): Listen | 'none' {
-  if (address === 'none' && tls === undefined) return 'none';
+/** The TCP port `address` names, with its certificate, `tls`, if it has one. */
+function listenOf(address: string, tls: Listen['tls'], names: Names): Listen {
   const endpoint = endpointIn(address);
   if (endpoint?.kind !== 'tcp') {
     throw new Error(
-      `${names.listen} is http://host:port, https://host:port or none, not ${address}`,
+      `${names.listen} is http://host:port or https://host:port, not ${address}`,
     );
   }
   if (endpoint.tls !== (tls !== undefined)) {

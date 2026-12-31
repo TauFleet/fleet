@@ -6,7 +6,6 @@ import {test} from 'node:test';
 import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
 import {
   commandLineLayer,
-  DEFAULT_LISTEN,
   environmentLayer,
   gatewayConfig,
   gatewayConfigFile,
@@ -32,7 +31,7 @@ test("the gateway's config file says its home, port, certificate, image and driv
     [
       '# a gateway for the team',
       'home: state',
-      'listen: https://0.0.0.0:10000',
+      'listen: https://0.0.0.0:7443',
       'tls:',
       '  cert: tls/cert.pem',
       '  key: ~/key.pem',
@@ -43,7 +42,7 @@ test("the gateway's config file says its home, port, certificate, image and driv
   assert.deepEqual(await loadGatewayConfig(file), {
     home: join(dir, 'state'),
     listen: {
-      address: 'https://0.0.0.0:10000',
+      address: 'https://0.0.0.0:7443',
       host: '0.0.0.0',
       tls: {
         cert: join(dir, 'tls', 'cert.pem'),
@@ -63,7 +62,7 @@ test('the command line comes first, then $FLEET_HOME, then the file, then the de
     file,
     [
       'home: state',
-      'listen: https://0.0.0.0:10000',
+      'listen: https://0.0.0.0:7443',
       'tls: {cert: cert.pem, key: key.pem}',
       'image: node:26.9.0-trixie',
     ].join('\n'),
@@ -89,7 +88,7 @@ test('the command line comes first, then $FLEET_HOME, then the file, then the de
       await loadGatewayConfig(file),
     ]).listen,
     {
-      address: 'https://0.0.0.0:10000',
+      address: 'https://0.0.0.0:7443',
       host: '0.0.0.0',
       tls: {cert: join(dir, 'cert.pem'), key: join(dir, 'key.pem')},
     },
@@ -98,7 +97,7 @@ test('the command line comes first, then $FLEET_HOME, then the file, then the de
     mergeConfig([
       commandLineLayer(
         {
-          listen: 'https://[::1]:10000',
+          listen: 'https://[::1]:7443',
           'tls-cert': 'c.pem',
           'tls-key': 'k.pem',
         },
@@ -106,22 +105,17 @@ test('the command line comes first, then $FLEET_HOME, then the file, then the de
       ),
     ]).listen,
     {
-      address: 'https://[::1]:10000',
+      address: 'https://[::1]:7443',
       host: '::1',
       tls: {cert: join(dir, 'c.pem'), key: join(dir, 'k.pem')},
     },
   );
   assert.deepEqual(mergeConfig([environmentLayer({FLEET_HOME: dir})]), {
     home: dir,
-    listen: DEFAULT_LISTEN,
     image: DEFAULT_IMAGE,
     driver: 'docker',
     providers: {},
   });
-  for (const said of [{listen: 'none'}, {driver: 'local'}]) {
-    const {listen} = mergeConfig([commandLineLayer(said, dir)]);
-    assert.equal(listen, undefined);
-  }
 });
 
 test("the config file says the models' lanes, how a call is tried again and how long a response falls silent before it is given up, their custom providers, and overrides of pi-ai's own models, as pi's models.json has them", async t => {

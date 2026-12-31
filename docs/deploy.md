@@ -154,9 +154,8 @@ the config file (above).
 ## Clients elsewhere
 
 The gateway always serves its clients on `fleet.sock` in its home, its
-owner's alone, and its boxes on their own sockets; and on a TCP port too,
-beside the socket, `http://127.0.0.1:10000`, this machine's alone, unless
-`--listen` says another. A TCP
+owner's alone, and its boxes on their own sockets; `--listen` serves its
+clients on a TCP port too, beside the socket, never in its place. A TCP
 port needs the docker driver, whose boxes are isolated from the host, and
 plain `http://` off the loopback is said in its log, its calls' tokens and
 passwords crossing the network in the clear; so a port other machines reach is
@@ -212,9 +211,12 @@ certificate's file.
 
 On its TCP port, the gateway serves its web UI too (docs/fleet-web/index.md), at
 `/ui/`, where each user manages what is its own, and the admin the users, the
-images and what every user shares. Unless the config says another port, that is
-http://127.0.0.1:10000/ui/, for a browser on this machine alone; `listen: none`
-serves no port, and no UI.
+images and what every user shares. For a browser on this machine alone, the port
+may be plain, on the loopback:
+
+```yaml
+listen: http://127.0.0.1:10000
+```
 
 One signs in with a password, which it sets first, from its own client:
 
