@@ -1,15 +1,14 @@
 /**
- * Boxes as folders on this machine (./driver.ts), for tests, and for
- * trying fleet out without Docker: each box's "container" is its folder,
- * which roots its layout, its own socket's folder linked into it, and the
- * helper as built, run on this machine's Node, as the process the box runs
- * while it is started, which ends as the driver closes; a terminal, a
- * program on a pseudo-terminal of node-pty's, run on this machine too, in
- * the box's environment as the helper gives it.
- * Every image is this machine itself, with no entrypoint, its script run
- * by this machine's `/bin/sh`, and the helper's check as its helpers run.
- * Nothing isolates such a box: its programs run as whoever runs the
- * gateway.
+ * Boxes as folders on this machine (./driver.ts), for tests, and for trying
+ * fleet out without Docker: each box's "container" is its folder, which roots
+ * its layout, its own socket's folder and the volumes it mounts
+ * (../volumes/local.ts) linked into it, and the helper as built, run on this
+ * machine's Node, as the process the box runs while it is started, which ends
+ * as the driver closes; a terminal, a program on a pseudo-terminal of
+ * node-pty's, run on this machine too, in the box's environment as the helper
+ * gives it. Every image is this machine itself, with no entrypoint, its script
+ * run by this machine's `/bin/sh`, and the helper's check as its helpers run.
+ * Nothing isolates such a box: its programs run as whoever runs the gateway.
  * @module @sleepymug/fleet-gateway/boxes/local
  */
 
@@ -31,6 +30,7 @@ import {
 } from '@sleepymug/fleet-protocol/layout';
 import type {IPty} from 'node-pty';
 import {messageOf} from '../util/error.ts';
+import {LocalVolumes} from '../volumes/local.ts';
 import type {
   BoxDriver,
   BoxPlatform,
@@ -63,6 +63,8 @@ interface LocalBox {
 export interface LocalOptions {
   /** The folder the boxes' folders are in. */
   dir: string;
+  /** The folder the folders of the volumes they mount are in. */
+  volumesDir: string;
   /** The gateway's socket for boxes, which each helper dials. */
   gatewaySocket: string;
   /** Where each helper's stderr goes; nowhere without it. */
@@ -76,7 +78,11 @@ export class LocalDriver implements BoxDriver {
   readonly helperUid: number = process.getuid?.() ?? -1;
   private readonly boxes = new Map<string, LocalBox>();
 
-  constructor(private readonly options: LocalOptions) {}
+  readonly volumes: LocalVolumes;
+
+  constructor(private readonly options: LocalOptions) {
+    this.volumes = new LocalVolumes(options.volumesDir);
+  }
 
   /** The folder a box's layout is rooted at. */
   root(id: string): string {
@@ -90,6 +96,7 @@ export class LocalDriver implements BoxDriver {
     // As a container mounts it.
     await rm(boxDir, {recursive: true, force: true});
     await symlink(spec.socketDir, boxDir);
+    await this.volumes.mount(root, spec.mounts);
     this.boxes.set(spec.id, {spec, root});
   }
 

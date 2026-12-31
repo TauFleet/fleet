@@ -1,9 +1,9 @@
 /**
  * How a box is made (docs/fleet-gateway/index.md): it is recorded and granted
- * its caps, in one transaction; then its socket is served; then its container
- * is made. A gateway that dies between leaves a record with no container, a box
- * gone, and never a container that no record knows. If the container cannot be
- * made, the box is forgotten.
+ * its caps, in one transaction, with the volumes it mounts; then its socket is
+ * served; then its container is made. A gateway that dies between leaves a
+ * record with no container, a box gone, and never a container that no record
+ * knows. If the container cannot be made, the box is forgotten.
  * @module @sleepymug/fleet-gateway/boxes/factory
  */
 
@@ -22,6 +22,8 @@ import type {Store} from '../store/store.ts';
 import {needUser} from '../users/present.ts';
 import type {Principal} from '../users/principal.ts';
 import {hashOf} from '../util/hash.ts';
+import type {VolumeMount} from '../volumes/driver.ts';
+import type {Volumes} from '../volumes/volumes.ts';
 import type {BoxDriver, ContainerSpec} from './driver.ts';
 import type {Helper} from './helper.ts';
 import type {BoxRecord} from './records.ts';
@@ -36,6 +38,7 @@ export interface BoxFactoryDeps {
   platform: Platform;
   store: Store;
   images: Images;
+  volumes: Volumes;
   caps: Caps;
   /** The gateway's own services' specs. */
   own: OwnServices;
@@ -54,6 +57,13 @@ interface Parts {
   readonly token: string;
 }
 
+/** Where a box is among the others, and the volumes it mounts. */
+interface Place {
+  /** Its lineage. */
+  readonly parents: string[];
+  readonly mounts: VolumeMount[];
+}
+
 /** Makes boxes. */
 export class BoxFactory {
   constructor(private readonly deps: BoxFactoryDeps) {}
@@ -68,7 +78,8 @@ export class BoxFactory {
     by: Principal,
     making: Making,
   ): Promise<BoxRecord> {
-    const {db, driver, images, helper, own, platform, sockets} = this.deps;
+    const {db, driver, images, helper, own, platform, sockets, volumes} =
+      this.deps;
     const parts: Parts = {
       image: await images.resolve(request.image),
       helper: await helper.digest(),
@@ -78,10 +89,15 @@ export class BoxFactory {
     const record = await db.transaction(async records => {
       const lineage = await this.lineageFor(records, request.maker, by);
       making.setLineage(lineage);
-      return await this.record(records, request, by, lineage, parts);
+      const maker: Principal = {user: by.user, box: lineage[0]};
+      const {mounts: asked} = request;
+      const mounts = await volumes.mountable(records, asked, by, maker);
+      const place: Place = {parents: lineage, mounts};
+      return await this.record(records, request, by, place, parts);
     });
     const {id} = record;
     try {
+      await volumes.needInBackend(record.mounts);
       // The container mounts the folder of the socket.
       await sockets.open(id);
       await driver.create(this.containerOf(record, parts.token));
@@ -126,7 +142,7 @@ export class BoxFactory {
     records: Records,
     request: CreateBoxRequest,
     by: Principal,
-    parents: string[],
+    {parents, mounts}: Place,
     {image, helper, own, token}: Parts,
   ): Promise<BoxRecord> {
     const {platform, caps} = this.deps;
@@ -146,6 +162,7 @@ export class BoxFactory {
       createdAt: platform.now().toISOString(),
       owner: by.user,
       parents,
+      mounts,
     };
     await records.boxes.add(box);
     await caps.grantBox(records, box, by, request);
@@ -168,6 +185,7 @@ export class BoxFactory {
       socketDir: this.deps.sockets.folder(record.id),
       env: record.env,
       labels: record.labels,
+      mounts: record.mounts,
       token,
     };
   }

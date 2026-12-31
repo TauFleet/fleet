@@ -14,6 +14,7 @@ export function Layout(): ReactNode {
       <nav aria-label="Pages">
         <strong>fleet</strong>
         <NavLink to="/boxes">Boxes</NavLink>
+        <NavLink to="/volumes">Volumes</NavLink>
         <NavLink to="/agents">Agents</NavLink>
         <NavLink to="/services">Services</NavLink>
         <NavLink to="/images">Images</NavLink>

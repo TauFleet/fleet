@@ -1,14 +1,15 @@
 # fleet/cli
 
-`fleet`, the gateway's clients' command (docs/fleet-gateway/index.md):
-it logs in to the gateway at an address, shows the gateway's boxes,
-images and services, forgets services, makes, starts, stops and removes
-boxes, runs programs and shells in them, shows the caps one holds and
-grants and revokes a box's (docs/fleet-gateway/caps.md), checks, admits
-and forgets the images boxes run, shows the models one can use and
-their providers, logging in to and out of them
-(docs/fleet-gateway/models.md), and what was used, manages the gateway's users and their
-tokens (docs/fleet-gateway/index.md#users), and sets one's own password.
+`fleet`, the gateway's clients' command (docs/fleet-gateway/index.md): it logs
+in to the gateway at an address, shows the gateway's boxes, images and
+services, forgets services, makes, starts, stops and removes boxes, runs
+programs and shells in them, shows, makes and removes the volumes they mount
+(docs/fleet-gateway/volumes.md), shows the caps one holds and grants and
+revokes a box's (docs/fleet-gateway/caps.md), checks, admits and forgets the
+images boxes run, shows the models one can use and their providers, logging in
+to and out of them (docs/fleet-gateway/models.md), and what was used, manages
+the gateway's users and their tokens (docs/fleet-gateway/index.md#users), and
+sets one's own password.
 
 ## Provides
 
@@ -24,12 +25,15 @@ fleet box list [--all] [--json]
                               stops and removes any too: id, state, image,
                               owner, parent, services, labels
 fleet box create [--image <name>] [--label <key>=<value>]... [--env <name>=<value>]...
+                 [--mount <volume>:<path>[:ro]]...
                  [--for <box>] [--grant <cap>]... [--revoke <cap>]...
                               make a box, stopped, for a box one manages, or
                               for oneself, holding its defaults of the caps
                               its maker holds, those granted, less those
                               revoked, and print its id; a service's
-                              <service>:call gives it the service's client
+                              <service>:call gives it the service's client;
+                              each volume mounted at a path in it, for as
+                              long as the box is there, :ro to read alone
 fleet box start <box>         start a box, which runs until it is stopped
 fleet box stop <box>          stop a box
 fleet box rm <box>...         remove boxes, running or not
@@ -39,6 +43,17 @@ fleet box exec <box> [--cwd <dir>] -- <program> [<arg>...]
 fleet box sh <box> [-- <program> [<arg>...]]
                               a terminal in a box, started first if it is
                               not, its shell by default
+fleet volume list [--all] [--json]
+                              list the volumes one holds, or, --all, every
+                              user's, for a holder of fleet:volumes.admin,
+                              who removes any too: id, owner, the boxes that
+                              mount it, labels
+fleet volume create [--label <key>=<value>]...
+                              make a volume, empty, which boxes mount as they
+                              are made, and print its id
+fleet volume rm <volume>...   remove volumes, with what is in them; one that a
+                              box mounts, running or not, stays until the box
+                              is removed
 fleet caps [--box <box> | --user <user>] [--json]
                               list the caps one holds, or a box one manages
                               does, or, for a holder of fleet:users.admin, a
@@ -99,8 +114,9 @@ fleet user list [--json]      list the users: id, whether each is the admin,
                               fleet:users.admin, as the admin is
 fleet user add <user>         add a user, and print its first token, first,
                               said this once, which it logs in with
-fleet user rm <user>...       remove users that own no box, with their
-                              tokens and caps; their ids are not taken again
+fleet user rm <user>...       remove users that own no box and no volume, with
+                              their tokens and caps; their ids are not taken
+                              again
 fleet user admin <user>       make a user the gateway's admin, in place of
                               the one there is
 fleet token list [--user <user>] [--json]

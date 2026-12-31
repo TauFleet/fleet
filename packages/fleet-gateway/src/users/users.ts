@@ -88,7 +88,8 @@ export class Users {
   /**
    * The records' part of `FleetGateway.removeUser`: delete a user's sessions,
    * its password, its tokens, its caps and its private services, and keep its
-   * id as removed. The admin, and a user that owns a box, are refused.
+   * id as removed. The admin, and a user that owns a box or a volume, are
+   * refused.
    */
   async removeRecords(id: string): Promise<void> {
     const removedAt = this.platform.now().toISOString();
@@ -104,6 +105,13 @@ export class Users {
       if (boxes.length > 0) {
         throw new ConnectError(
           `fleet: ${id} owns ${boxes.join(', ')}: remove its boxes first`,
+          Code.FailedPrecondition,
+        );
+      }
+      const volumes = await records.volumes.ownedBy(id);
+      if (volumes.length > 0) {
+        throw new ConnectError(
+          `fleet: ${id} owns ${volumes.join(', ')}: remove its volumes first`,
           Code.FailedPrecondition,
         );
       }

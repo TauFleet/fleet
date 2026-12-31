@@ -19,6 +19,7 @@ import {
   Services,
   Sessions,
   Users,
+  Volumes,
 } from '@sleepymug/fleet-protocol/gateway';
 import {Agents, Runs} from '@sleepymug/tau/rpc/schema';
 import {render} from '@testing-library/react';
@@ -36,6 +37,7 @@ export interface Answers {
   services?: Partial<ServiceImpl<typeof Services>>;
   sessions?: Partial<ServiceImpl<typeof Sessions>>;
   users?: Partial<ServiceImpl<typeof Users>>;
+  volumes?: Partial<ServiceImpl<typeof Volumes>>;
   agents?: Partial<ServiceImpl<typeof Agents>>;
   runs?: Partial<ServiceImpl<typeof Runs>>;
 }
@@ -61,6 +63,7 @@ export function open(
     router.service(Services, of.services ?? {});
     router.service(Sessions, of.sessions ?? {});
     router.service(Users, of.users ?? {});
+    router.service(Volumes, of.volumes ?? {});
   });
   const tau = createRouterTransport((router: ConnectRouter) => {
     router.service(Agents, of.agents ?? {});

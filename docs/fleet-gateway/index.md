@@ -2,7 +2,8 @@
 
 fleet's gateway, `@sleepymug/fleet-gateway`: the hub everything dials. It keeps
 boxes, each a container with fleet's helper in it while it runs
-(docs/fleet-box/helper/index.md), for as long as their creators want them;
+(docs/fleet-box/helper/index.md), for as long as their creators want them,
+and the volumes they mount (docs/fleet-gateway/volumes.md);
 it admits the images boxes run, each one the box backend has that passes
 its compatibility check; it takes in services,
 each served by its fleet server over a tunnel the server opens to it
@@ -204,13 +205,14 @@ manages the others over the gateway's API, `fleet.gateway.v1.Users`, as with
   `fleet:users.admin`.
 - **A token removed** is refused from the next call on, and the tunnels
   opened with it are closed. A call under way goes on.
-- **A user is removed** once it owns no box, refused before that, saying
-  which it owns, and never while it is the admin; a holder of
-  `fleet:boxes.admin` removes any user's boxes. Its sessions, its password, its tokens, what it holds,
-  its instances and its private services, with their caps, go at once; then
-  the tunnels it opened are closed, and its models' credentials deleted. Its
-  id stays, removed, and is not taken again, so that whatever says the id
-  still, as its usage does, says no one else.
+- **A user is removed** once it owns no box and no volume, refused before
+  that, saying which it owns, and never while it is the admin; a holder of
+  `fleet:boxes.admin` removes any user's boxes, and one of
+  `fleet:volumes.admin` its volumes. Its sessions, its password, its tokens,
+  what it holds, its instances and its private services, with their caps, go
+  at once; then the tunnels it opened are closed, and its models' credentials
+  deleted. Its id stays, removed, and is not taken again, so that whatever
+  says the id still, as its usage does, says no one else.
 
 Users are kept apart first, and within a user a call does what its
 principal holds (docs/fleet-gateway/caps.md). Each user makes boxes, each
@@ -283,7 +285,7 @@ user's ([Users](#users)). What is where is fleet-protocol's wire
 
 | On | Path | What it is |
 |---|---|---|
-| clients' | `/fleet.gateway.v1.Boxes/*`, `Images/*`, `Services/*`, `Models/*`, `Caps/*`, `Users/*`, `Sessions/*` | The gateway's own API (below), for a caller holding `fleet:call`; `Sessions/SignIn` for anyone. |
+| clients' | `/fleet.gateway.v1.Boxes/*`, `Volumes/*`, `Images/*`, `Services/*`, `Models/*`, `Caps/*`, `Users/*`, `Sessions/*` | The gateway's own API (below), for a caller holding `fleet:call`; `Sessions/SignIn` for anyone. |
 | TCP port's | `/ui/*` | The web UI's files, for anyone: they hold nothing. `/` leads there. |
 | clients' | `/models/messages` | A call of a model, in pi-ai's own wire, pi-messages, which the gateway serves itself, refusing a call as that wire has it (docs/fleet-gateway/models.md). |
 | clients' | `/boxes/<id>/fleet.box.v1.Box/*` | A box's API, carried to the helper of the box, started; a box that is not fails, `NOT_STARTED`, and the call starts none. `Box.Terminal` the gateway serves itself, through the box's driver (`api/terminal.ts`). |
@@ -297,22 +299,23 @@ user's ([Users](#users)). What is where is fleet-protocol's wire
 A call is carried as it came, its headers, body and trailers, both ways as
 they come, never decoded, but those the gateway serves itself, of its own
 `tau` and of its models; a caller's `fleet-` headers are dropped, so what
-fleet's headers say, the gateway alone says; a token, a box's or a user's,
-its `authorization`, and a session, its `cookie`, go no further than the
-gateway. A call refused is refused as
-its protocol has it, with a `fleet.gateway.v1.Failure` detail giving the reason:
-`NO_BOX`, `BOX_GONE`, `NOT_STARTED`, `NO_SERVICE`, `UNKNOWN_SPEC`,
-`NO_PACKAGE`, `NAME_TAKEN`, `NO_IMAGE` or `NOT_COMPATIBLE`, the last with
+fleet's headers say, the gateway alone says; a token, a box's or a user's, its
+`authorization`, and a session, its `cookie`, go no further than the gateway.
+A call refused is refused as its protocol has it, with a
+`fleet.gateway.v1.Failure` detail giving the reason: `NO_BOX`, `BOX_GONE`,
+`NOT_STARTED`, `NO_SERVICE`, `UNKNOWN_SPEC`, `NO_PACKAGE`, `NAME_TAKEN`,
+`NO_IMAGE`, `NO_VOLUME`, `VOLUME_IN_USE` or `NOT_COMPATIBLE`, the last with
 the compatibility check's report, a `CheckImageResponse`, a detail too.
 
 The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gateway/v1):
 
 | Method | What it does |
 |---|---|
-| `Boxes.Create { image, labels, env, maker, grant, revoke }` | Make a box, stopped, from the image admitted by the name `image`, `default` without it, owned by its caller, a box's owner for a box, for its maker, `maker`, a box its caller manages, else the calling box, else its user, its `parent` the maker; granted its default caps of what its maker holds, those `grant` names, less those `revoke` does, its environment that of each service whose `call` it holds now, and its own; and give it back. As it starts, it is given the client of each service whose `call` it holds then (docs/fleet-gateway/caps.md). |
+| `Boxes.Create { image, labels, env, maker, grant, revoke, mounts }` | Make a box, stopped, from the image admitted by the name `image`, `default` without it, owned by its caller, a box's owner for a box, for its maker, `maker`, a box its caller manages, else the calling box, else its user, its `parent` the maker; granted its default caps of what its maker holds, those `grant` names, less those `revoke` does, its environment that of each service whose `call` it holds now, and its own, the volumes `mounts` names mounted (docs/fleet-gateway/volumes.md); and give it back. As it starts, it is given the client of each service whose `call` it holds then (docs/fleet-gateway/caps.md). |
 | `Boxes.List { labels, all }`, `Boxes.Get { box }` | Every box its caller manages, oldest first, or those whose labels hold each of `labels`, or, `all`, every user's, for a holder of `fleet:boxes.admin`, each without its environment; one box. |
 | `Boxes.Start`, `Stop`, `Remove { box }` | A box's life: started, it runs until it is stopped; removed, the boxes made for it, and theirs, are removed first. A holder of `fleet:boxes.admin` stops and removes any user's. |
 | `Boxes.Watch { box }` | The box's state, now and at each change, until it is removed or the call is cancelled. |
+| `Volumes.Create { labels }`, `List`, `Get`, `Remove { volume }` | The volumes boxes mount: made, listed, and removed once no box mounts them (docs/fleet-gateway/volumes.md). |
 | `Images.Check { image }` | The compatibility check of an image Docker has, as it names it: each requirement, met or not, with what it needs and what the image has. |
 | `Images.Admit { name, image, description }` | Check an image Docker has, and admit it by `name`, in place of what had it; refused, `NOT_COMPATIBLE`, unless it meets every requirement. |
 | `Images.List {}`, `Images.Remove { name }` | The images admitted, `default` first; a name forgotten, the boxes made from it running on. `default` stays. |
@@ -330,7 +333,7 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
 
 ## Design
 
-- **Two layers.** The domain is `boxes/`, `images/`, `services/`, `models/`,
+- **Two layers.** The domain is `boxes/`, `volumes/`, `images/`, `services/`, `models/`,
   `users/`, `sessions/` and `caps/`; it never sees HTTP. The surface, `http/` with `api/`,
   holds nothing. `FleetGateway` (`gateway.ts`) puts the domain's parts
   together. The surface asks each part directly, such as `gateway.boxes`, and
@@ -338,12 +341,13 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   gateway is given its home's paths, its `BoxDriver`, and its `Platform`
   (`platform.ts`: `log`, `now`, `newId`, `newToken` and `after`, a timer that
   keeps nothing alive).
-- **Who checks what a caller may do.** A route (`api/`) checks the gateway's own
-  caps for what every user shares: images, public credentials, users, and what
-  every user used. The
-  domain's classes check the rest themselves: `Boxes`, that the caller manages
-  the box, or may list, stop and remove any; `Services`, that it holds a service's `call`, or may serve or forget
-  a public service; and `Caps`, who may see and change what a holder holds.
+- **Who checks what a caller may do.** A route (`api/`) checks the gateway's
+  own caps for what every user shares: images, public credentials, users, and
+  what every user used. The domain's classes check the rest themselves:
+  `Boxes`, that the caller manages the box, or may list, stop and remove any;
+  `Volumes`, that it holds the volume, or may list and remove any; `Services`,
+  that it holds a service's `call`, or may serve or forget a public service;
+  and `Caps`, who may see and change what a holder holds.
 - **A call is looked at, then served** (`http/calls.ts`). What it may do is in
   the database, so what serves it is worked out first, while its body is left
   unread. Then it is served at once, or not at all if its caller has gone
@@ -355,28 +359,28 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   for what is being made or removed, but not for a start.
 - **A driver keeps the containers** (`boxes/driver.ts`): it makes, starts,
   stops and removes a box's container, says whether it runs, and runs a
-  terminal in it; and it says where boxes run, which images its backend
-  has, and runs a script, and the helper's check, in one, for the
+  terminal in it; it keeps the volumes they mount
+  (docs/fleet-gateway/volumes.md); and it says where boxes run, which images
+  its backend has, and runs a script, and the helper's check, in one, for the
   compatibility check; nothing else. `DockerDriver` runs Docker's CLI: each
   container named by its box's id, labelled `fleet.box` and
-  `fleet.label.<key>`, from the image's id, as root, with an init first,
-  the image's Node and the helper as the arguments of the image's
-  entrypoint, which runs the helper as it runs what it is given, its setup
-  done, or as the container's command for an image without one, the
-  image's own command never run; the helper told the gateway's socket and
-  its box's token, given through Docker's own environment so that it is on
-  no command line, the folder of the boxes' socket mounted, and the box's
-  own socket's folder; the helper
-  is copied in as it is made, a tar archive at the container's root,
-  `docker cp -`, so that an image without `/opt` gets one. A script runs in
-  an image as `docker run --rm --user 0 --entrypoint /bin/sh`, and the
-  helper's check in a container made as a box's is, on Docker's default
-  network as a box is, without the boxes' socket, removed after: the check
-  is of compatibility, not of what a script reaches; Docker pulls none.
-  `LocalDriver` makes a box a folder here, its layout rooted there, and the
-  helper as built a process here, for tests and for trying fleet out; every
-  image is this machine; nothing isolates such a box, which its driver
-  says, `isolates` false, Docker's true.
+  `fleet.label.<key>`, from the image's id, as root, with an init first, the
+  image's Node and the helper as the arguments of the image's entrypoint,
+  which runs the helper as it runs what it is given, its setup done, or as the
+  container's command for an image without one, the image's own command never
+  run; the helper told the gateway's socket and its box's token, given through
+  Docker's own environment so that it is on no command line, the folder of the
+  boxes' socket mounted, and the box's own socket's folder; the helper is
+  copied in as it is made, a tar archive at the container's root, `docker cp
+  -`, so that an image without `/opt` gets one. A script runs in an image as
+  `docker run --rm --user 0 --entrypoint /bin/sh`, and the helper's check in a
+  container made as a box's is, on Docker's default network as a box is,
+  without the boxes' socket, removed after: the check is of compatibility, not
+  of what a script reaches; Docker pulls none. `LocalDriver` makes a box a
+  folder here, its layout rooted there, and the helper as built a process
+  here, for tests and for trying fleet out; every image is this machine;
+  nothing isolates such a box, which its driver says, `isolates` false,
+  Docker's true.
 - **A box's programs reach the gateway on the box's own socket**
   (`http/server.ts`), their address of it, `$FLEET_ADDRESS`, which the
   gateway serves, in a folder of the box's under its home,
@@ -450,29 +454,27 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
   dials in for a box the gateway did not start, as one a gateway before this
   one left running, has its box taken as started.
 - **A box's services are those whose `call` it holds as it starts**, each as
-  it is registered then, or was last (docs/fleet-gateway/caps.md). Its
-  tree (`boxes/contents.ts`) is made from them, and named by the digest of
-  what it is made from, its image's facts with its services, so one whose
-  services change is given its tree again as it next starts: each
-  client in `node_modules/@fleet/<name>`, or the package that is a service's
-  client linked by its name, with what the made clients import,
-  fleet-service-client, staged from the gateway's own install, so
-  the clients and what they import never drift apart and no image holds
-  them; each service's own package in `services/<name>`, its commands linked
-  in `bin`, made executable; and the box's README, `README.md`: fleet's
-  part, what the box runs, its image as its record has it, its name,
-  reference and description, and what every box has, as the compatibility
-  check holds an image to, root, Node, with its version and path,
-  `/bin/sh`, `kill`, `bash` and `tar`, then what the box's `/fleet` holds and how
-  a program reaches a service,
-  then each service's part, as its spec, its schema's comments and its
-  commands say it, shown as it is, no client's words beside them. The helper
-  installs it at `/fleet` as the box first starts. The gateway keeps its
-  digest in the box's record, removed before an install and written after
-  it, so a tree cut short is installed again, as is one a later gateway
-  makes otherwise. Its environment is its
-  services' as it is made, then its creator's, given the container as it
-  is made.
+  it is registered then, or was last (docs/fleet-gateway/caps.md). Its tree
+  (`boxes/contents.ts`) is made from them, and named by the digest of what it
+  is made from, its image's facts with its services, so one whose services
+  change is given its tree again as it next starts: each client in
+  `node_modules/@fleet/<name>`, or the package that is a service's client
+  linked by its name, with what the made clients import, fleet-service-client,
+  staged from the gateway's own install, so the clients and what they import
+  never drift apart and no image holds them; each service's own package in
+  `services/<name>`, its commands linked in `bin`, made executable; and the
+  box's README, `README.md`: fleet's part, what the box runs, its image as its
+  record has it, its name, reference and description, the volumes it mounts,
+  and what every box has, as the compatibility check holds an image to, root,
+  Node, with its version and path, `/bin/sh`, `kill`, `bash` and `tar`, then
+  what the box's `/fleet` holds and how a program reaches a service, then each
+  service's part, as its spec, its schema's comments and its commands say it,
+  shown as it is, no client's words beside them. The helper installs it at
+  `/fleet` as the box first starts. The gateway keeps its digest in the box's
+  record, removed before an install and written after it, so a tree cut short
+  is installed again, as is one a later gateway makes otherwise. Its
+  environment is its services' as it is made, then its creator's, given the
+  container as it is made.
 - **The gateway's own services, `tau` and `fleet`** (`own/`,
   `api/tau.ts`), are served in its process: `tau`, tau's router in front
   of the caller's tau backends, which it calls over each backend's
@@ -570,6 +572,8 @@ through node:sqlite, its queries Kysely's:
 | `usage` | Each attempt at a models' provider, its tokens and their cost. | `models/records.ts` |
 | `boxes` | The boxes, as they were made. | `boxes/records.ts` |
 | `lineage` | The boxes each box was made for, on up. | `boxes/records.ts` |
+| `volumes` | The volumes. | `volumes/records.ts` |
+| `mounts` | The volumes each box mounts, and where. | `boxes/records.ts` |
 | `cap_spaces` | The services that declared caps. | `caps/space-records.ts` |
 | `cap_classes` | The classes of caps each declares, with their defaults. | `caps/space-records.ts` |
 | `caps` | The caps there are to hold, instances among them. | `caps/cap-records.ts` |

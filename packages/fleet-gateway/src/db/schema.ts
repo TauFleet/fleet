@@ -20,6 +20,7 @@ export interface Schema {
   images: ImagesTable;
   installation: InstallationTable;
   lineage: LineageTable;
+  mounts: MountsTable;
   passwords: PasswordsTable;
   sessions: SessionsTable;
   specs: SpecsTable;
@@ -27,6 +28,7 @@ export interface Schema {
   trees: TreesTable;
   usage: UsageTable;
   users: UsersTable;
+  volumes: VolumesTable;
 }
 
 /**
@@ -183,6 +185,27 @@ export interface LineageTable {
   depth: number;
   /** A box's id, though the box may be gone. */
   parent: string;
+}
+
+/** The volumes (../volumes/records.ts). */
+export interface VolumesTable {
+  id: string;
+  /** The user whose it is. */
+  owner: string;
+  /** In JSON. */
+  labels: string;
+  /** An ISO date. */
+  created_at: string;
+}
+
+/** The volumes each box mounts (../boxes/records.ts). */
+export interface MountsTable {
+  box: string;
+  /** Where in the box: an absolute path, normalized. */
+  path: string;
+  volume: string;
+  /** 1 for one the box only reads, and 0 for another. */
+  read_only: number;
 }
 
 /** The services whose caps are kept (../caps/space-records.ts). */

@@ -1,8 +1,8 @@
 /**
  * The gateway (docs/fleet-gateway/index.md), put together from its parts:
- * boxes, images, services, the gateway's own services, models, users, their
- * sessions and caps, each in its folder. It opens the database first and closes
- * it last.
+ * boxes, volumes, images, services, the gateway's own services, models, users,
+ * their sessions and caps, each in its folder. It opens the database first and
+ * closes it last.
  *
  * The HTTP surface (./http/) asks each part directly, and the gateway itself
  * only for what spans several, such as removing a user.
@@ -36,6 +36,7 @@ import {deleteUnused} from './store/unused.ts';
 import {Users} from './users/users.ts';
 import {messageOf} from './util/error.ts';
 import {hashOf} from './util/hash.ts';
+import {Volumes} from './volumes/volumes.ts';
 
 /** What the gateway is built on. */
 export interface GatewayDeps {
@@ -64,6 +65,7 @@ interface Parts {
   readonly users: Users;
   readonly sessions: Sessions;
   readonly boxes: Boxes;
+  readonly volumes: Volumes;
   readonly services: Services;
   readonly models: GatewayModels;
   readonly sessionCookie: string;
@@ -77,6 +79,7 @@ export class FleetGateway {
   readonly users: Users;
   readonly sessions: Sessions;
   readonly boxes: Boxes;
+  readonly volumes: Volumes;
   readonly services: Services;
   readonly models: GatewayModels;
   /** The name of the cookie a browser says its session in. */
@@ -98,6 +101,7 @@ export class FleetGateway {
     this.users = parts.users;
     this.sessions = parts.sessions;
     this.boxes = parts.boxes;
+    this.volumes = parts.volumes;
     this.services = parts.services;
     this.models = parts.models;
     this.sessionCookie = parts.sessionCookie;
@@ -159,6 +163,7 @@ export class FleetGateway {
   async close(): Promise<void> {
     await this.admitted;
     await this.boxes.settled();
+    await this.volumes.settled();
     await this.models.usage.settled();
     await this.db.close();
   }
@@ -180,7 +185,7 @@ async function partsOn(db: Database, deps: GatewayDeps): Promise<Parts> {
   const runtime = await stagedRuntime(store);
   await deleteUnused({db, store, helper, own, runtime, platform});
   const shared = {db, store, specs, own, caps, helper, runtime, platform};
-  const {images, boxes} = await boxParts(shared, deps);
+  const {images, volumes, boxes} = await boxParts(shared, deps);
   const {deviceId} = await installationOf(db);
   return {
     db,
@@ -191,6 +196,7 @@ async function partsOn(db: Database, deps: GatewayDeps): Promise<Parts> {
     users: new Users(db, platform),
     sessions: new Sessions(db, platform),
     boxes,
+    volumes,
     services: new Services({...shared, registrations, boxes}),
     sessionCookie: cookieName(hashOf(deviceId).slice(0, 8)),
     models: new GatewayModels({
@@ -233,11 +239,11 @@ interface Shared {
   readonly platform: Platform;
 }
 
-/** The boxes, and the images they run. */
+/** The boxes, the images they run, and the volumes they mount. */
 async function boxParts(
   {db, store, specs, own, caps, helper, runtime, platform}: Shared,
   {paths, driver, image}: GatewayDeps,
-): Promise<{images: Images; boxes: Boxes}> {
+): Promise<{images: Images; volumes: Volumes; boxes: Boxes}> {
   const images = new Images({
     db,
     driver,
@@ -245,14 +251,15 @@ async function boxParts(
     defaultRef: image,
     helper: async () => store.path(await helper.digest()),
   });
+  const volumes = new Volumes({db, driver: driver.volumes, platform, caps});
   const sockets = new BoxSockets(paths.boxSockets);
   const made = {db, driver, platform, caps, own, sockets};
   const boxes = await Boxes.open({
     ...made,
-    factory: new BoxFactory({...made, store, images, helper}),
+    factory: new BoxFactory({...made, store, images, volumes, helper}),
     contents: {store, specs, runtime},
   });
-  return {images, boxes};
+  return {images, volumes, boxes};
 }
 
 /** What the log says of a service registered. */

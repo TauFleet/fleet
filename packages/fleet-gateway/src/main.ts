@@ -195,7 +195,12 @@ function driverOf(
   log: (message: string) => void,
 ): BoxDriver {
   if (driver === 'docker') return new DockerDriver({gatewayDir});
-  return new LocalDriver({dir: join(home, 'local-boxes'), gatewaySocket, log});
+  return new LocalDriver({
+    dir: join(home, 'local-boxes'),
+    volumesDir: join(home, 'local-volumes'),
+    gatewaySocket,
+    log,
+  });
 }
 
 /**

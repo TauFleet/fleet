@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file fleet/gateway/v1/failure.proto.
  */
 export const file_fleet_gateway_v1_failure: GenFile = /*@__PURE__*/
-  fileDesc("Ch5mbGVldC9nYXRld2F5L3YxL2ZhaWx1cmUucHJvdG8SEGZsZWV0LmdhdGV3YXkudjEiMwoHRmFpbHVyZRIoCgZyZWFzb24YASABKA4yGC5mbGVldC5nYXRld2F5LnYxLlJlYXNvbiruAQoGUmVhc29uEhYKElJFQVNPTl9VTlNQRUNJRklFRBAAEhEKDVJFQVNPTl9OT19CT1gQARITCg9SRUFTT05fQk9YX0dPTkUQAhIWChJSRUFTT05fTk9UX1NUQVJURUQQAxIVChFSRUFTT05fTk9fU0VSVklDRRAEEhcKE1JFQVNPTl9VTktOT1dOX1NQRUMQBRIVChFSRUFTT05fTk9fUEFDS0FHRRAGEhUKEVJFQVNPTl9OQU1FX1RBS0VOEAcSEwoPUkVBU09OX05PX0lNQUdFEAgSGQoVUkVBU09OX05PVF9DT01QQVRJQkxFEAliBnByb3RvMw");
+  fileDesc("Ch5mbGVldC9nYXRld2F5L3YxL2ZhaWx1cmUucHJvdG8SEGZsZWV0LmdhdGV3YXkudjEiMwoHRmFpbHVyZRIoCgZyZWFzb24YASABKA4yGC5mbGVldC5nYXRld2F5LnYxLlJlYXNvbiqeAgoGUmVhc29uEhYKElJFQVNPTl9VTlNQRUNJRklFRBAAEhEKDVJFQVNPTl9OT19CT1gQARITCg9SRUFTT05fQk9YX0dPTkUQAhIWChJSRUFTT05fTk9UX1NUQVJURUQQAxIVChFSRUFTT05fTk9fU0VSVklDRRAEEhcKE1JFQVNPTl9VTktOT1dOX1NQRUMQBRIVChFSRUFTT05fTk9fUEFDS0FHRRAGEhUKEVJFQVNPTl9OQU1FX1RBS0VOEAcSEwoPUkVBU09OX05PX0lNQUdFEAgSGQoVUkVBU09OX05PVF9DT01QQVRJQkxFEAkSFAoQUkVBU09OX05PX1ZPTFVNRRAKEhgKFFJFQVNPTl9WT0xVTUVfSU5fVVNFEAtiBnByb3RvMw");
 
 /**
  * Why the gateway refused a call, as a detail of its error, beside the
@@ -107,6 +107,20 @@ export enum Reason {
    * @generated from enum value: REASON_NOT_COMPATIBLE = 9;
    */
   NOT_COMPATIBLE = 9,
+
+  /**
+   * The gateway knows no volume by that id.
+   *
+   * @generated from enum value: REASON_NO_VOLUME = 10;
+   */
+  NO_VOLUME = 10,
+
+  /**
+   * A box there is mounts the volume, so it is not removed.
+   *
+   * @generated from enum value: REASON_VOLUME_IN_USE = 11;
+   */
+  VOLUME_IN_USE = 11,
 }
 
 /**

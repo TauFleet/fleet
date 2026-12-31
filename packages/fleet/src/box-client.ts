@@ -20,7 +20,9 @@ export const BOX_CLIENT: BoxClient = {
       "Drives the gateway as this box, of its owner's: `fleet box create` makes a box for this box, stopped, holding the caps " +
       'it holds that a box made for a box is granted, `--grant <cap>` and `--revoke <cap>` more and less, and prints its id; ' +
       '`fleet box exec <box> -- <program> …` and `fleet box sh <box>` run in one, started first, `fleet box list` lists ' +
-      'the boxes this box manages, `fleet box rm <box>` removes one, with those it made; `fleet caps` lists the caps this box ' +
+      'the boxes this box manages, `fleet box rm <box>` removes one, with those it made; `fleet volume create` makes a ' +
+      'volume, a folder that boxes share and that outlives them, which a box mounts as it is made, ' +
+      '`fleet box create --mount <volume>:<path>`, `:ro` after to read alone; `fleet caps` lists the caps this box ' +
       'holds, `fleet caps grant <box> <cap>` and `revoke` change those of a box it manages; `fleet service list` and ' +
       '`fleet image list` say what a box can be made with; `fleet models` lists the models this box can call; ' +
       '`fleet --help` says the rest.',

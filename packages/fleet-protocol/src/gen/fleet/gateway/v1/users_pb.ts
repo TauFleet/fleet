@@ -368,10 +368,10 @@ export const Users: GenService<{
     output: typeof AddUserResponseSchema;
   },
   /**
-   * Remove a user. It is refused while the user owns any box, saying which:
-   * they are removed first; and for the admin: another is made the admin
-   * first. Its tokens, its caps and its private services' go with it, and
-   * the tunnels it opened are closed. Its id stays, removed, and is not
+   * Remove a user. It is refused while the user owns any box or volume, saying
+   * which: they are removed first; and for the admin: another is made the
+   * admin first. Its tokens, its caps and its private services' go with it,
+   * and the tunnels it opened are closed. Its id stays, removed, and is not
    * taken again.
    *
    * @generated from rpc fleet.gateway.v1.Users.Remove

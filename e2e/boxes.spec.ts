@@ -42,3 +42,27 @@ test("a box's caps are revoked and granted", async ({admin, gateway}) => {
   await admin.getByRole('button', {name: 'Grant'}).click();
   await expect(caps).toContainText('fleet:call');
 });
+
+test('a volume is made, mounted in a box made with it, and removed once the box is', async ({
+  admin,
+}) => {
+  await admin.getByRole('link', {name: 'Volumes'}).click();
+  await admin.getByLabel('Labels').fill('of=data');
+  await admin.getByRole('button', {name: 'Make a volume'}).click();
+  const volume = await admin.getByRole('cell', {name: /^vol-/u}).innerText();
+
+  await admin.getByRole('link', {name: 'Boxes'}).click();
+  await admin.getByRole('link', {name: 'New box'}).click();
+  await admin.getByLabel('Volumes').fill(`${volume}:/data:ro`);
+  await admin.getByRole('button', {name: 'Make the box'}).click();
+  const box = await admin.getByRole('heading', {name: /^box-/u}).innerText();
+  await expect(admin.getByText(`/data: ${volume}`)).toBeVisible();
+
+  await admin.getByRole('link', {name: 'Volumes'}).click();
+  await expect(admin.getByRole('link', {name: box})).toBeVisible();
+  await admin.getByRole('link', {name: box}).click();
+  await confirm(admin, `Remove ${box}`);
+  await admin.getByRole('link', {name: 'Volumes'}).click();
+  await confirm(admin, `Remove ${volume}`);
+  await expect(admin.getByText('There are no volumes.')).toBeVisible();
+});

@@ -23,15 +23,15 @@ has:
 | the command `fleet` (docs/fleet/cli/index.md) | `/fleet/bin/fleet` |
 
 Its programs connect as a client does, `Fleet.connect()`, or run `fleet`,
-which find the gateway at `$FLEET_ADDRESS`, which the helper gives each,
-the box's own socket, and say no token there: the box's socket says the
-box. The gateway serves its calls as the **box's**, of its owner's, as
-`fleet:call` lets them: the gateway's API, its models, at
-`/models/messages`, and the box API, at `/boxes/<id>/`, of the boxes it
-manages, those made for it, and theirs, on down; and its services, each
-whose `call` it holds. A box made by a box is made for it, and is its
-child, its **parent** the box, and a call of a model's usage says the box.
-No box serves a service: its socket takes no tunnel.
+which find the gateway at `$FLEET_ADDRESS`, which the helper gives each, the
+box's own socket, and say no token there: the box's socket says the box. The
+gateway serves its calls as the **box's**, of its owner's, as `fleet:call`
+lets them: the gateway's API, its models, at `/models/messages`, and the box
+API, at `/boxes/<id>/`, of the boxes it manages, those made for it, and
+theirs, on down; the volumes it holds; and its services, each whose `call` it
+holds. A box made by a box is made for it, and is its child, its **parent**
+the box, and a call of a model's usage says the box. No box serves a service:
+its socket takes no tunnel.
 
 ```sh
 fleet box create --grant fleet:call    # a box made for this box, its child, which drives the gateway too
@@ -63,7 +63,7 @@ them, at the versions the gateway runs:
 | Service | Its package, its client | Its commands | Its environment | Its schema |
 |---|---|---|---|---|
 | `tau` | `@sleepymug/tau` | `tau` | `TAU_ADAPTOR=fleet`, so that `tau` and `defaultClient()` call agents through tau's fleet adaptor | tau's `Agents` and `Runs` |
-| `fleet` | `@sleepymug/fleet` | `fleet`, `protoc-gen-fleet` | none | `fleet.gateway.v1`'s `Boxes`, `Images`, `Services`, `Models`, `Caps` and `Users` |
+| `fleet` | `@sleepymug/fleet` | `fleet`, `protoc-gen-fleet` | none | `fleet.gateway.v1`'s `Boxes`, `Volumes`, `Images`, `Services`, `Models`, `Caps` and `Users` |
 
 What a command does and how a program uses the package, for the box's
 README, are the package's own to say: tau's, `FLEET_BOX_CLIENT` of

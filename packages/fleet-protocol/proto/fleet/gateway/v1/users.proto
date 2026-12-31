@@ -18,10 +18,10 @@ service Users {
   // Add a user, with a user's caps and no token: none calls as it until one
   // is made. An id some user has, or a user removed had, is refused.
   rpc Add(AddUserRequest) returns (AddUserResponse);
-  // Remove a user. It is refused while the user owns any box, saying which:
-  // they are removed first; and for the admin: another is made the admin
-  // first. Its tokens, its caps and its private services' go with it, and
-  // the tunnels it opened are closed. Its id stays, removed, and is not
+  // Remove a user. It is refused while the user owns any box or volume, saying
+  // which: they are removed first; and for the admin: another is made the
+  // admin first. Its tokens, its caps and its private services' go with it,
+  // and the tunnels it opened are closed. Its id stays, removed, and is not
   // taken again.
   rpc Remove(RemoveUserRequest) returns (RemoveUserResponse);
   // Make a user the gateway's admin, in place of the one there is: it is

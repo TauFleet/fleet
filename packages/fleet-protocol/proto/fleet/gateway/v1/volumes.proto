@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package fleet.gateway.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// The gateway's volumes: each a folder its box backend keeps, which boxes
+// mount, and which is there until it is removed, whatever becomes of the
+// boxes. A box mounts volumes as it is made (boxes.proto), and for as long as
+// there is such a box; several may mount one, and each sees what another
+// writes. A volume is its user's, and so are the boxes that mount it.
+//
+// Who holds its `fleet:volume/<id>` (caps.proto), its maker's line among
+// them, gets, lists, mounts and removes it; for anyone else no such volume is
+// known. A box that mounts one reads and writes what is in it, and need not
+// hold its cap.
+service Volumes {
+  // Make a volume, empty.
+  rpc Create(CreateVolumeRequest) returns (Volume);
+  // Every volume the caller holds, or every user's, oldest first, or those
+  // whose labels hold each of the given.
+  rpc List(ListVolumesRequest) returns (ListVolumesResponse);
+  // One volume, with the boxes that mount it.
+  rpc Get(GetVolumeRequest) returns (Volume);
+  // Remove a volume, with what is in it. One that a box there is mounts,
+  // whether the box runs or not, is refused, VOLUME_IN_USE: the box is
+  // removed first. A holder of `fleet:volumes.admin` removes any user's.
+  rpc Remove(RemoveVolumeRequest) returns (RemoveVolumeResponse);
+}
+
+// A volume, as the gateway keeps it.
+message Volume {
+  // Its id, `vol-` and 16 hex digits, which names it in the box backend.
+  string id = 1;
+  // What its creator says of it, which the gateway keeps, and lists volumes
+  // by.
+  map<string, string> labels = 2;
+  google.protobuf.Timestamp created_at = 3;
+  // Whose it is: always a user's id.
+  string owner = 4;
+  // The boxes that mount it, by their ids, oldest first.
+  repeated string boxes = 5;
+}
+
+// A volume in a box, mounted as the box is made, for as long as the box is
+// there.
+message Mount {
+  // The volume, by its id.
+  string volume = 1;
+  // Where it is in the box: an absolute path, which hides what the image has
+  // there.
+  string path = 2;
+  // Whether the box only reads it.
+  bool read_only = 3;
+}
+
+message CreateVolumeRequest {
+  map<string, string> labels = 1;
+}
+
+message ListVolumesRequest {
+  // Only the volumes whose labels hold each of these.
+  map<string, string> labels = 1;
+  // Every user's volumes, for a holder of `fleet:volumes.admin`; else those
+  // the caller holds.
+  bool all = 2;
+}
+
+message ListVolumesResponse {
+  repeated Volume volumes = 1;
+}
+
+message GetVolumeRequest {
+  string volume = 1;
+}
+
+message RemoveVolumeRequest {
+  string volume = 1;
+}
+
+message RemoveVolumeResponse {}

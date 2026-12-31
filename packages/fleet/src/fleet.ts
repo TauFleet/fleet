@@ -29,6 +29,7 @@ import {
   Services,
   Sessions,
   Users,
+  Volumes,
 } from '@sleepymug/fleet-protocol/gateway';
 import {MODELS_PATH, servicePath} from '@sleepymug/fleet-protocol/wire';
 import {
@@ -93,6 +94,11 @@ const NO_TOKEN = 'none';
 export class Fleet {
   /** The gateway's boxes, as its API has them. */
   readonly boxes: Client<typeof Boxes>;
+  /**
+   * The gateway's volumes, as its API has them, which a box mounts as it is
+   * made, `mounts` of `create` (docs/fleet-gateway/volumes.md).
+   */
+  readonly volumes: Client<typeof Volumes>;
   /** The gateway's services, as its API has them. */
   readonly services: Client<typeof Services>;
   /** The images the gateway admitted, as its API has them. */
@@ -130,6 +136,7 @@ export class Fleet {
   ) {
     const transport = connectTransport(upstream);
     this.boxes = createClient(Boxes, transport);
+    this.volumes = createClient(Volumes, transport);
     this.services = createClient(Services, transport);
     this.images = createClient(Images, transport);
     this.caps = createClient(Caps, transport);
@@ -173,7 +180,8 @@ export class Fleet {
    * Make a box, stopped, for its maker, `maker`, a box this client manages, or
    * this client's box, or user, its caps its defaults of what its maker holds,
    * those `grant` names, less those `revoke` does, its services' clients those
-   * whose `call` it holds, and give it to ask of.
+   * whose `call` it holds, the volumes `mounts` names mounted in it, and give
+   * it to ask of.
    */
   async create(
     spec: MessageInitShape<typeof CreateBoxRequestSchema> = {},

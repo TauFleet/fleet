@@ -28,7 +28,7 @@ import {needUser} from '../users/present.ts';
 import {compareText} from '../util/order.ts';
 import type {HeldOfName} from './cap-records.ts';
 import {type AskedCaps, grantBox, grantLine, needGranted} from './granting.ts';
-import {BOX_CLASS, boxCap, nameInService} from './names.ts';
+import {BOX_CLASS, boxCap, nameInService, VOLUME_CLASS} from './names.ts';
 import {type NamedCap, Naming} from './naming.ts';
 import {
   compareSpaces,
@@ -115,9 +115,22 @@ export class Caps {
 
   /** The boxes `holder` manages, by their ids. */
   async managedBy(holder: Principal): Promise<ReadonlySet<string>> {
+    return await this.ownInstances(holder, BOX_CLASS);
+  }
+
+  /** The volumes `holder` holds, by their ids. */
+  async volumesHeldBy(holder: Principal): Promise<ReadonlySet<string>> {
+    return await this.ownInstances(holder, VOLUME_CLASS);
+  }
+
+  /** The instances of a class of the gateway's own that `holder` holds. */
+  private async ownInstances(
+    holder: Principal,
+    className: string,
+  ): Promise<ReadonlySet<string>> {
     const held = await this.db.records.caps.heldOf(holder, FLEET_SERVICE);
     const ids = held
-      .filter(cap => cap.class === BOX_CLASS)
+      .filter(cap => cap.class === className)
       .map(({param}) => param);
     return new Set(ids.filter(id => id !== undefined));
   }

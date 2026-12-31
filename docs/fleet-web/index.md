@@ -14,9 +14,10 @@ TCP port, at `/ui/` (docs/fleet-gateway/index.md#sessions).
 | Address | What it shows | What is done there |
 |---|---|---|
 | `/ui/boxes` | The user's boxes, or, holding `fleet:boxes.admin`, every user's | Start, stop, remove; another user's, stop and remove alone |
-| `/ui/boxes/new` | | Make a box: its image, labels and environment |
+| `/ui/boxes/new` | | Make a box: its image, labels, environment and volumes |
 | `/ui/boxes/<id>` | A box of the user's, and its caps | The same, and grant and revoke its caps |
 | `/ui/boxes/<id>/terminal` | A shell in the box, started | |
+| `/ui/volumes` | The user's volumes and the boxes that mount each, or, holding `fleet:volumes.admin`, every user's | Make one; remove one that no box mounts |
 | `/ui/agents`, `/ui/runs/<id>` | The agents the user can call and their runs; what a run's agent did | Release a run |
 | `/ui/services` | The services, those away too | Forget one that is away |
 | `/ui/images` | The images admitted | Holding `fleet:images.admin`, check and admit one, or forget it |

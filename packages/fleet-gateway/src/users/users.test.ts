@@ -195,6 +195,7 @@ test("the admin is moved with its caps, which the one before loses, with its box
       'fleet:images.admin',
       'fleet:services.public',
       'fleet:users.admin',
+      'fleet:volumes.admin',
       'tau:call',
     ]);
     assert.deepEqual(await capsOf(gateway.fleet), [

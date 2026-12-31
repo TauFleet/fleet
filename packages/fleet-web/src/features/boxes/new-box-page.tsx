@@ -5,7 +5,8 @@ import {useApi} from '../../api/context.ts';
 import {Form, LinesField, SelectField} from '../../ui/form.tsx';
 import {Loaded} from '../../ui/loaded.tsx';
 import {Page} from '../../ui/page.tsx';
-import {pairsIn} from './pairs.ts';
+import {pairsIn} from '../../ui/pairs.ts';
+import {mountsIn} from './mounts.ts';
 
 /** Where a box is made. */
 export function NewBoxPage(): ReactNode {
@@ -21,11 +22,12 @@ export function NewBoxPage(): ReactNode {
         {({images: there}) => (
           <Form
             submit="Make the box"
-            action={async ({image, labels = '', env = ''}) => {
+            action={async ({image, labels = '', env = '', mounts = ''}) => {
               const {id} = await boxes.create({
                 image,
                 labels: pairsIn(labels),
                 env: pairsIn(env),
+                mounts: mountsIn(mounts),
               });
               await navigate(`/boxes/${id}`);
             }}
@@ -45,6 +47,12 @@ export function NewBoxPage(): ReactNode {
               label="Environment"
               name="env"
               hint="One on a line, as NAME=value. Every program in the box has it."
+              optional
+            />
+            <LinesField
+              label="Volumes"
+              name="mounts"
+              hint="One on a line, as volume:/path, a volume by its id, with :ro after it for the box to read alone."
               optional
             />
           </Form>

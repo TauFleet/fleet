@@ -1,16 +1,16 @@
 /**
- * What a box gets of its services, as one tree, which its helper installs
- * at the layout's `fleet` as the box first starts (fleet-protocol's
- * layout, `TREE`): each service's client, `@fleet/<name>` made from its
- * schema, or its package, by the package's own name, linked, and what the
- * made clients import, in `node_modules`, none for a service whose spec says
- * how programs use another's; each service's own package, if it has one, in
- * `services/<name>`, its commands linked in `bin`; and the README, which
- * says what the box runs, its image, as the image was when the box was made,
- * and what it has and how a program uses it. A box's image is fixed when it
- * is made, and its services are those whose `call` it holds as it starts,
- * each as registered then, or last, a command the first's of them that has
- * it; its tree's digest is that of what it is made from, so a box whose
+ * What a box gets of its services, as one tree, which its helper installs at
+ * the layout's `fleet` as the box first starts (fleet-protocol's layout,
+ * `TREE`): each service's client, `@fleet/<name>` made from its schema, or its
+ * package, by the package's own name, linked, and what the made clients import,
+ * in `node_modules`, none for a service whose spec says how programs use
+ * another's; each service's own package, if it has one, in `services/<name>`,
+ * its commands linked in `bin`; and the README, which says what the box runs,
+ * its image, as the image was when the box was made, the volumes it mounts, and
+ * what it has and how a program uses it. A box's image and volumes are fixed
+ * when it is made, and its services are those whose `call` it holds as it
+ * starts, each as registered then, or last, a command the first's of them that
+ * has it; its tree's digest is that of what it is made from, so a box whose
  * services change is given its tree again.
  * @module @sleepymug/fleet-gateway/boxes/contents
  */
@@ -38,6 +38,7 @@ import {
 import type {Spec} from '../services/records.ts';
 import type {Specs} from '../services/specs.ts';
 import type {Store} from '../store/store.ts';
+import type {VolumeMount} from '../volumes/driver.ts';
 
 /** A box's tree, to install. */
 export interface Contents {
@@ -68,6 +69,12 @@ export interface BoxImage {
   nodeVersion: string;
 }
 
+/** What is fixed of a box as it is made, which its README says. */
+export interface BoxFacts {
+  readonly image: BoxImage;
+  readonly mounts: readonly VolumeMount[];
+}
+
 /**
  * A service's client in the box's node_modules, by its name: made from its
  * schema, or its package; or none, for a service whose spec says how programs
@@ -87,17 +94,17 @@ interface Part {
   readonly commands: Commands;
 }
 
-/** The tree of a box with `specs`, in that order, from `image`. */
+/** The tree of a box with `specs`, in that order, made as `facts` say. */
 export async function contentsOf(
   specs: readonly Spec[],
-  image: BoxImage,
+  facts: BoxFacts,
   deps: ContentsDeps,
 ): Promise<Contents> {
   const {store, runtime} = deps;
   const parts = await partsOf(specs, deps.specs);
   checkPackages(parts, join(store.path(runtime), TREE.modules));
-  const digest = digestOf(specs, image, runtime);
-  const readme = await readmeOf(image, parts, store);
+  const digest = digestOf(specs, facts, runtime);
+  const readme = await readmeOf(facts, parts, store);
   return {digest, archive: () => writeTar(entriesOf(readme, parts, deps))};
 }
 
@@ -167,7 +174,7 @@ function checkPackages(parts: readonly Part[], modules: string): void {
 /** The digest of what a tree is made from. */
 function digestOf(
   specs: readonly Spec[],
-  image: BoxImage,
+  facts: BoxFacts,
   runtime: string,
 ): string {
   const services = specs.map(spec => [
@@ -177,7 +184,7 @@ function digestOf(
     spec.package,
     spec.commands,
   ]);
-  const madeFrom = {generator: GENERATOR, runtime, image, services};
+  const madeFrom = {generator: GENERATOR, runtime, ...facts, services};
   return createHash('sha256').update(JSON.stringify(madeFrom)).digest('hex');
 }
 
@@ -236,13 +243,13 @@ function packagePlace(spec: Spec): string {
 
 /**
  * The box's README: what it runs, its image, and what every box has, as the
- * compatibility check holds an image to; then what it has, and how a program
- * uses it, each service's part as its made client says it, or its spec, of a
- * package that is its client, or of another's, then its commands, each with
- * what its spec says it does.
+ * compatibility check holds an image to; the volumes it mounts; then what it
+ * has, and how a program uses it, each service's part as its made client says
+ * it, or its spec, of a package that is its client, or of another's, then its
+ * commands, each with what its spec says it does.
  */
 async function readmeOf(
-  image: BoxImage,
+  {image, mounts}: BoxFacts,
   parts: readonly Part[],
   store: Store,
 ): Promise<string> {
@@ -253,12 +260,27 @@ async function readmeOf(
     `It runs the image \`${image.name}\`, \`${image.ref}\`${about}`,
     `Its programs run as root, with Node.js ${image.nodeVersion} at ${image.node}, and \`/bin/sh\`, \`kill\`, \`bash\` and \`tar\` on the PATH.`,
     '',
+    ...volumeLines(mounts),
     ...(parts.length === 0 ? ['This box has no services.'] : USING_SERVICES),
   ];
   for (const part of parts) {
     lines.push('', ...(await clientLines(part, store)), ...commandLines(part));
   }
   return `${lines.join('\n')}\n`;
+}
+
+/** What the README says of the volumes a box mounts; nothing for none. */
+function volumeLines(mounts: readonly VolumeMount[]): string[] {
+  if (mounts.length === 0) return [];
+  return [
+    'It mounts volumes, folders that are kept when this box is removed. Other boxes may mount them too, and each sees what another writes:',
+    '',
+    ...mounts.map(({volume, path, readOnly}) => {
+      const use = readOnly ? 'to read alone' : 'to read and write';
+      return `- \`${path}\`, ${use}: the volume \`${volume}\``;
+    }),
+    '',
+  ];
 }
 
 /** How a box's programs use its services, whichever they are. */

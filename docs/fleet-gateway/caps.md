@@ -7,7 +7,8 @@ gateway's own services, `fleet` and `tau`, among them; the gateway checks
 those of its own and a service's `call`, and tells a service what its caller
 holds of the rest, which the service checks itself. Users are kept apart
 first: no cap reaches into another user's boxes, or its private services; the
-admin's `fleet:boxes.admin` lists its boxes, stops and removes them, and no more.
+admin's `fleet:boxes.admin` lists its boxes, stops and removes them, its
+`fleet:volumes.admin` lists its volumes and removes them, and no more.
 
 ## Provides
 
@@ -27,7 +28,9 @@ which its server gives as it registers.
 |---|---|---|---|
 | `fleet:call` | the gateway | ✓ ✓ ✗ | Call the gateway's API, its models, and the box API and terminals of the boxes it manages; in a box, the fleet SDK and the command `fleet` (docs/fleet-gateway/fleet.md). |
 | `fleet:box/<id>` | the gateway | to the line of the box's maker, as the box is made | Manage box `<id>`: get, list, watch, start, stop and remove it, call its API and terminals, and grant it caps and revoke them. |
+| `fleet:volume/<id>` | the gateway | to the line of the volume's maker, as the volume is made | Get and list volume `<id>`, make boxes that mount it, and remove it, once none does (docs/fleet-gateway/volumes.md). |
 | `fleet:boxes.admin` | the gateway | ✓ ✗ ✗ | List, stop and remove every user's boxes. |
+| `fleet:volumes.admin` | the gateway | ✓ ✗ ✗ | List and remove every user's volumes. |
 | `fleet:images.admin` | the gateway | ✓ ✗ ✗ | Check, admit and forget images. |
 | `fleet:services.public` | the gateway | ✓ ✗ ✗ | Serve a public service. |
 | `fleet:credentials.public` | the gateway | ✓ ✗ ✗ | Set and drop the public credentials (docs/fleet-gateway/models.md). |
@@ -76,7 +79,8 @@ made, never worked out as it is asked:
 - **An instance** is created by its service's server, granted to a holder's
   line, and destroyed by it, none holding it after; a box removed holds
   nothing, and its `fleet:box/<id>` is gone; a user removed holds nothing, and
-  its instances and its private services are gone. A cap is granted only a
+  its instances and its private services are gone. A volume's
+  `fleet:volume/<id>` goes with the volume. A cap is granted only a
   holder that is there.
 
 Who changes what is held:

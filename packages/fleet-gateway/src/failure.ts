@@ -30,6 +30,23 @@ export function noBox(id: string): ConnectError {
   return failure(Reason.NO_BOX, Code.NotFound, `fleet: no box ${id}`);
 }
 
+/** A refusal: no volume is `id`. */
+export function noVolume(id: string): ConnectError {
+  return failure(Reason.NO_VOLUME, Code.NotFound, `fleet: no volume ${id}`);
+}
+
+/** A refusal: `boxes` mount volume `id`, so it is not removed. */
+export function volumeInUse(
+  id: string,
+  boxes: readonly string[],
+): ConnectError {
+  return failure(
+    Reason.VOLUME_IN_USE,
+    Code.FailedPrecondition,
+    `fleet: ${id} is mounted by ${boxes.join(', ')}: a volume is removed once no box mounts it`,
+  );
+}
+
 /** A refusal: no user is `id`, or it was removed. */
 export function noUser(id: string): ConnectError {
   return new ConnectError(`fleet: no user ${id}`, Code.NotFound);

@@ -27,6 +27,7 @@ import {
   type StageServiceRequest,
   StageServiceRequestSchema,
   Users,
+  Volumes,
 } from '@sleepymug/fleet-protocol/gateway';
 import {
   CALL_CAP,
@@ -34,12 +35,13 @@ import {
   FLEET_SERVICE,
 } from '@sleepymug/fleet-protocol/wire';
 import type {CapClassSpec} from '../caps/classes.ts';
-import {BOX_CLASS} from '../caps/names.ts';
+import {BOX_CLASS, VOLUME_CLASS} from '../caps/names.ts';
 import {capClassesOf} from '../services/cap-classes.ts';
 
 /** What the service is, for whoever lists the services, and a box's README. */
 const DESCRIPTION =
   "The gateway's API, for this box, as its owner's: the boxes this box manages, those made for it among them, " +
+  'the volumes it holds, which they can mount, ' +
   "the images and services they can be made with, the caps they hold, and the models it calls, with its owner's credentials.";
 
 /**
@@ -66,8 +68,18 @@ export const FLEET_CAPS: readonly CapClassSpec[] = [
       'A box, by its id: getting, watching, starting, stopping and removing it, its API and terminals, and granting it caps and revoking them.',
   },
   {
+    name: VOLUME_CLASS,
+    description:
+      'A volume, by its id: getting and listing it, making boxes that mount it, and removing it, once no box does.',
+  },
+  {
     name: 'boxes.admin',
     description: "Listing, stopping and removing every user's boxes.",
+    defaults: ADMINS,
+  },
+  {
+    name: 'volumes.admin',
+    description: "Listing and removing every user's volumes.",
     defaults: ADMINS,
   },
   {
@@ -102,7 +114,8 @@ export const OWN_CAPS: Readonly<
     | 'images'
     | 'publicServices'
     | 'publicCredentials'
-    | 'users',
+    | 'users'
+    | 'volumes',
     CapName
   >
 > = {
@@ -113,6 +126,7 @@ export const OWN_CAPS: Readonly<
   publicServices: ownCap('services.public'),
   publicCredentials: ownCap('credentials.public'),
   users: ownCap('users.admin'),
+  volumes: ownCap('volumes.admin'),
 };
 
 function ownCap(className: string): CapName {
@@ -125,7 +139,7 @@ export const FLEET_PACKAGE: string = dirname(
 );
 
 /** The protobuf services the gateway serves a box. */
-const SERVED = [Boxes, Images, Services, Models, Caps, Users];
+const SERVED = [Boxes, Volumes, Images, Services, Models, Caps, Users];
 
 /** The service's spec, its package's digest `pkg`. */
 export function fleetServiceRequest(pkg: string): StageServiceRequest {

@@ -8,11 +8,14 @@
  * image without one, the helper copied into it as it is made, told the
  * gateway's socket and its box's token, so the helper dials the gateway
  * once it starts; the driver knows nothing else of the helper. And the box
- * has its own socket's folder, there for its programs, as it is made.
+ * has its own socket's folder, there for its programs, as it is made, and
+ * the volumes it mounts, which its driver keeps too (../volumes/driver.ts).
  * Docker's (./docker.ts) by default; a box that is a folder on this
  * machine, for tests and for trying fleet out (./local.ts).
  * @module @sleepymug/fleet-gateway/boxes/driver
  */
+
+import type {VolumeDriver, VolumeMount} from '../volumes/driver.ts';
 
 /** What a driver makes a box's container with. */
 export interface ContainerSpec {
@@ -36,6 +39,11 @@ export interface ContainerSpec {
   /** The environment of every process in it. */
   env: Readonly<Record<string, string>>;
   labels: Readonly<Record<string, string>>;
+  /**
+   * The volumes mounted in it, each there already, for as long as the
+   * container is. Nothing of the image's is copied into one.
+   */
+  mounts: readonly VolumeMount[];
   /**
    * The box's token, for its helper, which says it on each of its calls of the
    * gateway.
@@ -129,6 +137,8 @@ export interface BoxDriver {
    * image's entrypoint, if it has one, runs it.
    */
   readonly helperUid: number;
+  /** The volumes its boxes mount. */
+  readonly volumes: VolumeDriver;
   /** Make a box's container, stopped. */
   create(spec: ContainerSpec): Promise<void>;
   /** Start a box's container, whose helper then dials the gateway. */

@@ -33,6 +33,7 @@ import {servicesRoutes} from '../api/services.ts';
 import {IS_SECURE, sessionsRoutes, SIGN_IN_PATH} from '../api/sessions.ts';
 import {tauRoutes} from '../api/tau.ts';
 import {usersRoutes} from '../api/users.ts';
+import {volumesRoutes} from '../api/volumes.ts';
 import {TERMINAL_BOX, terminalRoutes} from '../api/terminal.ts';
 import {PRINCIPAL, type Principal} from '../users/principal.ts';
 import type {FleetGateway} from '../gateway.ts';
@@ -85,6 +86,7 @@ export class Calls {
       contextValues,
       routes: (router: ConnectRouter) => {
         boxesRoutes(gateway)(router);
+        volumesRoutes(gateway)(router);
         imagesRoutes(gateway)(router);
         servicesRoutes(gateway)(router);
         modelsRoutes(gateway)(router);

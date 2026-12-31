@@ -32,4 +32,8 @@ enum Reason {
   // The image fails the compatibility check, whose report, a
   // CheckImageResponse, is a detail of the error.
   REASON_NOT_COMPATIBLE = 9;
+  // The gateway knows no volume by that id.
+  REASON_NO_VOLUME = 10;
+  // A box there is mounts the volume, so it is not removed.
+  REASON_VOLUME_IN_USE = 11;
 }

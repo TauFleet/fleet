@@ -96,6 +96,27 @@ export async function forEachName(
   }
 }
 
+/** Labels as text, each `<key>=<value>`. */
+export function labelsText(labels: Readonly<Record<string, string>>): string {
+  return Object.entries(labels)
+    .map(([key, value]) => `${key}=${value}`)
+    .join(' ');
+}
+
+/** `<key>=<value>` pairs, as `--label` and `--env` take them. */
+export function pairs(
+  given: readonly string[] | undefined,
+  what: string,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const pair of given ?? []) {
+    const at = pair.indexOf('=');
+    if (at <= 0) throw new UsageError(`${what} is <key>=<value>, not ${pair}`);
+    out[pair.slice(0, at)] = pair.slice(at + 1);
+  }
+  return out;
+}
+
 /** When `at` is, as an ISO date; undefined for no time. */
 export function isoDate(at: Timestamp | undefined): string | undefined {
   return at === undefined ? undefined : timestampDate(at).toISOString();

@@ -37,8 +37,10 @@ export type {
   Holder,
   CheckImageResponse,
   Image,
+  Mount,
   Requirement,
   Service,
   Token,
   User,
+  Volume,
 } from '@sleepymug/fleet-protocol/gateway';

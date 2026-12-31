@@ -75,6 +75,7 @@ function boxOf(id: string): Omit<BoxRecord, 'owner' | 'parents'> {
     labels: {},
     env: {},
     tokenHash: `of ${id}`,
+    mounts: [],
     createdAt: new Date().toISOString(),
   };
 }

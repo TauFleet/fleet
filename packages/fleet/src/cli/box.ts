@@ -9,7 +9,9 @@ import {type Box, BoxState} from '@sleepymug/fleet-protocol/gateway';
 import {
   type Command,
   forEachName,
+  labelsText,
   listFlags,
+  pairs,
   positionalsOf,
   printJson,
   printTable,
@@ -17,6 +19,7 @@ import {
   UsageError,
   withClient,
 } from './command.ts';
+import {mountsOf} from './mounts.ts';
 import {shell} from './shell.ts';
 
 const VERBS: Readonly<Record<string, Command>> = {
@@ -68,9 +71,6 @@ function jsonOf(box: Box): Record<string, unknown> {
 }
 
 function rowOf(box: Box): string[] {
-  const labels = Object.entries(box.labels).map(
-    ([key, value]) => `${key}=${value}`,
-  );
   return [
     box.id,
     STATES[box.state],
@@ -78,7 +78,7 @@ function rowOf(box: Box): string[] {
     box.owner,
     box.parent || '-',
     box.services.join(' ') || '-',
-    labels.join(' '),
+    labelsText(box.labels),
   ];
 }
 
@@ -93,6 +93,7 @@ async function create(args: string[]): Promise<void> {
       for: {type: 'string'},
       grant: {type: 'string', multiple: true},
       revoke: {type: 'string', multiple: true},
+      mount: {type: 'string', multiple: true},
     },
   });
   if (positionals.length > 0) {
@@ -106,23 +107,10 @@ async function create(args: string[]): Promise<void> {
       maker: values.for ?? '',
       grant: values.grant ?? [],
       revoke: values.revoke ?? [],
+      mounts: mountsOf(values.mount),
     });
     process.stdout.write(`${made.id}\n`);
   });
-}
-
-/** `<key>=<value>` pairs, as `--label` and `--env` take them. */
-function pairs(
-  given: readonly string[] | undefined,
-  what: string,
-): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const pair of given ?? []) {
-    const at = pair.indexOf('=');
-    if (at <= 0) throw new UsageError(`${what} is <key>=<value>, not ${pair}`);
-    out[pair.slice(0, at)] = pair.slice(at + 1);
-  }
-  return out;
 }
 
 async function start(args: string[]): Promise<void> {

@@ -194,6 +194,25 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX usage_of_user ON usage (user, at);
   CREATE INDEX usage_by_time ON usage (at);
   `,
+  `
+  CREATE TABLE volumes (
+    id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL REFERENCES users (id),
+    labels TEXT NOT NULL CHECK (json_valid(labels)),
+    created_at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX volumes_of_owner ON volumes (owner);
+
+  CREATE TABLE mounts (
+    box TEXT NOT NULL REFERENCES boxes (id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    -- No cascade: a volume stays while a box there is mounts it.
+    volume TEXT NOT NULL REFERENCES volumes (id),
+    read_only INTEGER NOT NULL CHECK (read_only IN (0, 1)),
+    PRIMARY KEY (box, path)
+  ) STRICT;
+  CREATE INDEX mounts_of_volume ON mounts (volume);
+  `,
 ];
 
 /**

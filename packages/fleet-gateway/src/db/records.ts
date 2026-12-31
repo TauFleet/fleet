@@ -15,6 +15,7 @@ import {SpecRecords} from '../services/records.ts';
 import {PasswordRecords, SessionRecords} from '../sessions/records.ts';
 import {TreeRecords} from '../store/records.ts';
 import {TokenRecords, UserRecords} from '../users/records.ts';
+import {VolumeRecords} from '../volumes/records.ts';
 import type {Handle} from './schema.ts';
 
 /** The stores of the gateway's records, bound to one handle. */
@@ -31,6 +32,7 @@ export class Records {
   readonly trees: TreeRecords;
   readonly usage: UsageRecords;
   readonly users: UserRecords;
+  readonly volumes: VolumeRecords;
 
   constructor(handle: Handle) {
     this.boxes = new BoxRecords(handle);
@@ -45,5 +47,6 @@ export class Records {
     this.trees = new TreeRecords(handle);
     this.usage = new UsageRecords(handle);
     this.users = new UserRecords(handle);
+    this.volumes = new VolumeRecords(handle);
   }
 }

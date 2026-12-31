@@ -14,6 +14,7 @@ import {
   Services,
   Sessions,
   Users,
+  Volumes,
 } from '@sleepymug/fleet-protocol/gateway';
 import {servicePath} from '@sleepymug/fleet-protocol/wire';
 import {Agents, Runs} from '@sleepymug/tau/rpc/schema';
@@ -27,6 +28,7 @@ export interface Api {
   readonly services: Client<typeof Services>;
   readonly sessions: Client<typeof Sessions>;
   readonly users: Client<typeof Users>;
+  readonly volumes: Client<typeof Volumes>;
   /** The agents of every tau backend the user reaches. */
   readonly agents: Client<typeof Agents>;
   /** Their runs. */
@@ -43,6 +45,7 @@ export function apiOver(gateway: Transport, tau: Transport): Api {
     services: createClient(Services, gateway),
     sessions: createClient(Sessions, gateway),
     users: createClient(Users, gateway),
+    volumes: createClient(Volumes, gateway),
     agents: createClient(Agents, tau),
     runs: createClient(Runs, tau),
   };

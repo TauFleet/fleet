@@ -1,11 +1,13 @@
 /**
  * The records of the boxes the gateway made. Each says what the box was made
- * with, its lineage too, which never changes, and the tree its helper last
- * installed. Whether its container is there, and runs, is its driver's to say.
+ * with, its lineage and the volumes it mounts too, which never change, and the
+ * tree its helper last installed. Whether its container is there, and runs, is
+ * its driver's to say.
  * @module @sleepymug/fleet-gateway/boxes/records
  */
 
-import type {BoxesTable, Handle} from '../db/schema.ts';
+import type {BoxesTable, Handle, MountsTable} from '../db/schema.ts';
+import type {VolumeMount} from '../volumes/driver.ts';
 
 /** A box, as the gateway made it. */
 export interface BoxRecord {
@@ -45,6 +47,8 @@ export interface BoxRecord {
    * removed.
    */
   parents: string[];
+  /** The volumes it mounts, by their paths. */
+  mounts: VolumeMount[];
   /**
    * The digest of its services' tree, as its helper last installed it whole;
    * none before the first, or while one is installed.
@@ -72,7 +76,13 @@ export class BoxRecords {
     for (const {box, parent} of lineage) {
       parents.get(box)?.push(parent);
     }
-    return rows.map(row => recordOf(row, parents.get(row.id) ?? []));
+    const mounts = Map.groupBy(
+      await this.mountRows().execute(),
+      row => row.box,
+    );
+    return rows.map(row =>
+      recordOf(row, parents.get(row.id) ?? [], mounts.get(row.id) ?? []),
+    );
   }
 
   /** The box `id`; none for one not there. */
@@ -92,7 +102,13 @@ export class BoxRecords {
     return recordOf(
       row,
       lineage.map(({parent}) => parent),
+      await this.mountRows().where('box', '=', id).execute(),
     );
+  }
+
+  /** The mounts of every box, by their paths. */
+  private mountRows() {
+    return this.handle.selectFrom('mounts').selectAll().orderBy('path');
   }
 
   /** The helpers the boxes were made with, by their digests, each once. */
@@ -107,6 +123,11 @@ export class BoxRecords {
 
   async add(record: BoxRecord): Promise<void> {
     await this.handle.insertInto('boxes').values(rowOf(record)).execute();
+    await this.addLineage(record);
+    await this.addMounts(record);
+  }
+
+  private async addLineage(record: BoxRecord): Promise<void> {
     if (record.parents.length === 0) return;
     const lineage = record.parents.map((parent, i) => ({
       box: record.id,
@@ -116,7 +137,18 @@ export class BoxRecords {
     await this.handle.insertInto('lineage').values(lineage).execute();
   }
 
-  /** Delete a box, with its lineage, and what it holds. */
+  private async addMounts({id, mounts}: BoxRecord): Promise<void> {
+    if (mounts.length === 0) return;
+    const rows = mounts.map(({volume, path, readOnly}) => ({
+      box: id,
+      path,
+      volume,
+      read_only: readOnly ? 1 : 0,
+    }));
+    await this.handle.insertInto('mounts').values(rows).execute();
+  }
+
+  /** Delete a box, with its lineage, its mounts, and what it holds. */
   async delete(id: string): Promise<void> {
     await this.handle.deleteFrom('boxes').where('id', '=', id).execute();
   }
@@ -211,7 +243,11 @@ function rowOf(record: BoxRecord): BoxesTable {
   };
 }
 
-function recordOf(row: BoxesTable, parents: string[]): BoxRecord {
+function recordOf(
+  row: BoxesTable,
+  parents: string[],
+  mounts: readonly MountsTable[],
+): BoxRecord {
   return {
     id: row.id,
     image: row.image,
@@ -227,6 +263,11 @@ function recordOf(row: BoxesTable, parents: string[]): BoxRecord {
     createdAt: row.created_at,
     owner: row.owner,
     parents,
+    mounts: mounts.map(mount => ({
+      volume: mount.volume,
+      path: mount.path,
+      readOnly: mount.read_only === 1,
+    })),
     installedTree: row.installed_tree ?? undefined,
   };
 }

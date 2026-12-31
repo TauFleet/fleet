@@ -8,7 +8,11 @@ test('every page is accessible, in light and in dark, and runs within its policy
   browser,
   gateway,
 }) => {
-  const {id} = await gateway.fleet.create({labels: {who: 'me'}});
+  const {id: volume} = await gateway.fleet.volumes.create({});
+  const {id} = await gateway.fleet.create({
+    labels: {who: 'me'},
+    mounts: [{volume, path: '/data'}],
+  });
   const troubles: string[] = [];
   admin.on('pageerror', error => troubles.push(String(error)));
   admin.on('console', message => {
@@ -23,6 +27,7 @@ test('every page is accessible, in light and in dark, and runs within its policy
     'boxes',
     'boxes/new',
     `boxes/${id}`,
+    'volumes',
     'agents',
     'services',
     'images',

@@ -1,26 +1,23 @@
 /**
- * Boxes as Docker containers (./driver.ts), through the Docker CLI: each
- * named by its box's id, labelled `fleet.box`, its creator's labels as
- * `fleet.label.<key>`, run as root, with an init as its first process, so
- * that the helper, on the image's Node, is told of the stop that `docker
- * stop` sends, the helper given as the arguments of the image's entrypoint,
- * which runs it, or as the container's command for an image without one,
- * the helper copied in as the container is made, and two folders mounted:
- * the gateway's socket for boxes', which the helper dials, and the box's
- * own socket's, which its programs dial. The images
- * are those Docker has, which it never pulls; a script runs in one in a
- * container of its own, `docker run --rm`, and the helper's check in one
- * made as a box's is, removed after. A terminal is an
- * exec of Docker's own, on a pseudo-terminal Docker makes, through its
- * Engine API (./docker-engine.ts).
+ * Boxes as Docker containers (./driver.ts), through the Docker CLI
+ * (./docker-cli.ts): each named by its box's id, labelled `fleet.box`, its
+ * creator's labels as `fleet.label.<key>`, run as root, with an init as its
+ * first process, so that the helper, on the image's Node, is told of the stop
+ * that `docker stop` sends, the helper given as the arguments of the image's
+ * entrypoint, which runs it, or as the container's command for an image without
+ * one, the helper copied in as the container is made, and two folders mounted:
+ * the gateway's socket for boxes', which the helper dials, and the box's own
+ * socket's, which its programs dial, and Docker's volumes
+ * (../volumes/docker.ts) that the box mounts. The images are those Docker has,
+ * which it never pulls; a script runs in one in a container of its own, `docker
+ * run --rm`, and the helper's check in one made as a box's is, removed after. A
+ * terminal is an exec of Docker's own, on a pseudo-terminal Docker makes,
+ * through its Engine API (./docker-engine.ts).
  * @module @sleepymug/fleet-gateway/boxes/docker
  */
 
-import {execFile, spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import type {Socket} from 'node:net';
-import {Readable} from 'node:stream';
-import {pipeline} from 'node:stream/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import {
   dirEntry,
@@ -39,6 +36,8 @@ import {
   TOKEN_VARIABLE,
 } from '@sleepymug/fleet-protocol/layout';
 import {messageOf} from '../util/error.ts';
+import {DockerVolumes, mountOption} from '../volumes/docker.ts';
+import {DockerCli, labelFlags} from './docker-cli.ts';
 import {DockerEngine} from './docker-engine.ts';
 import type {
   BoxDriver,
@@ -108,16 +107,18 @@ export interface DockerOptions {
 
 /** The driver whose boxes' containers are Docker's. */
 export class DockerDriver implements BoxDriver {
-  private readonly docker: string;
+  private readonly docker: DockerCli;
   private engine: Promise<DockerEngine> | undefined;
   private where: Promise<BoxPlatform> | undefined;
 
   constructor(private readonly options: DockerOptions) {
-    this.docker = options.docker ?? 'docker';
+    this.docker = new DockerCli(options.docker);
+    this.volumes = new DockerVolumes(this.docker);
   }
 
   readonly isolates = true;
   readonly helperUid = 0;
+  readonly volumes: DockerVolumes;
 
   async create({
     id,
@@ -127,6 +128,7 @@ export class DockerDriver implements BoxDriver {
     socketDir,
     env,
     labels,
+    mounts,
     token,
   }: ContainerSpec): Promise<void> {
     const environment = {
@@ -135,16 +137,13 @@ export class DockerDriver implements BoxDriver {
     };
     // The token from Docker's own environment, so that it is on no command
     // line.
-    await this.run(
+    await this.docker.run(
       helperContainer(image, node, [
         '--name',
         id,
         '--label',
         BOX_LABEL,
-        ...Object.entries(labels).flatMap(([key, value]) => [
-          '--label',
-          `fleet.label.${key}=${value}`,
-        ]),
+        ...labelFlags(labels),
         ...Object.entries(environment).flatMap(([key, value]) => [
           '--env',
           `${key}=${value}`,
@@ -155,6 +154,7 @@ export class DockerDriver implements BoxDriver {
         `type=bind,source=${this.options.gatewayDir},target=${BOX_LAYOUT.gatewayDir}`,
         '--mount',
         `type=bind,source=${socketDir},target=${BOX_LAYOUT.boxDir}`,
+        ...mounts.flatMap(mount => ['--mount', mountOption(mount)]),
       ]),
       {[TOKEN_VARIABLE]: token},
     );
@@ -162,24 +162,22 @@ export class DockerDriver implements BoxDriver {
   }
 
   platform(): Promise<BoxPlatform> {
-    this.where ??= this.run([
-      'version',
-      '--format',
-      '{{.Server.Os}} {{.Server.Arch}}',
-    ]).then(
-      found => platformOf(found),
-      (error: unknown) => {
-        this.where = undefined;
-        throw error;
-      },
-    );
+    this.where ??= this.docker
+      .run(['version', '--format', '{{.Server.Os}} {{.Server.Arch}}'])
+      .then(
+        found => platformOf(found),
+        (error: unknown) => {
+          this.where = undefined;
+          throw error;
+        },
+      );
     return this.where;
   }
 
   async inspectImage(ref: string): Promise<ImageInfo | undefined> {
     let found: string;
     try {
-      found = await this.run([
+      found = await this.docker.run([
         'image',
         'inspect',
         '--format',
@@ -209,7 +207,7 @@ export class DockerDriver implements BoxDriver {
     try {
       return {
         ran: true,
-        stdout: await this.run([
+        stdout: await this.docker.run([
           'run',
           '--rm',
           '--pull',
@@ -231,7 +229,7 @@ export class DockerDriver implements BoxDriver {
   async checkHelper({image, node, helper}: HelperCheckSpec): Promise<InImage> {
     let id: string;
     try {
-      id = await this.run(
+      id = await this.docker.run(
         helperContainer(image, node, [
           '--env',
           `${GATEWAY_VARIABLE}=${BOX_LAYOUT.gatewayDir}/${GATEWAY_SOCKET}`,
@@ -246,29 +244,32 @@ export class DockerDriver implements BoxDriver {
     }
     try {
       await this.copyHelper(id, helper);
-      return {ran: true, stdout: await this.run(['start', '--attach', id])};
+      return {
+        ran: true,
+        stdout: await this.docker.run(['start', '--attach', id]),
+      };
     } catch (error) {
       return {ran: false, error: messageOf(error)};
     } finally {
-      await this.run(['rm', '--force', id]).catch(() => {});
+      await this.docker.run(['rm', '--force', id]).catch(() => {});
     }
   }
 
   async start(id: string): Promise<void> {
-    await this.run(['start', id]);
+    await this.docker.run(['start', id]);
   }
 
   async stop(id: string): Promise<void> {
-    await this.run(['stop', id]);
+    await this.docker.run(['stop', id]);
   }
 
   async remove(id: string): Promise<void> {
-    await this.run(['rm', '--force', id]);
+    await this.docker.run(['rm', '--force', id]);
   }
 
   async state(id: string): Promise<ContainerState> {
     try {
-      const running = await this.run([
+      const running = await this.docker.run([
         'container',
         'inspect',
         '--format',
@@ -287,10 +288,12 @@ export class DockerDriver implements BoxDriver {
   }
 
   async terminal(id: string, spec: TerminalSpec): Promise<DriverTerminal> {
-    this.engine ??= DockerEngine.of(this.docker).catch((error: unknown) => {
-      this.engine = undefined;
-      throw error;
-    });
+    this.engine ??= DockerEngine.of(this.docker.command).catch(
+      (error: unknown) => {
+        this.engine = undefined;
+        throw error;
+      },
+    );
     const engine = await this.engine;
     const pidFile = `${TERMINALS_DIR}/${randomUUID()}.pid`;
     const exec = await engine.createExec(id, {
@@ -322,58 +325,10 @@ export class DockerDriver implements BoxDriver {
    * folders Docker makes, as `/opt` of an image without one.
    */
   private async copyHelper(id: string, helper: string): Promise<void> {
-    await this.feed(['cp', '-', `${id}:/`], writeTar(helperEntries(helper)));
-  }
-
-  /** Run the Docker CLI with `args`, `input` its stdin. */
-  private async feed(
-    args: string[],
-    input: AsyncIterable<Uint8Array>,
-  ): Promise<void> {
-    const child = spawn(this.docker, args, {stdio: ['pipe', 'ignore', 'pipe']});
-    let stderr = '';
-    child.stderr.setEncoding('utf8');
-    child.stderr.on('data', (chunk: string) => {
-      stderr += chunk;
-    });
-    const closed = new Promise<number | null>((resolve, reject) => {
-      child.once('error', reject);
-      child.once('close', resolve);
-    });
-    await pipeline(Readable.from(input), child.stdin).catch(() => {});
-    const code = await closed;
-    if (code !== 0) {
-      const why = stderr.trim() || `exit ${String(code)}`;
-      throw new Error(`fleet: docker ${args[0]} failed: ${why}`);
-    }
-  }
-
-  /**
-   * Run the Docker CLI with `args`, and with `env` added to its environment.
-   */
-  private run(
-    args: string[],
-    env: Record<string, string> = {},
-  ): Promise<string> {
-    return new Promise((resolve, reject) => {
-      execFile(
-        this.docker,
-        args,
-        {env: {...process.env, ...env}},
-        (error, stdout, stderr) => {
-          if (error === null) {
-            resolve(stdout.trim());
-          } else {
-            reject(
-              new Error(
-                `fleet: docker ${args[0]} failed: ${stderr.trim() || error.message}`,
-                {cause: error},
-              ),
-            );
-          }
-        },
-      );
-    });
+    await this.docker.feed(
+      ['cp', '-', `${id}:/`],
+      writeTar(helperEntries(helper)),
+    );
   }
 }
 

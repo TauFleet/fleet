@@ -2,7 +2,8 @@
 /**
  * `fleet` (docs/fleet/cli/index.md), the gateway's clients: they log in to
  * the gateway at an address, and list, make,
- * start, stop and remove boxes, run programs and shells in them, list the
+ * start, stop and remove boxes, run programs and shells in them, list, make
+ * and remove the volumes they mount, list the
  * caps held, and grant and revoke a box's, check, admit, list and forget the
  * images boxes run, list and forget the services, list the models and
  * providers, logging in to and out of them, and what was used, and manage the
@@ -26,6 +27,7 @@ import {password} from './password.ts';
 import {service} from './service.ts';
 import {token} from './token.ts';
 import {user} from './user.ts';
+import {volume} from './volume.ts';
 
 const USAGE = `Usage: fleet <command>
 
@@ -40,12 +42,15 @@ Commands:
                                 who stops and removes any too: id, state,
                                 image, owner, parent, services, labels
   box create [--image <name>] [--label <key>=<value>]... [--env <name>=<value>]...
+             [--mount <volume>:<path>[:ro]]...
              [--for <box>] [--grant <cap>]... [--revoke <cap>]...
                                 make a box, stopped, for a box one manages, or
                                 for oneself, holding its defaults of the
                                 caps its maker holds, those granted, less those
                                 revoked, and print its id; a service's
-                                <service>:call gives it the service's client
+                                <service>:call gives it the service's client;
+                                each volume mounted at a path in it, for as
+                                long as the box is there, :ro to read alone
   box start <box>               start a box, which runs until it is stopped
   box stop <box>                stop a box
   box rm <box>...               remove boxes, running or not
@@ -55,6 +60,16 @@ Commands:
   box sh <box> [-- <program> [<arg>...]]
                                 a terminal in a box, started first if it is
                                 not, its shell by default
+  volume list [--all] [--json]  list the volumes one holds, or, --all, every
+                                user's, for a holder of fleet:volumes.admin,
+                                who removes any too: id, owner, the boxes that
+                                mount it, labels
+  volume create [--label <key>=<value>]...
+                                make a volume, empty, which boxes mount as
+                                they are made, and print its id
+  volume rm <volume>...         remove volumes, with what is in them; one that
+                                a box mounts, running or not, stays until the
+                                box is removed
   caps [--box <box> | --user <user>] [--json]
                                 list the caps one holds, or a box one manages
                                 does, or, for a holder of fleet:users.admin, a
@@ -111,8 +126,9 @@ Commands:
                                 fleet:users.admin, as the admin is
   user add <user>               add a user, and print its first token, first,
                                 said this once, which it logs in with
-  user rm <user>...             remove users that own no box, with their
-                                tokens and caps; their ids are not taken again
+  user rm <user>...             remove users that own no box and no volume,
+                                with their tokens and caps; their ids are not
+                                taken again
   user admin <user>             make a user the gateway's admin, in place of
                                 the one there is
   token list [--user <user>] [--json]
@@ -140,6 +156,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   login,
   models,
   box,
+  volume,
   service,
   caps,
   image,

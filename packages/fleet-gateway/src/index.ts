@@ -23,3 +23,4 @@ export {systemPlatform, type Platform} from './platform.ts';
 export type {BoxDriver, ContainerSpec, ContainerState} from './boxes/driver.ts';
 export {DockerDriver, BOX_LABEL} from './boxes/docker.ts';
 export {LocalDriver} from './boxes/local.ts';
+export type {VolumeDriver, VolumeMount, VolumeSpec} from './volumes/driver.ts';

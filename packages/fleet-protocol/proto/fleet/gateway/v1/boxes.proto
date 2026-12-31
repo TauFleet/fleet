@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package fleet.gateway.v1;
 
+import "fleet/gateway/v1/volumes.proto";
 import "google/protobuf/timestamp.proto";
 
 // The gateway's boxes: each a container with fleet's helper in it while it
@@ -26,8 +27,8 @@ service Boxes {
   // Stop a box, whatever runs in it; what is in it stays. A holder of
   // `fleet:boxes.admin` stops any user's.
   rpc Stop(StopBoxRequest) returns (StopBoxResponse);
-  // Remove a box, running or not: its container and its record. A holder of
-  // `fleet:boxes.admin` removes any user's.
+  // Remove a box, running or not: its container and its record; the volumes
+  // it mounts stay. A holder of `fleet:boxes.admin` removes any user's.
   rpc Remove(RemoveBoxRequest) returns (RemoveBoxResponse);
   // A box's state, now and at each change. The stream ends once the box is
   // removed, or when the call is cancelled.
@@ -73,6 +74,8 @@ message Box {
   string owner = 9;
   // The box it was made for, its maker; empty for one made for its user.
   string parent = 10;
+  // The volumes it mounts, by their paths.
+  repeated Mount mounts = 11;
 }
 
 message CreateBoxRequest {
@@ -96,6 +99,9 @@ message CreateBoxRequest {
   repeated string grant = 7;
   // Caps of its defaults the box is made without.
   repeated string revoke = 8;
+  // The volumes it mounts, each at a path of its own, which its maker and
+  // its caller both hold.
+  repeated Mount mounts = 9;
 }
 
 message ListBoxesRequest {

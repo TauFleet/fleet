@@ -14,6 +14,7 @@ import {TokensPanel} from '../features/tokens/tokens-panel.tsx';
 import {UsagePage} from '../features/usage/usage-page.tsx';
 import {UserPage} from '../features/users/user-page.tsx';
 import {UsersPage} from '../features/users/users-page.tsx';
+import {VolumesPage} from '../features/volumes/volumes-page.tsx';
 import {Page} from '../ui/page.tsx';
 import {Layout} from './layout.tsx';
 
@@ -40,6 +41,7 @@ export function Pages(): ReactNode {
             element={<BoxPage>{box => <CapsPanel holder={{box}} />}</BoxPage>}
           />
           <Route path="boxes/:box/terminal" element={<TerminalPage />} />
+          <Route path="volumes" element={<VolumesPage />} />
           <Route path="agents" element={<AgentsPage />} />
           <Route path="runs/:run" element={<RunPage />} />
           <Route path="services" element={<ServicesPage />} />

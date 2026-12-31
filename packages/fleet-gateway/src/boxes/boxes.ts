@@ -358,7 +358,7 @@ export class Boxes {
       node: record.node,
       nodeVersion: record.nodeVersion,
     };
-    return await contentsOf(specs, image, contents);
+    return await contentsOf(specs, {image, mounts: record.mounts}, contents);
   }
 }
 
@@ -374,5 +374,6 @@ function boxMessage({managed, record}: Kept, calls: readonly Space[]): Box {
     state: managed.state,
     owner: record.owner,
     parent: record.parents[0] ?? '',
+    mounts: record.mounts,
   });
 }

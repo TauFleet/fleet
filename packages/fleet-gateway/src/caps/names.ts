@@ -21,6 +21,14 @@ export function boxCap(id: string): CapName {
   return {service: FLEET_SERVICE, class: BOX_CLASS, param: id};
 }
 
+/** The gateway's own class of the caps that each hold a volume. */
+export const VOLUME_CLASS = 'volume';
+
+/** The cap that holds volume `id`, `fleet:volume/<id>`. */
+export function volumeCap(id: string): CapName {
+  return {service: FLEET_SERVICE, class: VOLUME_CLASS, param: id};
+}
+
 /** A service's `call`. */
 export function callOf(service: string): CapName {
   return {service, class: CALL_CAP};

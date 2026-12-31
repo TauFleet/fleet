@@ -1,5 +1,10 @@
 import {timestampDate} from '@bufbuild/protobuf/wkt';
-import {type Box, BoxState, Reason} from '@sleepymug/fleet-protocol/gateway';
+import {
+  type Box,
+  BoxState,
+  type Mount,
+  Reason,
+} from '@sleepymug/fleet-protocol/gateway';
 import {useQuery} from '@tanstack/react-query';
 import type {ReactNode} from 'react';
 import {Link, useParams} from 'react-router';
@@ -71,7 +76,23 @@ function BoxFacts({box}: {box: Box}): ReactNode {
         Services: box.services.join(', '),
         Labels: Pairs({of: box.labels}),
         Environment: Pairs({of: box.env}),
+        Volumes: Mounts({of: box.mounts}),
       }}
     />
+  );
+}
+
+/** The volumes a box mounts, each at its path, on a line. */
+function Mounts({of}: {of: readonly Mount[]}): ReactNode {
+  if (of.length === 0) return undefined;
+  return (
+    <ul className="pairs">
+      {of.map(({volume, path, readOnly}) => (
+        <li key={path}>
+          <code>{path}</code>: {volume}
+          {readOnly && ', to read alone'}
+        </li>
+      ))}
+    </ul>
   );
 }

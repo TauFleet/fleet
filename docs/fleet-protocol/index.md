@@ -11,7 +11,8 @@ are in `proto/`, its code generated from them in `src/gen/`, by `pnpm gen`
 ## Provides
 
 - `@sleepymug/fleet-protocol/gateway`: fleet.gateway.v1
-  (`proto/fleet/gateway/v1`), the gateway's API: `Boxes`, `Images`,
+  (`proto/fleet/gateway/v1`), the gateway's API: `Boxes`, `Volumes`,
+  which boxes mount (docs/fleet-gateway/volumes.md), `Images`,
   `Services`, `Models`, the models the gateway calls and the credentials it
   calls them with (docs/fleet-gateway/models.md), `Caps`, what a holder may
   do (docs/fleet-gateway/caps.md), `Users`, the gateway's users and their

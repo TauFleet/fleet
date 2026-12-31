@@ -1,7 +1,7 @@
 /**
  * What is granted as things are made, or change (docs/fleet-gateway/caps.md):
  * a user added, the admin moved, a class of caps declared for the first time,
- * a box made.
+ * a box or a volume made.
  *
  * Each default is written as a grant when the thing is made, never worked out
  * when a cap is checked, so that a cap that was revoked stays revoked. Each
@@ -17,7 +17,7 @@ import type {Records} from '../db/records.ts';
 import {noCap} from '../failure.ts';
 import type {Principal} from '../users/principal.ts';
 import {type CapClassSpec, type CapDefaults, declares} from './classes.ts';
-import {BOX_CLASS} from './names.ts';
+import {BOX_CLASS, VOLUME_CLASS} from './names.ts';
 import type {NamedCap, Naming} from './naming.ts';
 import {type Declaration, isReachedBy} from './spaces.ts';
 
@@ -180,12 +180,7 @@ export async function grantBox(
     const {record} = await naming.capOf(by, maker, name);
     if (record !== undefined) await records.caps.revoke(holder, record.key);
   }
-  const fleet = await fleetSpace(records);
-  const managing = await records.caps.addInstance(fleet, BOX_CLASS, {
-    param: id,
-    user: owner,
-  });
-  await grantLine(records, maker, managing);
+  await grantOwnInstance(records, BOX_CLASS, id, maker);
 }
 
 /**
@@ -212,8 +207,54 @@ async function keyToMakeWith(
 
 /** Drop the cap that manages box `id`, `fleet:box/<id>`, as the box goes. */
 export async function dropBoxCap(records: Records, id: string): Promise<void> {
+  await dropOwnInstance(records, BOX_CLASS, id);
+}
+
+// The volumes.
+
+/**
+ * Create the cap that holds a volume that was just recorded, and grant it to
+ * the line of its maker.
+ */
+export async function grantVolume(
+  records: Records,
+  id: string,
+  maker: Principal,
+): Promise<void> {
+  await grantOwnInstance(records, VOLUME_CLASS, id, maker);
+}
+
+/** Drop the cap that holds volume `id`, `fleet:volume/<id>`, as it goes. */
+export async function dropVolumeCap(
+  records: Records,
+  id: string,
+): Promise<void> {
+  await dropOwnInstance(records, VOLUME_CLASS, id);
+}
+
+// The gateway's own instances.
+
+/** Create an instance of the gateway's own, and grant it to `maker`'s line. */
+async function grantOwnInstance(
+  records: Records,
+  className: string,
+  param: string,
+  maker: Principal,
+): Promise<void> {
   const fleet = await fleetSpace(records);
-  const cap = await records.caps.get(fleet, BOX_CLASS, id);
+  const instance = {param, user: maker.user};
+  const cap = await records.caps.addInstance(fleet, className, instance);
+  await grantLine(records, maker, cap);
+}
+
+/** Drop an instance of the gateway's own, whoever holds it. */
+async function dropOwnInstance(
+  records: Records,
+  className: string,
+  param: string,
+): Promise<void> {
+  const fleet = await fleetSpace(records);
+  const cap = await records.caps.get(fleet, className, param);
   if (cap !== undefined) await records.caps.delete(cap.key);
 }
 

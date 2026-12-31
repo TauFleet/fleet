@@ -147,6 +147,7 @@ export class TestGateway {
     const paths = fleetPaths(join(dir, 'home'));
     const driver = new LocalDriver({
       dir: join(dir, 'boxes'),
+      volumesDir: join(dir, 'volumes'),
       gatewaySocket: paths.gatewaySocket,
       log,
     });

@@ -19,7 +19,8 @@ export type OwnCap =
   | 'fleet:credentials.public'
   | 'fleet:images.admin'
   | 'fleet:services.public'
-  | 'fleet:users.admin';
+  | 'fleet:users.admin'
+  | 'fleet:volumes.admin';
 
 /** Who is signed in; null for no one. */
 export function useMe(): UseQueryResult<WhoAmIResponse | null> {
