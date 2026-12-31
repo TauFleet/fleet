@@ -16,6 +16,7 @@ import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
 import {clientConfigFile} from '@sleepymug/fleet-service-client/address';
 import {
   commandLineLayer,
+  DEFAULT_LISTEN,
   gatewayConfig,
   type CommandLine,
   type ConfigLayer,
@@ -49,7 +50,7 @@ function readerGone(): void {
 let stopServing: (() => void) | undefined;
 
 const USAGE = `Usage: fleet-gateway [--image <image>] [--driver docker|local]
-                     [--listen <url> [--tls-cert <file> --tls-key <file>]]
+                     [--listen <url>|none [--tls-cert <file> --tls-key <file>]]
                      [--config <file>]
        fleet-gateway init [<user>] [--config <file>]
 
@@ -57,9 +58,10 @@ Run the gateway, until interrupted; the boxes it started run on. Its own
 image, admitted as default, is ${DEFAULT_IMAGE} unless given.
 
 It keeps its home in $FLEET_HOME, or ~/.fleet, and serves its clients on
-fleet.sock there; and, with --listen, on a TCP port too, http://host:port,
-or https://host:port with a certificate and its key, its boxes Docker's,
-since a local one is not isolated from this machine; the web UI is there, at
+fleet.sock there; and on a TCP port too, ${DEFAULT_LISTEN.address} unless
+--listen says another, http://host:port, or https://host:port with a
+certificate and its key, or none. The local driver's boxes are not isolated
+from this machine, so with it there is no port. The web UI is on the port, at
 /ui/. Every call, on either, says a user's token, or, from the web UI, the
 session one signed in to there, with a password (\`fleet password\`) or a token.
 
@@ -210,6 +212,7 @@ async function tcpOf(
 ): Promise<TcpOptions | undefined> {
   if (listen === undefined) return undefined;
   const {address, host, tls} = listen;
+  const optional = listen === DEFAULT_LISTEN;
   if (!driver.isolates) {
     // A user over the port would make a box, and from it read the gateway's
     // home, as this machine's user.
@@ -227,7 +230,7 @@ async function tcpOf(
       `${address} is plain TCP off this machine's loopback: its calls' tokens and passwords cross the network in the clear`,
     );
   }
-  return {address};
+  return {address, optional};
 }
 
 /** Settles once the serving is stopped, by a signal or {@link stopServing}. */

@@ -5,7 +5,7 @@ import {defineConfig} from 'vitest/config';
  * The gateway a development server passes calls to, by its TCP port; the
  * server's own pages then call it as the gateway's own do.
  */
-const GATEWAY = process.env.FLEET_WEB_GATEWAY ?? 'http://127.0.0.1:7443';
+const GATEWAY = process.env.FLEET_WEB_GATEWAY ?? 'http://127.0.0.1:10000';
 
 export default defineConfig({
   // As fleet-protocol's wire has it, WEB_PATH.

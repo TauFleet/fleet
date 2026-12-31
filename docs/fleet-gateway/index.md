@@ -82,7 +82,7 @@ The gateway's **home** is `$FLEET_HOME`, or `~/.fleet`:
 
 ```
 fleet-gateway [--image <image>] [--driver docker|local]
-              [--listen <url> [--tls-cert <file> --tls-key <file>]]
+              [--listen <url>|none [--tls-cert <file> --tls-key <file>]]
               [--config <file>]
 fleet-gateway init [<user>] [--config <file>]
 ```
@@ -94,12 +94,17 @@ fleet-gateway init [<user>] [--config <file>]
   next call, so that it exits at once. Every call says a user's token ([Users](#users)); one that starts
   with no user that has a token says in its log that nobody can call yet,
   and how to make one.
-- `--listen` serves its clients on a TCP port too: `http://host:port`, or
+- It serves its clients on a TCP port too, `http://127.0.0.1:10000` unless
+  `--listen` says another, or `none`: this machine's alone, for the web UI. If
+  another process has that default port, the gateway says so in its log and is
+  served without it; one `--listen` names, it fails to start without. It is
+  `http://host:port`, or
   `https://host:port` with `--tls-cert` and `--tls-key`, a certificate and
   its key, PEM; plain TCP off the loopback is said in its log, its calls'
   tokens and passwords crossing the network in the clear. It serves the web
   UI there too, which its log says the address of ([Sessions](#sessions)). It needs a driver that isolates its boxes
-  (`BoxDriver.isolates`), Docker's, and fails to start with the local one:
+  (`BoxDriver.isolates`), Docker's; the local one has no port by default, and
+  fails to start with one:
   a local box runs as this machine's user that runs the gateway, so a user
   over the port could, from a box of its own, read the gateway's home, or
   its user's client config and the admin's token in it, and do
@@ -144,7 +149,7 @@ fleet-gateway init [<user>] [--config <file>]
 
   ```yaml
   home: ~/.fleet                      # where it keeps its state
-  listen: https://0.0.0.0:7443        # a TCP port, plain http:// or https://
+  listen: https://0.0.0.0:10000        # a TCP port, plain http:// or https://, or none
   tls:                                # an https:// port's certificate and key
     cert: /etc/fleet/cert.pem
     key: /etc/fleet/key.pem
@@ -277,7 +282,7 @@ token (`sessions/`, `api/sessions.ts`):
 Every socket, and the TCP port, takes HTTP/2 and HTTP/1.1 alike
 (docs/fleet-protocol/net.md), so a Connect, gRPC or gRPC-Web client calls the
 gateway, and so does curl for a call that answers once. The TCP port, if
-`--listen` asks for one, takes what the clients' socket does, each call a
+there is one, takes what the clients' socket does, each call a
 user's ([Users](#users)). What is where is fleet-protocol's wire
 (docs/fleet-protocol/index.md):
 

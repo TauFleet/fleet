@@ -54,7 +54,7 @@ same.
 ```
 pnpm build                                            # the packages, and the UI
 pnpm --filter @sleepymug/fleet-web dev                # the UI alone, made again as its sources change
-FLEET_WEB_GATEWAY=http://127.0.0.1:7443               # the gateway that calls go to, that one by default
+FLEET_WEB_GATEWAY=http://127.0.0.1:10000               # the gateway that calls go to, that one by default
 ```
 
 Its tests are of two kinds:

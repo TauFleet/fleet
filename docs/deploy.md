@@ -154,22 +154,23 @@ the config file (above).
 ## Clients elsewhere
 
 The gateway always serves its clients on `fleet.sock` in its home, its
-owner's alone, and its boxes on their own sockets; `--listen` serves its
-clients on a TCP port too, beside the socket, never in its place. A TCP
+owner's alone, and its boxes on their own sockets; and on a TCP port too,
+beside the socket, `http://127.0.0.1:10000`, this machine's alone, unless
+`--listen` says another. A TCP
 port needs the docker driver, whose boxes are isolated from the host, and
 plain `http://` off the loopback is said in its log, its calls' tokens and
 passwords crossing the network in the clear; so a port other machines reach is
 `https://`, with a certificate and its key:
 
 ```
-fleet-gateway --listen https://0.0.0.0:7443 --tls-cert cert.pem --tls-key key.pem
+fleet-gateway --listen https://0.0.0.0:10000 --tls-cert cert.pem --tls-key key.pem
 ```
 
 or, the same, in its config file, so that `fleet-gateway` alone serves it
 so:
 
 ```yaml
-listen: https://0.0.0.0:7443
+listen: https://0.0.0.0:10000
 tls: {cert: /etc/fleet/cert.pem, key: /etc/fleet/key.pem}
 ```
 
@@ -187,7 +188,7 @@ gateway answers to it, with the address, in her client's config file,
 `~/.config/fleet/config.yaml`, hers alone:
 
 ```
-fleet login https://fleet.example:7443
+fleet login https://fleet.example:10000
 fleet box list
 ```
 
@@ -198,7 +199,7 @@ and `$FLEET_TOKEN`, the two together; else the client config file,
 it is its owner's alone, mode 0600 or 0400:
 
 ```yaml
-address: https://fleet.example:7443   # or a socket's path
+address: https://fleet.example:10000   # or a socket's path
 token: <a user's token>
 ```
 
@@ -211,12 +212,9 @@ certificate's file.
 
 On its TCP port, the gateway serves its web UI too (docs/fleet-web/index.md), at
 `/ui/`, where each user manages what is its own, and the admin the users, the
-images and what every user shares. For a browser on this machine alone, the port
-may be plain, on the loopback:
-
-```yaml
-listen: http://127.0.0.1:7443
-```
+images and what every user shares. Unless the config says another port, that is
+http://127.0.0.1:10000/ui/, for a browser on this machine alone; `listen: none`
+serves no port, and no UI.
 
 One signs in with a password, which it sets first, from its own client:
 
