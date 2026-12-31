@@ -58,7 +58,13 @@ test('an interrupted gateway exits, though pi-ai keeps a connection to a provide
       'local',
     ],
     {
-      env: {...process.env, FLEET_HOME: join(dir, 'home')},
+      env: {
+        ...process.env,
+        FLEET_HOME: join(dir, 'home'),
+        // This machine's own config may ask for what the local driver refuses.
+        FLEET_GATEWAY_CONFIG: undefined,
+        XDG_CONFIG_HOME: dir,
+      },
       stdio: ['ignore', 'ignore', 'pipe'],
     },
   );
