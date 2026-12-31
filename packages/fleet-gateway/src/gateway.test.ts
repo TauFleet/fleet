@@ -57,6 +57,8 @@ test('a gateway started later has the images admitted and the specs staged', asy
     const {specs} = recordsOf(server.gateway);
     return Promise.all(digests.map(digest => specs.get(digest)));
   };
+  // Its own image is admitted as it opens, which nothing here waited for.
+  await server.gateway.images.defaultImage();
   const images = await server.gateway.images.list();
   const specs = await specsOf();
   assert.deepEqual(

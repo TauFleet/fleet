@@ -37,6 +37,16 @@ user's, its name; what the gateway says of a mount, and the volume's cap, have
 its id. Another user's is known by its id alone, as to a holder of
 `fleet:volumes.admin`.
 
+**Filling one.** A volume is filled from a box that mounts it, as by the fleet
+SDK (docs/fleet/index.md), removed after:
+
+```ts
+const box = await fleet.create({ mounts: [{ volume: 'data', path: '/data' }] })
+await box.start()
+await box.putPath('./site', '/data')
+await box.remove()
+```
+
 **When a volume is removed.** Only when asked, and only while no box there is
 mounts it: a box counts from when it begins to be made until it is removed,
 whether it was ever started, runs, is stopped, or is `GONE`, its container
@@ -94,6 +104,7 @@ volume, for a maker that holds it too, as a cap is granted it.
 - A box there is cannot mount another volume, or let one go: Docker has no way
   to, but to make the container again.
 - A volume's name is given as it is made, and not changed after.
+- The command `fleet` copies nothing into a volume, or out of one.
 - One user's volume is not shared with another's boxes, since no cap reaches
   another user's things (docs/fleet-gateway/caps.md).
 - `fleet:volume/<id>` is all or nothing: a box granted it may remove the volume,
