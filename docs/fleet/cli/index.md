@@ -32,8 +32,9 @@ fleet box create [--image <name>] [--env <name>=<value>]...
                               its maker holds, those granted, less those
                               revoked, and print its id; a service's
                               <service>:call gives it the service's client;
-                              each volume mounted at a path in it, for as
-                              long as the box is there, :ro to read alone
+                              each volume, by its id or name, mounted at a
+                              path in it, for as long as the box is there,
+                              :ro to read alone
 fleet box start <box>         start a box, which runs until it is stopped
 fleet box stop <box>          stop a box
 fleet box rm <box>...         remove boxes, running or not
@@ -46,13 +47,14 @@ fleet box sh <box> [-- <program> [<arg>...]]
 fleet volume list [--all] [--json]
                               list the volumes one holds, or, --all, every
                               user's, for a holder of fleet:volumes.admin,
-                              who removes any too: id, owner, the boxes that
-                              mount it
-fleet volume create           make a volume, empty, which boxes mount as they
-                              are made, and print its id
-fleet volume rm <volume>...   remove volumes, with what is in them; one that a
-                              box mounts, running or not, stays until the box
-                              is removed
+                              who removes any too: id, name, owner, the
+                              boxes that mount it
+fleet volume create [<name>]  make a volume, empty, which boxes mount as they
+                              are made, called by a name that no other of
+                              one's own has, if any, and print its id
+fleet volume rm <volume>...   remove volumes, by id or name, with what is in
+                              them; one that a box mounts, running or not,
+                              stays until the box is removed
 fleet caps [--box <box> | --user <user>] [--json]
                               list the caps one holds, or a box one manages
                               does, or, for a holder of fleet:users.admin, a

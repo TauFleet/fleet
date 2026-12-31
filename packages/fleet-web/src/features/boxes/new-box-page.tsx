@@ -45,7 +45,7 @@ export function NewBoxPage(): ReactNode {
             <LinesField
               label="Volumes"
               name="mounts"
-              hint="One on a line, as volume:/path, a volume by its id, with :ro after it for the box to read alone."
+              hint="One on a line, as volume:/path, a volume by its id or name, with :ro after it for the box to read alone."
               optional
             />
           </Form>

@@ -2,7 +2,8 @@
  * The volumes the gateway made (docs/fleet-gateway/volumes.md), kept until each
  * is removed, whatever becomes of the boxes that mount them. A volume is its
  * maker's user's. It is reached by who holds its `fleet:volume/<id>`
- * (../caps/caps.ts); for anyone else no such volume is known.
+ * (../caps/caps.ts); for anyone else no such volume is known. It is asked for
+ * by its id, or by the name its user gave it, if any.
  *
  * A volume is removed only while no box there is mounts it, whether the box
  * runs or not. A box's mounts are recorded with it, before its container is
@@ -26,7 +27,7 @@ import {dropVolumeCap, grantVolume} from '../caps/granting.ts';
 import {volumeCap} from '../caps/names.ts';
 import type {Database} from '../db/database.ts';
 import type {Records} from '../db/records.ts';
-import {noVolume, volumeInUse} from '../failure.ts';
+import {noVolume, volumeInUse, volumeNameTaken} from '../failure.ts';
 import {OWN_CAPS} from '../own/fleet.ts';
 import type {Platform} from '../platform.ts';
 import {needUser} from '../users/present.ts';
@@ -43,6 +44,12 @@ export interface VolumesDeps {
   platform: Platform;
   caps: Caps;
 }
+
+/** A volume's id, as the gateway makes one. No volume is called so. */
+const VOLUME_ID = /^vol-[0-9a-f]{16}$/u;
+
+/** What a volume may be called: no `:`, which ends it in a mount as typed. */
+const VOLUME_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/u;
 
 /** The volumes, as the gateway's surface, and the making of a box, ask. */
 export class Volumes {
@@ -65,20 +72,25 @@ export class Volumes {
 
   /**
    * Make a volume, empty, of `by`'s user's, whose cap `by`'s line is granted.
+   * It is called `name`, or nothing if that is empty.
    * Its record is written first, so that a gateway that dies on the way leaves
    * a record without a volume, and never a volume that no record knows.
    */
-  async create(by: Principal): Promise<Volume> {
+  async create(name: string, by: Principal): Promise<Volume> {
+    if (name !== '') checkName(name);
     const {db, driver, platform} = this.deps;
     const record: VolumeRecord = {
       id: `vol-${platform.newId()}`,
       owner: by.user,
+      name: name === '' ? undefined : name,
       createdAt: platform.now().toISOString(),
     };
     const {id} = record;
     await this.queue.run(async () => {
       await db.transaction(async records => {
         await needUser(records, by.user);
+        const namesake = await records.volumes.named(by.user, name);
+        if (namesake !== undefined) throw volumeNameTaken(name);
         await records.volumes.add(record);
         await grantVolume(records, id, by);
       });
@@ -90,17 +102,21 @@ export class Volumes {
         throw error;
       }
     });
-    platform.log(`created ${id} for ${by.user}`);
+    const called = name === '' ? '' : `, called ${name}`;
+    platform.log(`created ${id} for ${by.user}${called}`);
     return volumeMessage(record, []);
   }
 
   /**
-   * Remove volume `id`, with what is in it, which `by` must hold, or hold
+   * Remove `volume`, with what is in it, which `by` must hold, or hold
    * `fleet:volumes.admin` for. It is refused while a box there is mounts it.
    */
-  async remove(id: string, by: Principal): Promise<void> {
-    const {caps} = this.deps;
-    if (!(await caps.holds(by, OWN_CAPS.volumes))) await this.needHeld(by, id);
+  async remove(volume: string, by: Principal): Promise<void> {
+    const {caps, db} = this.deps;
+    const isAdmin = await caps.holds(by, OWN_CAPS.volumes);
+    const id = isAdmin
+      ? await idOf(db.records, volume, by)
+      : await this.heldId(db.records, volume, by);
     await this.queue.run(async () => {
       this.going = id;
       try {
@@ -166,22 +182,24 @@ export class Volumes {
     );
   }
 
-  /** Volume `id`, which `by` must hold. */
-  async get(id: string, by: Principal): Promise<Volume> {
-    await this.needHeld(by, id);
+  /** `volume`, which `by` must hold. */
+  async get(volume: string, by: Principal): Promise<Volume> {
     const {records} = this.deps.db;
+    const id = await this.heldId(records, volume, by);
     const record = await needThere(records, id);
     return volumeMessage(record, await records.volumes.mountedBy(id));
   }
 
-  /** Refuse, as a volume not known, unless `by` holds volume `id`. */
-  private async needHeld(
+  /** The id of `volume`, refused as one not known unless `by` holds it. */
+  private async heldId(
+    records: Records,
+    volume: string,
     by: Principal,
-    id: string,
-    records: Records = this.deps.db.records,
-  ): Promise<void> {
+  ): Promise<string> {
+    const id = await idOf(records, volume, by);
     const isHeld = await this.deps.caps.holds(by, volumeCap(id), records);
-    if (!isHeld) throw noVolume(id);
+    if (!isHeld) throw noVolume(volume);
+    return id;
   }
 
   // Mounted, as a box is made.
@@ -190,7 +208,7 @@ export class Volumes {
    * The mounts a box is asked to be made with, each checked, in the transaction
    * that records the box, whose records are `records`. `by`, who makes the box,
    * and `maker`, whom it is made for, must both hold each volume, as they must
-   * a cap it is granted.
+   * a cap it is granted. Each is given back by its volume's id.
    */
   async mountable(
     records: Records,
@@ -198,11 +216,12 @@ export class Volumes {
     by: Principal,
     maker: Principal,
   ): Promise<VolumeMount[]> {
-    const mounts = mountsOf(asked);
-    for (const {volume} of mounts) {
-      await this.needHeld(by, volume, records);
-      await this.needHeld(maker, volume, records);
-      if (volume === this.going) throw noVolume(volume);
+    const mounts: VolumeMount[] = [];
+    for (const mount of mountsOf(asked)) {
+      const id = await this.heldId(records, mount.volume, by);
+      await this.heldId(records, mount.volume, maker);
+      if (id === this.going) throw noVolume(mount.volume);
+      mounts.push({...mount, volume: id});
     }
     return mounts;
   }
@@ -220,6 +239,27 @@ export class Volumes {
       );
     }
   }
+}
+
+/** Refuse a name no volume may have. */
+function checkName(name: string): void {
+  if (VOLUME_NAME.test(name) && !VOLUME_ID.test(name)) return;
+  throw new ConnectError(
+    `fleet: a volume is called by letters, digits, _, . and -, a letter or a digit first, and not as an id is, not ${JSON.stringify(name)}`,
+    Code.InvalidArgument,
+  );
+}
+
+/** The id of `volume`: itself, or that of what `by`'s user calls so. */
+async function idOf(
+  records: Records,
+  volume: string,
+  by: Principal,
+): Promise<string> {
+  if (VOLUME_ID.test(volume)) return volume;
+  const record = await records.volumes.named(by.user, volume);
+  if (record === undefined) throw noVolume(volume);
+  return record.id;
 }
 
 /** The volume `id`, refused if it is not there. */
@@ -262,6 +302,7 @@ function volumeMessage(record: VolumeRecord, boxes: string[]): Volume {
     id: record.id,
     createdAt: timestampFromDate(new Date(record.createdAt)),
     owner: record.owner,
+    name: record.name ?? '',
     boxes,
   });
 }

@@ -33,9 +33,10 @@ async function list(args: string[]): Promise<void> {
       return;
     }
     printTable([
-      ['VOLUME', 'OWNER', 'BOXES'],
-      ...volumes.map(({id, owner, boxes}) => [
+      ['VOLUME', 'NAME', 'OWNER', 'BOXES'],
+      ...volumes.map(({id, name, owner, boxes}) => [
         id,
+        name || '-',
         owner,
         boxes.join(' ') || '-',
       ]),
@@ -49,11 +50,12 @@ function jsonOf(volume: Volume): Record<string, unknown> {
 }
 
 async function create(args: string[]): Promise<void> {
-  if (positionalsOf(args).length > 0) {
-    throw new UsageError('volume create takes no arguments');
+  const [name = '', ...others] = positionalsOf(args);
+  if (others.length > 0) {
+    throw new UsageError('volume create takes one name, or none');
   }
   await withClient(async fleet => {
-    const {id} = await fleet.volumes.create({});
+    const {id} = await fleet.volumes.create({name});
     process.stdout.write(`${id}\n`);
   });
 }

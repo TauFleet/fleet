@@ -23,7 +23,7 @@ export function mountsOf(given: readonly string[] = []): AskedMount[] {
 function mountOf(given: string): AskedMount {
   const readOnly = given.endsWith(READ_ONLY);
   const mount = readOnly ? given.slice(0, -READ_ONLY.length) : given;
-  // A path may have a colon of its own, and a volume's id has none.
+  // A path may have a colon of its own, and a volume's id or name has none.
   const at = mount.indexOf(':');
   const path = mount.slice(at + 1);
   if (at <= 0 || path === '') {

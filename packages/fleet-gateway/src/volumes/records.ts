@@ -14,6 +14,8 @@ export interface VolumeRecord {
   id: string;
   /** Whose it is: a user's id. */
   owner: string;
+  /** What its user calls it, no other volume of the user's; none for none. */
+  name?: string;
   /** When it was made, as an ISO date. */
   createdAt: string;
 }
@@ -42,8 +44,24 @@ export class VolumeRecords {
     return row === undefined ? undefined : recordOf(row);
   }
 
-  async add({id, owner, createdAt}: VolumeRecord): Promise<void> {
-    const row: VolumesTable = {id, owner, created_at: createdAt};
+  /** The volume that `user` calls `name`; none for a name of none. */
+  async named(user: string, name: string): Promise<VolumeRecord | undefined> {
+    const row = await this.handle
+      .selectFrom('volumes')
+      .selectAll()
+      .where('owner', '=', user)
+      .where('name', '=', name)
+      .executeTakeFirst();
+    return row === undefined ? undefined : recordOf(row);
+  }
+
+  async add({id, owner, name, createdAt}: VolumeRecord): Promise<void> {
+    const row: VolumesTable = {
+      id,
+      owner,
+      name: name ?? null,
+      created_at: createdAt,
+    };
     await this.handle.insertInto('volumes').values(row).execute();
   }
 
@@ -91,5 +109,10 @@ export class VolumeRecords {
 }
 
 function recordOf(row: VolumesTable): VolumeRecord {
-  return {id: row.id, owner: row.owner, createdAt: row.created_at};
+  return {
+    id: row.id,
+    owner: row.owner,
+    name: row.name ?? undefined,
+    createdAt: row.created_at,
+  };
 }

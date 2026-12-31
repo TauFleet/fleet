@@ -12,22 +12,30 @@ boxes.
 
 | Method | What it does |
 |---|---|
-| `Volumes.Create` | Make a volume, empty, its caller's user's, and give it back: its id, `vol-` and 16 hex digits, its owner, and the boxes that mount it. |
+| `Volumes.Create { name }` | Make a volume, empty, its caller's user's, called `name`, if it is given one, and give it back: its id, `vol-` and 16 hex digits, its name, its owner, and the boxes that mount it. |
 | `Volumes.List { all }`, `Volumes.Get { volume }` | Every volume its caller holds, oldest first, or, `all`, every user's, for a holder of `fleet:volumes.admin`; one volume. |
 | `Volumes.Remove { volume }` | Remove a volume, with what is in it; refused, `VOLUME_IN_USE`, while a box there is mounts it. A holder of `fleet:volumes.admin` removes any user's. |
 
 A box is made with its mounts, `CreateBoxRequest.mounts`, each `{ volume, path,
-read_only }`: a volume, by its id, at an absolute path of its own in the box,
+read_only }`: a volume, by its id or its name, at an absolute path of its own in the box,
 which the box reads and writes, or, `read_only`, reads alone. `Box.mounts` says
 them, and so does the box's README, for its agents.
 
 ```sh
-volume=$(fleet volume create)
-fleet box create --mount "$volume:/data"        # reads and writes it
-fleet box create --mount "$volume:/data:ro"     # reads it alone
+fleet volume create data                        # prints its id
+fleet box create --mount data:/data             # reads and writes it
+fleet box create --mount data:/data:ro          # reads it alone
 fleet volume list                               # with the boxes that mount each
-fleet volume rm "$volume"                       # once those boxes are removed
+fleet volume rm data                            # once those boxes are removed
 ```
+
+**What it is called.** A volume may be given a name as it is made: letters,
+digits, `_`, `.` and `-`, a letter or a digit first, and not of the form of an
+id. No other volume of its user's has it, `NAME_TAKEN`, until the volume is
+removed. Wherever a call takes a volume, it takes its id, or, of the caller's
+user's, its name; what the gateway says of a mount, and the volume's cap, have
+its id. Another user's is known by its id alone, as to a holder of
+`fleet:volumes.admin`.
 
 **When a volume is removed.** Only when asked, and only while no box there is
 mounts it: a box counts from when it begins to be made until it is removed,
@@ -61,6 +69,9 @@ volume, for a maker that holds it too, as a cap is granted it.
   the backend makes it; the backend removes it before its record goes. A gateway
   that dies on the way leaves a record, whose volume is removed again, and never
   a volume that no record knows.
+- **A name is the gateway's alone.** It is kept in the database, whose index
+  holds it to one volume of a user's, and made the volume's id before the
+  backend is asked anything, so a driver knows volumes by their ids alone.
 - **The boxes' backend keeps them** (`volumes/driver.ts`), since its containers
   mount them: a `BoxDriver` has a `VolumeDriver`, which makes a volume, removes
   it, and says whether it is there. `DockerVolumes` has Docker's own, each named
@@ -82,7 +93,7 @@ volume, for a maker that holds it too, as a cap is granted it.
 
 - A box there is cannot mount another volume, or let one go: Docker has no way
   to, but to make the container again.
-- A volume is known by its id; it has no name of its own.
+- A volume's name is given as it is made, and not changed after.
 - One user's volume is not shared with another's boxes, since no cap reaches
   another user's things (docs/fleet-gateway/caps.md).
 - `fleet:volume/<id>` is all or nothing: a box granted it may remove the volume,

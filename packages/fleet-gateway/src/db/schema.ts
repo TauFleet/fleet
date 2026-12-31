@@ -192,6 +192,8 @@ export interface VolumesTable {
   owner: string;
   /** An ISO date. */
   created_at: string;
+  /** What its user calls it, no other volume of the user's; null for none. */
+  name: string | null;
 }
 
 /** The volumes each box mounts (../boxes/records.ts). */

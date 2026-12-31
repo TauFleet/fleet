@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file fleet/gateway/v1/volumes.proto.
  */
 export const file_fleet_gateway_v1_volumes: GenFile = /*@__PURE__*/
-  fileDesc("Ch5mbGVldC9nYXRld2F5L3YxL3ZvbHVtZXMucHJvdG8SEGZsZWV0LmdhdGV3YXkudjEiYgoGVm9sdW1lEgoKAmlkGAEgASgJEi4KCmNyZWF0ZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBW93bmVyGAMgASgJEg0KBWJveGVzGAQgAygJIjgKBU1vdW50Eg4KBnZvbHVtZRgBIAEoCRIMCgRwYXRoGAIgASgJEhEKCXJlYWRfb25seRgDIAEoCCIVChNDcmVhdGVWb2x1bWVSZXF1ZXN0IiEKEkxpc3RWb2x1bWVzUmVxdWVzdBILCgNhbGwYASABKAgiQAoTTGlzdFZvbHVtZXNSZXNwb25zZRIpCgd2b2x1bWVzGAEgAygLMhguZmxlZXQuZ2F0ZXdheS52MS5Wb2x1bWUiIgoQR2V0Vm9sdW1lUmVxdWVzdBIOCgZ2b2x1bWUYASABKAkiJQoTUmVtb3ZlVm9sdW1lUmVxdWVzdBIOCgZ2b2x1bWUYASABKAkiFgoUUmVtb3ZlVm9sdW1lUmVzcG9uc2UyxwIKB1ZvbHVtZXMSSQoGQ3JlYXRlEiUuZmxlZXQuZ2F0ZXdheS52MS5DcmVhdGVWb2x1bWVSZXF1ZXN0GhguZmxlZXQuZ2F0ZXdheS52MS5Wb2x1bWUSUwoETGlzdBIkLmZsZWV0LmdhdGV3YXkudjEuTGlzdFZvbHVtZXNSZXF1ZXN0GiUuZmxlZXQuZ2F0ZXdheS52MS5MaXN0Vm9sdW1lc1Jlc3BvbnNlEkMKA0dldBIiLmZsZWV0LmdhdGV3YXkudjEuR2V0Vm9sdW1lUmVxdWVzdBoYLmZsZWV0LmdhdGV3YXkudjEuVm9sdW1lElcKBlJlbW92ZRIlLmZsZWV0LmdhdGV3YXkudjEuUmVtb3ZlVm9sdW1lUmVxdWVzdBomLmZsZWV0LmdhdGV3YXkudjEuUmVtb3ZlVm9sdW1lUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("Ch5mbGVldC9nYXRld2F5L3YxL3ZvbHVtZXMucHJvdG8SEGZsZWV0LmdhdGV3YXkudjEicAoGVm9sdW1lEgoKAmlkGAEgASgJEi4KCmNyZWF0ZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBW93bmVyGAMgASgJEg0KBWJveGVzGAQgAygJEgwKBG5hbWUYBSABKAkiOAoFTW91bnQSDgoGdm9sdW1lGAEgASgJEgwKBHBhdGgYAiABKAkSEQoJcmVhZF9vbmx5GAMgASgIIiMKE0NyZWF0ZVZvbHVtZVJlcXVlc3QSDAoEbmFtZRgBIAEoCSIhChJMaXN0Vm9sdW1lc1JlcXVlc3QSCwoDYWxsGAEgASgIIkAKE0xpc3RWb2x1bWVzUmVzcG9uc2USKQoHdm9sdW1lcxgBIAMoCzIYLmZsZWV0LmdhdGV3YXkudjEuVm9sdW1lIiIKEEdldFZvbHVtZVJlcXVlc3QSDgoGdm9sdW1lGAEgASgJIiUKE1JlbW92ZVZvbHVtZVJlcXVlc3QSDgoGdm9sdW1lGAEgASgJIhYKFFJlbW92ZVZvbHVtZVJlc3BvbnNlMscCCgdWb2x1bWVzEkkKBkNyZWF0ZRIlLmZsZWV0LmdhdGV3YXkudjEuQ3JlYXRlVm9sdW1lUmVxdWVzdBoYLmZsZWV0LmdhdGV3YXkudjEuVm9sdW1lElMKBExpc3QSJC5mbGVldC5nYXRld2F5LnYxLkxpc3RWb2x1bWVzUmVxdWVzdBolLmZsZWV0LmdhdGV3YXkudjEuTGlzdFZvbHVtZXNSZXNwb25zZRJDCgNHZXQSIi5mbGVldC5nYXRld2F5LnYxLkdldFZvbHVtZVJlcXVlc3QaGC5mbGVldC5nYXRld2F5LnYxLlZvbHVtZRJXCgZSZW1vdmUSJS5mbGVldC5nYXRld2F5LnYxLlJlbW92ZVZvbHVtZVJlcXVlc3QaJi5mbGVldC5nYXRld2F5LnYxLlJlbW92ZVZvbHVtZVJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * A volume, as the gateway keeps it.
@@ -45,6 +45,14 @@ export type Volume = Message<"fleet.gateway.v1.Volume"> & {
    * @generated from field: repeated string boxes = 4;
    */
   boxes: string[];
+
+  /**
+   * What its user calls it, which no other volume of the user's is called;
+   * empty for one made without a name.
+   *
+   * @generated from field: string name = 5;
+   */
+  name: string;
 };
 
 /**
@@ -62,7 +70,7 @@ export const VolumeSchema: GenMessage<Volume> = /*@__PURE__*/
  */
 export type Mount = Message<"fleet.gateway.v1.Mount"> & {
   /**
-   * The volume, by its id.
+   * The volume: its id, as a box says it, or, as one is asked for, its name.
    *
    * @generated from field: string volume = 1;
    */
@@ -95,6 +103,13 @@ export const MountSchema: GenMessage<Mount> = /*@__PURE__*/
  * @generated from message fleet.gateway.v1.CreateVolumeRequest
  */
 export type CreateVolumeRequest = Message<"fleet.gateway.v1.CreateVolumeRequest"> & {
+  /**
+   * What to call it, if anything: letters, digits, `_`, `.` and `-`, a letter
+   * or a digit first, and not of the form of an id.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
 };
 
 /**
@@ -200,11 +215,16 @@ export const RemoveVolumeResponseSchema: GenMessage<RemoveVolumeResponse> = /*@_
  * known. A box that mounts one reads and writes what is in it, and need not
  * hold its cap.
  *
+ * Where a call takes a volume, it takes its id, or the name its user gave it;
+ * another user's, as a holder of `fleet:volumes.admin` removes one, by its id
+ * alone.
+ *
  * @generated from service fleet.gateway.v1.Volumes
  */
 export const Volumes: GenService<{
   /**
-   * Make a volume, empty.
+   * Make a volume, empty. A name that another of the user's volumes has is
+   * refused, NAME_TAKEN.
    *
    * @generated from rpc fleet.gateway.v1.Volumes.Create
    */

@@ -192,7 +192,7 @@ test("a volume's cap goes to its maker's line, and to no box that mounts it, or 
   const maker = await client.create({});
   const {owner} = await maker.info();
   const asMaker = {user: owner, box: maker.id};
-  const {id: volume} = await gateway.volumes.create(asMaker);
+  const {id: volume} = await gateway.volumes.create('', asMaker);
   const cap = `fleet:volume/${volume}`;
   assert.deepEqual(await volumeCapsOf(client, maker.id), [cap]);
   assert.deepEqual(await volumeCapsOf(client), [cap]);
@@ -236,6 +236,43 @@ test("a user's volumes are its own, but that the admin lists and removes them, a
   );
   await bob.volumes.remove({volume});
   await bob.users.remove({user: 'alice'});
+});
+
+test("a volume is asked for by the name its user gave it, which no other of the user's has, until it is removed", async t => {
+  const {alice, bob} = await withUsers(t);
+  const {id, name} = await alice.volumes.create({name: 'data'});
+  assert.equal(name, 'data');
+  await assert.rejects(
+    alice.volumes.create({name: 'data'}),
+    refused(Reason.NAME_TAKEN),
+  );
+  // Another user's is another, and the admin's own to the admin.
+  const bobs = await bob.volumes.create({name: 'data'});
+  await bob.volumes.remove({volume: 'data'});
+  await assert.rejects(
+    bob.volumes.get({volume: bobs.id}),
+    refused(Reason.NO_VOLUME),
+  );
+
+  const box = await alice.create({mounts: [{volume: 'data', path: '/data'}]});
+  assert.equal((await box.info()).mounts[0]?.volume, id);
+  const got = await alice.volumes.get({volume: 'data'});
+  assert.deepEqual([got.id, got.boxes], [id, [box.id]]);
+  await box.remove();
+  await alice.volumes.remove({volume: 'data'});
+  const next = await alice.volumes.create({name: 'data'});
+  assert.notEqual(next.id, id);
+});
+
+test("a volume's name is told from an id, and from a path in a mount as typed", async t => {
+  const {client} = await serving(t);
+  for (const name of ['vol-0123456789abcdef', 'a:b', '-a', 'a b']) {
+    await assert.rejects(
+      client.volumes.create({name}),
+      (error: unknown) =>
+        ConnectError.from(error).code === Code.InvalidArgument,
+    );
+  }
 });
 
 test('a mount is at an absolute path of its own', async t => {

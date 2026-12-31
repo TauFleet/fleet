@@ -14,8 +14,13 @@ import "google/protobuf/timestamp.proto";
 // them, gets, lists, mounts and removes it; for anyone else no such volume is
 // known. A box that mounts one reads and writes what is in it, and need not
 // hold its cap.
+//
+// Where a call takes a volume, it takes its id, or the name its user gave it;
+// another user's, as a holder of `fleet:volumes.admin` removes one, by its id
+// alone.
 service Volumes {
-  // Make a volume, empty.
+  // Make a volume, empty. A name that another of the user's volumes has is
+  // refused, NAME_TAKEN.
   rpc Create(CreateVolumeRequest) returns (Volume);
   // Every volume the caller holds, or every user's, oldest first.
   rpc List(ListVolumesRequest) returns (ListVolumesResponse);
@@ -36,12 +41,15 @@ message Volume {
   string owner = 3;
   // The boxes that mount it, by their ids, oldest first.
   repeated string boxes = 4;
+  // What its user calls it, which no other volume of the user's is called;
+  // empty for one made without a name.
+  string name = 5;
 }
 
 // A volume in a box, mounted as the box is made, for as long as the box is
 // there.
 message Mount {
-  // The volume, by its id.
+  // The volume: its id, as a box says it, or, as one is asked for, its name.
   string volume = 1;
   // Where it is in the box: an absolute path, which hides what the image has
   // there.
@@ -50,7 +58,11 @@ message Mount {
   bool read_only = 3;
 }
 
-message CreateVolumeRequest {}
+message CreateVolumeRequest {
+  // What to call it, if anything: letters, digits, `_`, `.` and `-`, a letter
+  // or a digit first, and not of the form of an id.
+  string name = 1;
+}
 
 message ListVolumesRequest {
   // Every user's volumes, for a holder of `fleet:volumes.admin`; else those

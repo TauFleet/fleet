@@ -7,8 +7,9 @@ import {useApi} from '../../api/context.ts';
 import {useHolds, useUser} from '../../api/me.ts';
 import {ActionButton} from '../../ui/action-button.tsx';
 import {Check} from '../../ui/check.tsx';
+import {Form, TextField} from '../../ui/form.tsx';
 import {Loaded} from '../../ui/loaded.tsx';
-import {Page} from '../../ui/page.tsx';
+import {Page, Section} from '../../ui/page.tsx';
 import {type Column, Table} from '../../ui/table.tsx';
 import {Time} from '../../ui/time.tsx';
 
@@ -31,19 +32,9 @@ export function VolumesPage(): ReactNode {
     <Page
       title="Volumes"
       actions={
-        <>
-          {maySeeAll && (
-            <Check
-              label="Every user’s"
-              checked={asksAll}
-              onChange={setAsksAll}
-            />
-          )}
-          <ActionButton
-            label="Make a volume"
-            action={() => volumes.create({})}
-          />
-        </>
+        maySeeAll && (
+          <Check label="Every user’s" checked={asksAll} onChange={setAsksAll} />
+        )
       }
     >
       <Loaded asked={listed}>
@@ -58,6 +49,19 @@ export function VolumesPage(): ReactNode {
           />
         )}
       </Loaded>
+      <Section title="New volume">
+        <Form
+          submit="Make a volume"
+          action={({name = ''}) => volumes.create({name})}
+        >
+          <TextField
+            label="Name"
+            name="name"
+            hint="What to mount it by, in place of its id. No other volume of yours has it."
+            optional
+          />
+        </Form>
+      </Section>
     </Page>
   );
 }
@@ -66,6 +70,7 @@ export function VolumesPage(): ReactNode {
 function columnsFor(user: string, all: boolean): Array<Column<Volume>> {
   const columns: Array<Column<Volume>> = [
     {header: 'Volume', cell: ({id}) => id},
+    {header: 'Name', cell: ({name}) => name},
     {
       header: 'Mounted by',
       cell: volume => (
@@ -80,7 +85,7 @@ function columnsFor(user: string, all: boolean): Array<Column<Volume>> {
     },
     {header: 'Actions', cell: volume => <Remove volume={volume} />},
   ];
-  if (all) columns.splice(1, 0, {header: 'Owner', cell: ({owner}) => owner});
+  if (all) columns.splice(2, 0, {header: 'Owner', cell: ({owner}) => owner});
   return columns;
 }
 
@@ -98,7 +103,7 @@ function MountedBy({
 }
 
 /** Removes a volume, once no box mounts it. */
-function Remove({volume: {id, boxes}}: {volume: Volume}): ReactNode {
+function Remove({volume: {id, name, boxes}}: {volume: Volume}): ReactNode {
   const {volumes} = useApi();
   if (boxes.length > 0) return null;
   return (
@@ -106,7 +111,7 @@ function Remove({volume: {id, boxes}}: {volume: Volume}): ReactNode {
       label="Remove"
       of={id}
       action={() => volumes.remove({volume: id})}
-      confirm="What is in the volume goes with it."
+      confirm={`What is in ${name || 'the volume'} goes with it.`}
     />
   );
 }

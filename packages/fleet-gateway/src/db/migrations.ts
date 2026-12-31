@@ -217,6 +217,11 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE boxes DROP COLUMN labels;
   ALTER TABLE volumes DROP COLUMN labels;
   `,
+  `
+  ALTER TABLE volumes ADD COLUMN name TEXT;
+  -- Any number of a user's volumes have none, each NULL its own.
+  CREATE UNIQUE INDEX volumes_one_name ON volumes (owner, name);
+  `,
 ];
 
 /**

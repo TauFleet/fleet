@@ -24,7 +24,8 @@ enum Reason {
   REASON_UNKNOWN_SPEC = 5;
   // The spec's package has not been uploaded.
   REASON_NO_PACKAGE = 6;
-  // Another server serves a service by that name now.
+  // The name is another's now: another server serves a service by it, or
+  // another volume of the user's has it.
   REASON_NAME_TAKEN = 7;
   // No image is admitted by that name, or the box backend lists no image by
   // that one.
@@ -32,7 +33,7 @@ enum Reason {
   // The image fails the compatibility check, whose report, a
   // CheckImageResponse, is a detail of the error.
   REASON_NOT_COMPATIBLE = 9;
-  // The gateway knows no volume by that id.
+  // The gateway knows no volume by that id, or that name of the user's.
   REASON_NO_VOLUME = 10;
   // A box there is mounts the volume, so it is not removed.
   REASON_VOLUME_IN_USE = 11;

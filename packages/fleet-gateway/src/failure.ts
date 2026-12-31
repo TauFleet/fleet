@@ -30,9 +30,18 @@ export function noBox(id: string): ConnectError {
   return failure(Reason.NO_BOX, Code.NotFound, `fleet: no box ${id}`);
 }
 
-/** A refusal: no volume is `id`. */
-export function noVolume(id: string): ConnectError {
-  return failure(Reason.NO_VOLUME, Code.NotFound, `fleet: no volume ${id}`);
+/** A refusal: no volume is `volume`, an id or a name. */
+export function noVolume(volume: string): ConnectError {
+  return failure(Reason.NO_VOLUME, Code.NotFound, `fleet: no volume ${volume}`);
+}
+
+/** A refusal: another volume of the user's is called `name`. */
+export function volumeNameTaken(name: string): ConnectError {
+  return failure(
+    Reason.NAME_TAKEN,
+    Code.AlreadyExists,
+    `fleet: there is a volume ${name} already`,
+  );
 }
 
 /** A refusal: `boxes` mount volume `id`, so it is not removed. */

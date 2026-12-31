@@ -315,7 +315,7 @@ The gateway's API, `fleet.gateway.v1` (packages/fleet-protocol/proto/fleet/gatew
 | `Boxes.List { all }`, `Boxes.Get { box }` | Every box its caller manages, oldest first, or, `all`, every user's, for a holder of `fleet:boxes.admin`, each without its environment; one box. |
 | `Boxes.Start`, `Stop`, `Remove { box }` | A box's life: started, it runs until it is stopped; removed, the boxes made for it, and theirs, are removed first. A holder of `fleet:boxes.admin` stops and removes any user's. |
 | `Boxes.Watch { box }` | The box's state, now and at each change, until it is removed or the call is cancelled. |
-| `Volumes.Create`, `List`, `Get`, `Remove { volume }` | The volumes boxes mount: made, listed, and removed once no box mounts them (docs/fleet-gateway/volumes.md). |
+| `Volumes.Create { name }`, `List`, `Get`, `Remove { volume }` | The volumes boxes mount: made, listed, and removed once no box mounts them (docs/fleet-gateway/volumes.md). |
 | `Images.Check { image }` | The compatibility check of an image Docker has, as it names it: each requirement, met or not, with what it needs and what the image has. |
 | `Images.Admit { name, image, description }` | Check an image Docker has, and admit it by `name`, in place of what had it; refused, `NOT_COMPATIBLE`, unless it meets every requirement. |
 | `Images.List {}`, `Images.Remove { name }` | The images admitted, `default` first; a name forgotten, the boxes made from it running on. `default` stays. |

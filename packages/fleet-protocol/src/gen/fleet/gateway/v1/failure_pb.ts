@@ -86,7 +86,8 @@ export enum Reason {
   NO_PACKAGE = 6,
 
   /**
-   * Another server serves a service by that name now.
+   * The name is another's now: another server serves a service by it, or
+   * another volume of the user's has it.
    *
    * @generated from enum value: REASON_NAME_TAKEN = 7;
    */
@@ -109,7 +110,7 @@ export enum Reason {
   NOT_COMPATIBLE = 9,
 
   /**
-   * The gateway knows no volume by that id.
+   * The gateway knows no volume by that id, or that name of the user's.
    *
    * @generated from enum value: REASON_NO_VOLUME = 10;
    */

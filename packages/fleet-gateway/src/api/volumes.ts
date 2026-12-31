@@ -18,7 +18,7 @@ export function volumesRoutes(
   const {volumes} = gateway;
   return router =>
     router.service(Volumes, {
-      create: (_req, ctx) => volumes.create(principalOf(ctx)),
+      create: (req, ctx) => volumes.create(req.name, principalOf(ctx)),
       list: async ({all}, ctx) => {
         const by = principalOf(ctx);
         const listed = all ? volumes.listAll(by) : volumes.list(by);

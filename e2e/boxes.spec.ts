@@ -46,12 +46,13 @@ test('a volume is made, mounted in a box made with it, and removed once the box 
   admin,
 }) => {
   await admin.getByRole('link', {name: 'Volumes'}).click();
+  await admin.getByLabel('Name').fill('data');
   await admin.getByRole('button', {name: 'Make a volume'}).click();
   const volume = await admin.getByRole('cell', {name: /^vol-/u}).innerText();
 
   await admin.getByRole('link', {name: 'Boxes'}).click();
   await admin.getByRole('link', {name: 'New box'}).click();
-  await admin.getByLabel('Volumes').fill(`${volume}:/data:ro`);
+  await admin.getByLabel('Volumes').fill('data:/data:ro');
   await admin.getByRole('button', {name: 'Make the box'}).click();
   const box = await admin.getByRole('heading', {name: /^box-/u}).innerText();
   await expect(admin.getByText(`/data: ${volume}`)).toBeVisible();
