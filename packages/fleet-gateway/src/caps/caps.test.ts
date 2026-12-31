@@ -72,7 +72,6 @@ function boxOf(id: string): Omit<BoxRecord, 'owner' | 'parents'> {
     node: '/usr/bin/node',
     nodeVersion: 'v26.0.0',
     helper: DIGEST,
-    labels: {},
     env: {},
     tokenHash: `of ${id}`,
     mounts: [],

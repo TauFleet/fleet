@@ -47,7 +47,7 @@ async function makeChild(
     await runIn(gateway, id, [
       "import { Fleet } from '@sleepymug/fleet'",
       'const fleet = await Fleet.connect()',
-      `const child = await fleet.create({ labels: { made: 'by a box' }, grant: ${JSON.stringify(grant)} })`,
+      `const child = await fleet.create({ grant: ${JSON.stringify(grant)} })`,
       'console.log(child.id)',
       'await fleet.close()',
     ])
@@ -56,7 +56,7 @@ async function makeChild(
 
 test("a box holding fleet:call drives the gateway through the fleet SDK and command, as its owner's: the boxes it makes are its owner's, made for it, and its children, and it manages them, and theirs, on down", async t => {
   const gateway = await opened(t);
-  await gateway.fleet.create({labels: {who: 'other'}});
+  await gateway.fleet.create();
   const parent = await gateway.box({grant: ['fleet:call']});
   const child = await makeChild(gateway, parent.id, ['fleet:call']);
   await gateway.fleet.box(child).start();
@@ -69,7 +69,7 @@ test("a box holding fleet:call drives the gateway through the fleet SDK and comm
       'const boxes = await fleet.list()',
       'const images = await fleet.imageList()',
       'console.log(JSON.stringify({',
-      '  boxes: boxes.map(box => [box.id, box.owner, box.parent, box.labels.made]),',
+      '  boxes: boxes.map(box => [box.id, box.owner, box.parent]),',
       '  images: images.map(image => image.name),',
       '}))',
       'await fleet.close()',
@@ -77,8 +77,8 @@ test("a box holding fleet:call drives the gateway through the fleet SDK and comm
   ) as unknown;
   assert.deepEqual(listed, {
     boxes: [
-      [child, ADMIN, parent.id, 'by a box'],
-      [grandchild, ADMIN, child, 'by a box'],
+      [child, ADMIN, parent.id],
+      [grandchild, ADMIN, child],
     ],
     images: ['default'],
   });
@@ -89,7 +89,7 @@ test("a box holding fleet:call drives the gateway through the fleet SDK and comm
 
 test('removing a box removes the boxes it made, and theirs, on down', async t => {
   const gateway = await opened(t);
-  const other = await gateway.fleet.create({labels: {who: 'other'}});
+  const other = await gateway.fleet.create();
   const parent = await gateway.box({grant: ['fleet:call']});
   const first = await makeChild(gateway, parent.id, []);
   const second = await makeChild(gateway, parent.id, ['fleet:call']);

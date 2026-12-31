@@ -179,11 +179,11 @@ function echoRoutes(
     router.service(echo, {
       say: (req: {text: string}, ctx: HandlerContext) => ({
         text: said(req.text),
-        ...callerIn(ctx),
+        from: callerIn(ctx),
       }),
       async *repeat(req: {text: string; times: number}, ctx: HandlerContext) {
         for (let i = 0; i < req.times; i++) {
-          yield {text: said(`${req.text} ${i + 1}`), ...callerIn(ctx)};
+          yield {text: said(`${req.text} ${i + 1}`), from: callerIn(ctx)};
         }
       },
     } as never);
@@ -192,16 +192,11 @@ function echoRoutes(
 /**
  * Who calls, as the echo service answers it: a box and its owner, or a user.
  */
-function callerIn(ctx: HandlerContext): {
-  from: string;
-  labels: Record<string, string>;
-} {
+function callerIn(ctx: HandlerContext): string {
   const {from} = callerOf(ctx);
-  if (from.case !== 'box') {
-    return {from: `client of ${from.value?.user ?? ''}`, labels: {}};
-  }
-  const {id, owner, labels} = from.value;
-  return {from: `${id} of ${owner}`, labels};
+  if (from.case !== 'box') return `client of ${from.value?.user ?? ''}`;
+  const {id, owner} = from.value;
+  return `${id} of ${owner}`;
 }
 
 /** Settles once `check` holds, checking every 20 ms, or fails after `ms`. */

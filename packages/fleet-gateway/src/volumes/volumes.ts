@@ -44,9 +44,6 @@ export interface VolumesDeps {
   caps: Caps;
 }
 
-/** Labels that volumes are listed by. */
-type Labels = Readonly<Record<string, string>>;
-
 /** The volumes, as the gateway's surface, and the making of a box, ask. */
 export class Volumes {
   /** The makings and the removals, one after another. */
@@ -71,12 +68,11 @@ export class Volumes {
    * Its record is written first, so that a gateway that dies on the way leaves
    * a record without a volume, and never a volume that no record knows.
    */
-  async create(labels: Labels, by: Principal): Promise<Volume> {
+  async create(by: Principal): Promise<Volume> {
     const {db, driver, platform} = this.deps;
     const record: VolumeRecord = {
       id: `vol-${platform.newId()}`,
       owner: by.user,
-      labels: {...labels},
       createdAt: platform.now().toISOString(),
     };
     const {id} = record;
@@ -87,7 +83,7 @@ export class Volumes {
         await grantVolume(records, id, by);
       });
       try {
-        await driver.create({id, labels: record.labels});
+        await driver.create(id);
       } catch (error) {
         await driver.remove(id).catch(() => {});
         await this.forget(id);
@@ -143,13 +139,10 @@ export class Volumes {
 
   // Reached.
 
-  /**
-   * Every volume `by` holds, oldest first, or those whose labels hold each of
-   * `labels`.
-   */
-  async list(labels: Labels, by: Principal): Promise<Volume[]> {
+  /** Every volume `by` holds, oldest first. */
+  async list(by: Principal): Promise<Volume[]> {
     const held = await this.deps.caps.volumesHeldBy(by);
-    const volumes = await this.labelled(labels);
+    const volumes = await this.every();
     return volumes.filter(({id}) => held.has(id));
   }
 
@@ -157,23 +150,20 @@ export class Volumes {
    * Every user's volumes, as {@link list} lists one's own, for `by`, who must
    * hold `fleet:volumes.admin`.
    */
-  async listAll(labels: Labels, by: Principal): Promise<Volume[]> {
+  async listAll(by: Principal): Promise<Volume[]> {
     const what = "listing every user's volumes";
     await this.deps.caps.need(by, OWN_CAPS.volumes, what);
-    return await this.labelled(labels);
+    return await this.every();
   }
 
-  /** The volumes whose labels hold each of `labels`, oldest first. */
-  private async labelled(labels: Labels): Promise<Volume[]> {
+  /** Every volume there is, oldest first. */
+  private async every(): Promise<Volume[]> {
     const {volumes} = this.deps.db.records;
-    const asked = Object.entries(labels);
     const boxes = await volumes.boxesByVolume();
     const records = await volumes.list();
-    return records
-      .filter(record =>
-        asked.every(([key, value]) => record.labels[key] === value),
-      )
-      .map(record => volumeMessage(record, boxes.get(record.id) ?? []));
+    return records.map(record =>
+      volumeMessage(record, boxes.get(record.id) ?? []),
+    );
   }
 
   /** Volume `id`, which `by` must hold. */
@@ -270,7 +260,6 @@ function pathOf(path: string): string {
 function volumeMessage(record: VolumeRecord, boxes: string[]): Volume {
   return create(VolumeSchema, {
     id: record.id,
-    labels: record.labels,
     createdAt: timestampFromDate(new Date(record.createdAt)),
     owner: record.owner,
     boxes,

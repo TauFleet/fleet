@@ -46,7 +46,7 @@ README says of them is tau's, `FLEET_BOX_CLIENT` of `@sleepymug/tau/fleet`
 
 - **Who calls.** The gateway tells each backend it carries a call to who
   calls, in `fleet-caller-bin`, as it does for any service's call
-  (docs/fleet-gateway/services/index.md): a box, its id, labels, owner and
+  (docs/fleet-gateway/services/index.md): a box, its id, owner and
   lineage, or a client, its user, and the caps it holds of that backend:
   each upstream's transport, over the backend's tunnel, adds the header to
   every call the router makes on it. A backend decides what the caller may

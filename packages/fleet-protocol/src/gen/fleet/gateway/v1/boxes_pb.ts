@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file fleet/gateway/v1/boxes.proto.
  */
 export const file_fleet_gateway_v1_boxes: GenFile = /*@__PURE__*/
-  fileDesc("ChxmbGVldC9nYXRld2F5L3YxL2JveGVzLnByb3RvEhBmbGVldC5nYXRld2F5LnYxIqQDCgNCb3gSCgoCaWQYASABKAkSDQoFaW1hZ2UYAiABKAkSMQoGbGFiZWxzGAMgAygLMiEuZmxlZXQuZ2F0ZXdheS52MS5Cb3guTGFiZWxzRW50cnkSKwoDZW52GAQgAygLMh4uZmxlZXQuZ2F0ZXdheS52MS5Cb3guRW52RW50cnkSEAoIc2VydmljZXMYBSADKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoFc3RhdGUYCCABKA4yGi5mbGVldC5nYXRld2F5LnYxLkJveFN0YXRlEg0KBW93bmVyGAkgASgJEg4KBnBhcmVudBgKIAEoCRInCgZtb3VudHMYCyADKAsyFy5mbGVldC5nYXRld2F5LnYxLk1vdW50Gi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUoECAYQB1IMaWRsZV9zdG9wX21zIvECChBDcmVhdGVCb3hSZXF1ZXN0Eg0KBWltYWdlGAEgASgJEj4KBmxhYmVscxgCIAMoCzIuLmZsZWV0LmdhdGV3YXkudjEuQ3JlYXRlQm94UmVxdWVzdC5MYWJlbHNFbnRyeRI4CgNlbnYYAyADKAsyKy5mbGVldC5nYXRld2F5LnYxLkNyZWF0ZUJveFJlcXVlc3QuRW52RW50cnkSDQoFbWFrZXIYBiABKAkSDQoFZ3JhbnQYByADKAkSDgoGcmV2b2tlGAggAygJEicKBm1vdW50cxgJIAMoCzIXLmZsZWV0LmdhdGV3YXkudjEuTW91bnQaLQoLTGFiZWxzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBSgQIBBAFSgQIBRAGUghzZXJ2aWNlc1IMaWRsZV9zdG9wX21zIo4BChBMaXN0Qm94ZXNSZXF1ZXN0Ej4KBmxhYmVscxgBIAMoCzIuLmZsZWV0LmdhdGV3YXkudjEuTGlzdEJveGVzUmVxdWVzdC5MYWJlbHNFbnRyeRILCgNhbGwYAiABKAgaLQoLTGFiZWxzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASI5ChFMaXN0Qm94ZXNSZXNwb25zZRIkCgVib3hlcxgBIAMoCzIVLmZsZWV0LmdhdGV3YXkudjEuQm94IhwKDUdldEJveFJlcXVlc3QSCwoDYm94GAEgASgJIh4KD1N0YXJ0Qm94UmVxdWVzdBILCgNib3gYASABKAkiEgoQU3RhcnRCb3hSZXNwb25zZSIdCg5TdG9wQm94UmVxdWVzdBILCgNib3gYASABKAkiEQoPU3RvcEJveFJlc3BvbnNlIh8KEFJlbW92ZUJveFJlcXVlc3QSCwoDYm94GAEgASgJIhMKEVJlbW92ZUJveFJlc3BvbnNlIh4KD1dhdGNoQm94UmVxdWVzdBILCgNib3gYASABKAkiPQoQV2F0Y2hCb3hSZXNwb25zZRIpCgVzdGF0ZRgBIAEoDjIaLmZsZWV0LmdhdGV3YXkudjEuQm94U3RhdGUqlwEKCEJveFN0YXRlEhkKFUJPWF9TVEFURV9VTlNQRUNJRklFRBAAEhUKEUJPWF9TVEFURV9TVE9QUEVEEAESFgoSQk9YX1NUQVRFX1NUQVJUSU5HEAISFQoRQk9YX1NUQVRFX1NUQVJURUQQAxIWChJCT1hfU1RBVEVfU1RPUFBJTkcQBBISCg5CT1hfU1RBVEVfR09ORRAFMp4ECgVCb3hlcxJDCgZDcmVhdGUSIi5mbGVldC5nYXRld2F5LnYxLkNyZWF0ZUJveFJlcXVlc3QaFS5mbGVldC5nYXRld2F5LnYxLkJveBJPCgRMaXN0EiIuZmxlZXQuZ2F0ZXdheS52MS5MaXN0Qm94ZXNSZXF1ZXN0GiMuZmxlZXQuZ2F0ZXdheS52MS5MaXN0Qm94ZXNSZXNwb25zZRI9CgNHZXQSHy5mbGVldC5nYXRld2F5LnYxLkdldEJveFJlcXVlc3QaFS5mbGVldC5nYXRld2F5LnYxLkJveBJOCgVTdGFydBIhLmZsZWV0LmdhdGV3YXkudjEuU3RhcnRCb3hSZXF1ZXN0GiIuZmxlZXQuZ2F0ZXdheS52MS5TdGFydEJveFJlc3BvbnNlEksKBFN0b3ASIC5mbGVldC5nYXRld2F5LnYxLlN0b3BCb3hSZXF1ZXN0GiEuZmxlZXQuZ2F0ZXdheS52MS5TdG9wQm94UmVzcG9uc2USUQoGUmVtb3ZlEiIuZmxlZXQuZ2F0ZXdheS52MS5SZW1vdmVCb3hSZXF1ZXN0GiMuZmxlZXQuZ2F0ZXdheS52MS5SZW1vdmVCb3hSZXNwb25zZRJQCgVXYXRjaBIhLmZsZWV0LmdhdGV3YXkudjEuV2F0Y2hCb3hSZXF1ZXN0GiIuZmxlZXQuZ2F0ZXdheS52MS5XYXRjaEJveFJlc3BvbnNlMAFiBnByb3RvMw", [file_fleet_gateway_v1_volumes, file_google_protobuf_timestamp]);
+  fileDesc("ChxmbGVldC9nYXRld2F5L3YxL2JveGVzLnByb3RvEhBmbGVldC5nYXRld2F5LnYxItACCgNCb3gSCgoCaWQYASABKAkSDQoFaW1hZ2UYAiABKAkSKwoDZW52GAQgAygLMh4uZmxlZXQuZ2F0ZXdheS52MS5Cb3guRW52RW50cnkSEAoIc2VydmljZXMYBSADKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoFc3RhdGUYCCABKA4yGi5mbGVldC5nYXRld2F5LnYxLkJveFN0YXRlEg0KBW93bmVyGAkgASgJEg4KBnBhcmVudBgKIAEoCRInCgZtb3VudHMYCyADKAsyFy5mbGVldC5nYXRld2F5LnYxLk1vdW50GioKCEVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFKBAgDEARKBAgGEAdSBmxhYmVsc1IMaWRsZV9zdG9wX21zIpACChBDcmVhdGVCb3hSZXF1ZXN0Eg0KBWltYWdlGAEgASgJEjgKA2VudhgDIAMoCzIrLmZsZWV0LmdhdGV3YXkudjEuQ3JlYXRlQm94UmVxdWVzdC5FbnZFbnRyeRINCgVtYWtlchgGIAEoCRINCgVncmFudBgHIAMoCRIOCgZyZXZva2UYCCADKAkSJwoGbW91bnRzGAkgAygLMhcuZmxlZXQuZ2F0ZXdheS52MS5Nb3VudBoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBSgQIAhADSgQIBBAFSgQIBRAGUgZsYWJlbHNSCHNlcnZpY2VzUgxpZGxlX3N0b3BfbXMiLQoQTGlzdEJveGVzUmVxdWVzdBILCgNhbGwYAiABKAhKBAgBEAJSBmxhYmVscyI5ChFMaXN0Qm94ZXNSZXNwb25zZRIkCgVib3hlcxgBIAMoCzIVLmZsZWV0LmdhdGV3YXkudjEuQm94IhwKDUdldEJveFJlcXVlc3QSCwoDYm94GAEgASgJIh4KD1N0YXJ0Qm94UmVxdWVzdBILCgNib3gYASABKAkiEgoQU3RhcnRCb3hSZXNwb25zZSIdCg5TdG9wQm94UmVxdWVzdBILCgNib3gYASABKAkiEQoPU3RvcEJveFJlc3BvbnNlIh8KEFJlbW92ZUJveFJlcXVlc3QSCwoDYm94GAEgASgJIhMKEVJlbW92ZUJveFJlc3BvbnNlIh4KD1dhdGNoQm94UmVxdWVzdBILCgNib3gYASABKAkiPQoQV2F0Y2hCb3hSZXNwb25zZRIpCgVzdGF0ZRgBIAEoDjIaLmZsZWV0LmdhdGV3YXkudjEuQm94U3RhdGUqlwEKCEJveFN0YXRlEhkKFUJPWF9TVEFURV9VTlNQRUNJRklFRBAAEhUKEUJPWF9TVEFURV9TVE9QUEVEEAESFgoSQk9YX1NUQVRFX1NUQVJUSU5HEAISFQoRQk9YX1NUQVRFX1NUQVJURUQQAxIWChJCT1hfU1RBVEVfU1RPUFBJTkcQBBISCg5CT1hfU1RBVEVfR09ORRAFMp4ECgVCb3hlcxJDCgZDcmVhdGUSIi5mbGVldC5nYXRld2F5LnYxLkNyZWF0ZUJveFJlcXVlc3QaFS5mbGVldC5nYXRld2F5LnYxLkJveBJPCgRMaXN0EiIuZmxlZXQuZ2F0ZXdheS52MS5MaXN0Qm94ZXNSZXF1ZXN0GiMuZmxlZXQuZ2F0ZXdheS52MS5MaXN0Qm94ZXNSZXNwb25zZRI9CgNHZXQSHy5mbGVldC5nYXRld2F5LnYxLkdldEJveFJlcXVlc3QaFS5mbGVldC5nYXRld2F5LnYxLkJveBJOCgVTdGFydBIhLmZsZWV0LmdhdGV3YXkudjEuU3RhcnRCb3hSZXF1ZXN0GiIuZmxlZXQuZ2F0ZXdheS52MS5TdGFydEJveFJlc3BvbnNlEksKBFN0b3ASIC5mbGVldC5nYXRld2F5LnYxLlN0b3BCb3hSZXF1ZXN0GiEuZmxlZXQuZ2F0ZXdheS52MS5TdG9wQm94UmVzcG9uc2USUQoGUmVtb3ZlEiIuZmxlZXQuZ2F0ZXdheS52MS5SZW1vdmVCb3hSZXF1ZXN0GiMuZmxlZXQuZ2F0ZXdheS52MS5SZW1vdmVCb3hSZXNwb25zZRJQCgVXYXRjaBIhLmZsZWV0LmdhdGV3YXkudjEuV2F0Y2hCb3hSZXF1ZXN0GiIuZmxlZXQuZ2F0ZXdheS52MS5XYXRjaEJveFJlc3BvbnNlMAFiBnByb3RvMw", [file_fleet_gateway_v1_volumes, file_google_protobuf_timestamp]);
 
 /**
  * A box, as the gateway keeps it.
@@ -35,14 +35,6 @@ export type Box = Message<"fleet.gateway.v1.Box"> & {
    * @generated from field: string image = 2;
    */
   image: string;
-
-  /**
-   * What its creator says of it, which the gateway keeps, lists boxes by,
-   * and tells a service each call of the box's comes from.
-   *
-   * @generated from field: map<string, string> labels = 3;
-   */
-  labels: { [key: string]: string };
 
   /**
    * The environment of every process in it, its services' with it.
@@ -112,11 +104,6 @@ export type CreateBoxRequest = Message<"fleet.gateway.v1.CreateBoxRequest"> & {
   image: string;
 
   /**
-   * @generated from field: map<string, string> labels = 2;
-   */
-  labels: { [key: string]: string };
-
-  /**
    * The environment of every process in the box, over its services'.
    *
    * @generated from field: map<string, string> env = 3;
@@ -170,13 +157,6 @@ export const CreateBoxRequestSchema: GenMessage<CreateBoxRequest> = /*@__PURE__*
  * @generated from message fleet.gateway.v1.ListBoxesRequest
  */
 export type ListBoxesRequest = Message<"fleet.gateway.v1.ListBoxesRequest"> & {
-  /**
-   * Only the boxes whose labels hold each of these.
-   *
-   * @generated from field: map<string, string> labels = 1;
-   */
-  labels: { [key: string]: string };
-
   /**
    * Every user's boxes, for a holder of `fleet:boxes.admin`, each without its
    * `env`, which may hold its user's secrets; else those the caller manages.
@@ -429,8 +409,7 @@ export const Boxes: GenService<{
     output: typeof BoxSchema;
   },
   /**
-   * Every box the caller manages, or every user's, oldest first, or those
-   * whose labels hold each of the given.
+   * Every box the caller manages, or every user's, oldest first.
    *
    * @generated from rpc fleet.gateway.v1.Boxes.List
    */

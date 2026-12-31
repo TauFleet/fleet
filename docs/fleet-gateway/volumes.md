@@ -12,8 +12,8 @@ boxes.
 
 | Method | What it does |
 |---|---|
-| `Volumes.Create { labels }` | Make a volume, empty, its caller's user's, and give it back: its id, `vol-` and 16 hex digits, its labels, its owner, and the boxes that mount it. |
-| `Volumes.List { labels, all }`, `Volumes.Get { volume }` | Every volume its caller holds, oldest first, or those whose labels hold each of `labels`, or, `all`, every user's, for a holder of `fleet:volumes.admin`; one volume. |
+| `Volumes.Create` | Make a volume, empty, its caller's user's, and give it back: its id, `vol-` and 16 hex digits, its owner, and the boxes that mount it. |
+| `Volumes.List { all }`, `Volumes.Get { volume }` | Every volume its caller holds, oldest first, or, `all`, every user's, for a holder of `fleet:volumes.admin`; one volume. |
 | `Volumes.Remove { volume }` | Remove a volume, with what is in it; refused, `VOLUME_IN_USE`, while a box there is mounts it. A holder of `fleet:volumes.admin` removes any user's. |
 
 A box is made with its mounts, `CreateBoxRequest.mounts`, each `{ volume, path,
@@ -22,7 +22,7 @@ which the box reads and writes, or, `read_only`, reads alone. `Box.mounts` says
 them, and so does the box's README, for its agents.
 
 ```sh
-volume=$(fleet volume create --label of=data)
+volume=$(fleet volume create)
 fleet box create --mount "$volume:/data"        # reads and writes it
 fleet box create --mount "$volume:/data:ro"     # reads it alone
 fleet volume list                               # with the boxes that mount each
@@ -64,7 +64,7 @@ volume, for a maker that holds it too, as a cap is granted it.
 - **The boxes' backend keeps them** (`volumes/driver.ts`), since its containers
   mount them: a `BoxDriver` has a `VolumeDriver`, which makes a volume, removes
   it, and says whether it is there. `DockerVolumes` has Docker's own, each named
-  by its id, labelled `fleet.volume` and `fleet.label.<key>`. `LocalVolumes` has
+  by its id, labelled `fleet.volume`. `LocalVolumes` has
   a folder for each in the home, `local-volumes/<id>`, linked at its path in the
   box's folder; nothing keeps a local box from writing to one it is to read
   alone, as nothing isolates it.
@@ -82,7 +82,7 @@ volume, for a maker that holds it too, as a cap is granted it.
 
 - A box there is cannot mount another volume, or let one go: Docker has no way
   to, but to make the container again.
-- A volume is known by its id and its labels; it has no name of its own.
+- A volume is known by its id; it has no name of its own.
 - One user's volume is not shared with another's boxes, since no cap reaches
   another user's things (docs/fleet-gateway/caps.md).
 - `fleet:volume/<id>` is all or nothing: a box granted it may remove the volume,

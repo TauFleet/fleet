@@ -7,11 +7,8 @@ import {useApi} from '../../api/context.ts';
 import {useHolds, useUser} from '../../api/me.ts';
 import {ActionButton} from '../../ui/action-button.tsx';
 import {Check} from '../../ui/check.tsx';
-import {Pairs} from '../../ui/facts.tsx';
-import {Form, LinesField} from '../../ui/form.tsx';
 import {Loaded} from '../../ui/loaded.tsx';
 import {Page} from '../../ui/page.tsx';
-import {pairsIn} from '../../ui/pairs.ts';
 import {type Column, Table} from '../../ui/table.tsx';
 import {Time} from '../../ui/time.tsx';
 
@@ -34,9 +31,19 @@ export function VolumesPage(): ReactNode {
     <Page
       title="Volumes"
       actions={
-        maySeeAll && (
-          <Check label="Every user’s" checked={asksAll} onChange={setAsksAll} />
-        )
+        <>
+          {maySeeAll && (
+            <Check
+              label="Every user’s"
+              checked={asksAll}
+              onChange={setAsksAll}
+            />
+          )}
+          <ActionButton
+            label="Make a volume"
+            action={() => volumes.create({})}
+          />
+        </>
       }
     >
       <Loaded asked={listed}>
@@ -51,18 +58,6 @@ export function VolumesPage(): ReactNode {
           />
         )}
       </Loaded>
-      <h2>New volume</h2>
-      <Form
-        submit="Make a volume"
-        action={({labels = ''}) => volumes.create({labels: pairsIn(labels)})}
-      >
-        <LinesField
-          label="Labels"
-          name="labels"
-          hint="One on a line, as name=value."
-          optional
-        />
-      </Form>
     </Page>
   );
 }
@@ -77,7 +72,6 @@ function columnsFor(user: string, all: boolean): Array<Column<Volume>> {
         <MountedBy volume={volume} isOwn={volume.owner === user} />
       ),
     },
-    {header: 'Labels', cell: ({labels}) => <Pairs of={labels} />},
     {
       header: 'Made',
       cell: ({createdAt}) => (

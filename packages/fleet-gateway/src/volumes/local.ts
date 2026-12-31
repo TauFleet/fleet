@@ -9,7 +9,7 @@ import {existsSync} from 'node:fs';
 import {mkdir, rm, symlink} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {compareText} from '../util/order.ts';
-import type {VolumeDriver, VolumeMount, VolumeSpec} from './driver.ts';
+import type {VolumeDriver, VolumeMount} from './driver.ts';
 
 /** The volumes that are folders on this machine. */
 export class LocalVolumes implements VolumeDriver {
@@ -21,7 +21,7 @@ export class LocalVolumes implements VolumeDriver {
     return join(this.dir, id);
   }
 
-  async create({id}: VolumeSpec): Promise<void> {
+  async create(id: string): Promise<void> {
     await mkdir(this.folder(id), {recursive: true});
   }
 

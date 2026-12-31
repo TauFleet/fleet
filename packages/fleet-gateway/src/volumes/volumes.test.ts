@@ -192,7 +192,7 @@ test("a volume's cap goes to its maker's line, and to no box that mounts it, or 
   const maker = await client.create({});
   const {owner} = await maker.info();
   const asMaker = {user: owner, box: maker.id};
-  const {id: volume} = await gateway.volumes.create({}, asMaker);
+  const {id: volume} = await gateway.volumes.create(asMaker);
   const cap = `fleet:volume/${volume}`;
   assert.deepEqual(await volumeCapsOf(client, maker.id), [cap]);
   assert.deepEqual(await volumeCapsOf(client), [cap]);
@@ -216,8 +216,7 @@ test("a volume's cap goes to its maker's line, and to no box that mounts it, or 
 
 test("a user's volumes are its own, but that the admin lists and removes them, as it must before it removes the user", async t => {
   const {alice, bob, carol} = await withUsers(t);
-  const labels = {of: 'alice'};
-  const {id: volume, owner} = await alice.volumes.create({labels});
+  const {id: volume, owner} = await alice.volumes.create({});
   assert.equal(owner, 'alice');
   await assert.rejects(
     carol.create({mounts: [{volume, path: '/data'}]}),
@@ -225,7 +224,7 @@ test("a user's volumes are its own, but that the admin lists and removes them, a
   );
   assert.deepEqual((await carol.volumes.list({})).volumes, []);
   assert.deepEqual((await bob.volumes.list({})).volumes, []);
-  const {volumes} = await bob.volumes.list({all: true, labels});
+  const {volumes} = await bob.volumes.list({all: true});
   assert.deepEqual(
     volumes.map(({id}) => id),
     [volume],

@@ -18,12 +18,10 @@ export function volumesRoutes(
   const {volumes} = gateway;
   return router =>
     router.service(Volumes, {
-      create: (req, ctx) => volumes.create(req.labels, principalOf(ctx)),
-      list: async ({labels, all}, ctx) => {
+      create: (_req, ctx) => volumes.create(principalOf(ctx)),
+      list: async ({all}, ctx) => {
         const by = principalOf(ctx);
-        const listed = all
-          ? volumes.listAll(labels, by)
-          : volumes.list(labels, by);
+        const listed = all ? volumes.listAll(by) : volumes.list(by);
         return {volumes: await listed};
       },
       get: (req, ctx) => volumes.get(req.volume, principalOf(ctx)),

@@ -6,13 +6,6 @@
  * @module @sleepymug/fleet-gateway/volumes/driver
  */
 
-/** What a driver makes a volume with. */
-export interface VolumeSpec {
-  /** The volume's id, which names it in the backend. */
-  id: string;
-  labels: Readonly<Record<string, string>>;
-}
-
 /** A volume in a box. */
 export interface VolumeMount {
   /** The volume, by its id. */
@@ -24,8 +17,8 @@ export interface VolumeMount {
 
 /** What keeps the volumes that boxes mount. */
 export interface VolumeDriver {
-  /** Make a volume, empty. */
-  create(spec: VolumeSpec): Promise<void>;
+  /** Make a volume, empty, by its id, which names it in the backend. */
+  create(id: string): Promise<void>;
   /**
    * Remove a volume, with what is in it; one that is not there is let be. The
    * gateway asks only once no box mounts it. A backend that knows of a

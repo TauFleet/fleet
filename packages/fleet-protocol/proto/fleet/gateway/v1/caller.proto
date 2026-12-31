@@ -22,8 +22,8 @@ message Caller {
 message BoxCaller {
   // The box's id.
   string id = 1;
-  // The labels its creator gave it.
-  map<string, string> labels = 2;
+  reserved 2;
+  reserved "labels";
   // The user that made the box, by its id.
   string owner = 3;
   // Its lineage, for a box made for a box: that box, its maker, then that

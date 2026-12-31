@@ -17,7 +17,7 @@ import {
 test("a box holding a service's call has its client, which a program below /fleet imports, and the service is told the box, or, outside a box, the client", async t => {
   const {client, driver, paths, token} = await serving(t);
   await client.serve(await echoService());
-  const box = await client.create({labels: {who: 'test'}});
+  const box = await client.create();
   const made = await box.info();
   assert.deepEqual(made.services, ['echo', 'tau']);
   assert.equal(made.state, BoxState.STOPPED);
@@ -31,7 +31,7 @@ test("a box holding a service's call has its client, which a program below /flee
       "const said = await echo.say({ text: 'hello' })",
       'const repeated = []',
       "for await (const each of echo.repeat({ text: 'again', times: 2 })) repeated.push(each.text)",
-      'console.log(JSON.stringify({ text: said.text, from: said.from, labels: said.labels, repeated }))',
+      'console.log(JSON.stringify({ text: said.text, from: said.from, repeated }))',
     ].join('\n'),
   );
   const out = await box.output([
@@ -41,7 +41,6 @@ test("a box holding a service's call has its client, which a program below /flee
   assert.deepEqual(JSON.parse(out), {
     text: 'hello',
     from: `${box.id} of admin`,
-    labels: {who: 'test'},
     repeated: ['again 1', 'again 2'],
   });
   const readme = await readFile(join(root, 'fleet', 'README.md'), 'utf8');

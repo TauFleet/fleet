@@ -74,7 +74,6 @@ function BoxFacts({box}: {box: Box}): ReactNode {
         Made: <Time at={createdAt && timestampDate(createdAt)} />,
         'Made for': parent && <Link to={`/boxes/${parent}`}>{parent}</Link>,
         Services: box.services.join(', '),
-        Labels: Pairs({of: box.labels}),
         Environment: Pairs({of: box.env}),
         Volumes: Mounts({of: box.mounts}),
       }}

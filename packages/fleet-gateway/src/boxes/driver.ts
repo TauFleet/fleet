@@ -38,7 +38,6 @@ export interface ContainerSpec {
   socketDir: string;
   /** The environment of every process in it. */
   env: Readonly<Record<string, string>>;
-  labels: Readonly<Record<string, string>>;
   /**
    * The volumes mounted in it, each there already, for as long as the
    * container is. Nothing of the image's is copied into one.

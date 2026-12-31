@@ -96,14 +96,7 @@ export async function forEachName(
   }
 }
 
-/** Labels as text, each `<key>=<value>`. */
-export function labelsText(labels: Readonly<Record<string, string>>): string {
-  return Object.entries(labels)
-    .map(([key, value]) => `${key}=${value}`)
-    .join(' ');
-}
-
-/** `<key>=<value>` pairs, as `--label` and `--env` take them. */
+/** `<key>=<value>` pairs, as `--env` takes them. */
 export function pairs(
   given: readonly string[] | undefined,
   what: string,

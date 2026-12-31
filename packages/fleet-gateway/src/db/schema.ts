@@ -164,8 +164,6 @@ export interface BoxesTable {
   /** The tree of the helper copied into it. */
   helper: string;
   /** In JSON. */
-  labels: string;
-  /** In JSON. */
   env: string;
   /** Its token's hash, in hex. */
   token_sha256: string;
@@ -192,8 +190,6 @@ export interface VolumesTable {
   id: string;
   /** The user whose it is. */
   owner: string;
-  /** In JSON. */
-  labels: string;
   /** An ISO date. */
   created_at: string;
 }

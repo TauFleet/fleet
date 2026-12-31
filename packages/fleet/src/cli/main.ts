@@ -40,8 +40,8 @@ Commands:
   box list [--all] [--json]     list the boxes one manages, or, --all, every
                                 user's, for a holder of fleet:boxes.admin,
                                 who stops and removes any too: id, state,
-                                image, owner, parent, services, labels
-  box create [--image <name>] [--label <key>=<value>]... [--env <name>=<value>]...
+                                image, owner, parent, services
+  box create [--image <name>] [--env <name>=<value>]...
              [--mount <volume>:<path>[:ro]]...
              [--for <box>] [--grant <cap>]... [--revoke <cap>]...
                                 make a box, stopped, for a box one manages, or
@@ -63,9 +63,8 @@ Commands:
   volume list [--all] [--json]  list the volumes one holds, or, --all, every
                                 user's, for a holder of fleet:volumes.admin,
                                 who removes any too: id, owner, the boxes that
-                                mount it, labels
-  volume create [--label <key>=<value>]...
-                                make a volume, empty, which boxes mount as
+                                mount it
+  volume create                 make a volume, empty, which boxes mount as
                                 they are made, and print its id
   volume rm <volume>...         remove volumes, with what is in them; one that
                                 a box mounts, running or not, stays until the

@@ -25,10 +25,10 @@ export function boxesRoutes(
   return router =>
     router.service(Boxes, {
       create: (req, ctx) => gateway.boxes.create(req, principalOf(ctx)),
-      list: async ({labels, all}, ctx) => {
+      list: async ({all}, ctx) => {
         const {boxes} = gateway;
         const by = principalOf(ctx);
-        const listed = all ? boxes.listAll(labels, by) : boxes.list(labels, by);
+        const listed = all ? boxes.listAll(by) : boxes.list(by);
         return {boxes: await listed};
       },
       get: (req, ctx) => gateway.boxes.get(req.box, principalOf(ctx)),

@@ -9,7 +9,6 @@ import {type Box, BoxState} from '@sleepymug/fleet-protocol/gateway';
 import {
   type Command,
   forEachName,
-  labelsText,
   listFlags,
   pairs,
   positionalsOf,
@@ -55,7 +54,7 @@ async function list(args: string[]): Promise<void> {
       return;
     }
     printTable([
-      ['BOX', 'STATE', 'IMAGE', 'OWNER', 'PARENT', 'SERVICES', 'LABELS'],
+      ['BOX', 'STATE', 'IMAGE', 'OWNER', 'PARENT', 'SERVICES'],
       ...boxes.map(rowOf),
     ]);
   });
@@ -78,7 +77,6 @@ function rowOf(box: Box): string[] {
     box.owner,
     box.parent || '-',
     box.services.join(' ') || '-',
-    labelsText(box.labels),
   ];
 }
 
@@ -88,7 +86,6 @@ async function create(args: string[]): Promise<void> {
     allowPositionals: true,
     options: {
       image: {type: 'string'},
-      label: {type: 'string', multiple: true},
       env: {type: 'string', multiple: true},
       for: {type: 'string'},
       grant: {type: 'string', multiple: true},
@@ -102,7 +99,6 @@ async function create(args: string[]): Promise<void> {
   await withClient(async fleet => {
     const made = await fleet.create({
       image: values.image ?? '',
-      labels: pairs(values.label, 'a label'),
       env: pairs(values.env, 'an environment variable'),
       maker: values.for ?? '',
       grant: values.grant ?? [],

@@ -18,8 +18,6 @@ message SayResponse {
   string text = 1;
   // Who said it: the box's id, or `client`.
   string from = 2;
-  // The calling box's labels.
-  map<string, string> labels = 3;
 }
 
 message RepeatRequest {

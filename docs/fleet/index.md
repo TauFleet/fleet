@@ -19,7 +19,7 @@ of its own.
 import { Fleet } from '@sleepymug/fleet'
 
 const fleet = await Fleet.connect()                       // the gateway's address and its token: $FLEET_ADDRESS and $FLEET_TOKEN, or the config file's
-const box = await fleet.create({ labels: { who: 'me' }, grant: ['fleet:call'] })  // made stopped, with its default caps, and fleet:call
+const box = await fleet.create({ grant: ['fleet:call'] })  // made stopped, with its default caps, and fleet:call
 await box.start()                                        // it runs until it is stopped
 await box.output(['ls', '/fleet'])                        // what it wrote to stdout
 for await (const { response } of box.api.spawn(requests())) { /* started, stdout, stderr, exit */ }
@@ -36,7 +36,7 @@ await fleet.close()                                      // what the client held
 | `boxes`, `volumes`, `images`, `services`, `caps`, `users`, `sessions` | The gateway's own API, `fleet.gateway.v1.Boxes`, `Volumes`, `Images`, `Services`, `Caps`, `Users` and `Sessions`, as Connect clients: `volumes.create`, `list`, `get` and `remove` (docs/fleet-gateway/volumes.md); `caps.list`, `grant`, `revoke`, `create` and `destroy` (docs/fleet-gateway/caps.md); `services.forget`, a service that will not be back; `users.list`, `add`, `remove` and `setAdmin`, and `listTokens`, `createToken` and `removeToken`, the caller's own user's unless `user` names another (docs/fleet-gateway/index.md#users); `sessions.whoAmI`, and `setPassword`, the client's own user's (docs/fleet-gateway/index.md#sessions). |
 | `models` | The gateway's models, a `FleetModels` ([Models](#models)). |
 | `create(spec)` | `Boxes.Create`: a box, stopped, for `spec.maker`, a box the client manages, else the client's box or user, with its default caps, those `spec.grant` names, less `spec.revoke`, the volumes `spec.mounts` names, each `{ volume, path, readOnly? }`, mounted in it, as a `FleetBox`. |
-| `list(labels?)`, `imageList()`, `serviceList()` | `Boxes.List`, `Images.List` and `Services.List`. |
+| `list()`, `imageList()`, `serviceList()` | `Boxes.List`, `Images.List` and `Services.List`. |
 | `box(id)` | A `FleetBox`, to ask of. |
 | `client(name, Service)` | A service's client, which calls it through the gateway as a client. |
 | `serve(definition)` | Serve a service to the gateway (docs/fleet-gateway/services/index.md), a tau backend if it serves tau's API (docs/fleet-gateway/tau.md), and settle once it is registered, its `Registration`, `{ spec, close() }`. |
@@ -79,7 +79,7 @@ const response = await stream(model, context, { apiKey, fetch, headers: { 'fleet
 
 A server reads who calls with `callerOf(ctx)`, a `fleet.gateway.v1.Caller`, a
 box, or a client, and the caps it holds of the service, `caps`; `boxOf(ctx)`,
-the box's `{ id, labels, owner }`, a call from elsewhere refused;
+the box's `{ id, owner }`, a call from elsewhere refused;
 `userOf(ctx)`, the id of the user every call is of, the box's owner, or the
 client's user; `holds(ctx, cap)` and `needCap(ctx, cap, what)`, whether the
 caller holds a cap of the service's, `<class>` or `<class>/<param>`, and a

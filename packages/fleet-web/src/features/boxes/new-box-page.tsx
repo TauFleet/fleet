@@ -5,8 +5,8 @@ import {useApi} from '../../api/context.ts';
 import {Form, LinesField, SelectField} from '../../ui/form.tsx';
 import {Loaded} from '../../ui/loaded.tsx';
 import {Page} from '../../ui/page.tsx';
-import {pairsIn} from '../../ui/pairs.ts';
 import {mountsIn} from './mounts.ts';
+import {pairsIn} from './pairs.ts';
 
 /** Where a box is made. */
 export function NewBoxPage(): ReactNode {
@@ -22,10 +22,9 @@ export function NewBoxPage(): ReactNode {
         {({images: there}) => (
           <Form
             submit="Make the box"
-            action={async ({image, labels = '', env = '', mounts = ''}) => {
+            action={async ({image, env = '', mounts = ''}) => {
               const {id} = await boxes.create({
                 image,
-                labels: pairsIn(labels),
                 env: pairsIn(env),
                 mounts: mountsIn(mounts),
               });
@@ -36,12 +35,6 @@ export function NewBoxPage(): ReactNode {
               label="Image"
               name="image"
               options={Object.fromEntries(there.map(({name}) => [name, name]))}
-            />
-            <LinesField
-              label="Labels"
-              name="labels"
-              hint="One on a line, as name=value."
-              optional
             />
             <LinesField
               label="Environment"

@@ -14,7 +14,6 @@ export interface VolumeRecord {
   id: string;
   /** Whose it is: a user's id. */
   owner: string;
-  labels: Record<string, string>;
   /** When it was made, as an ISO date. */
   createdAt: string;
 }
@@ -43,13 +42,8 @@ export class VolumeRecords {
     return row === undefined ? undefined : recordOf(row);
   }
 
-  async add({id, owner, labels, createdAt}: VolumeRecord): Promise<void> {
-    const row: VolumesTable = {
-      id,
-      owner,
-      labels: JSON.stringify(labels),
-      created_at: createdAt,
-    };
+  async add({id, owner, createdAt}: VolumeRecord): Promise<void> {
+    const row: VolumesTable = {id, owner, created_at: createdAt};
     await this.handle.insertInto('volumes').values(row).execute();
   }
 
@@ -97,10 +91,5 @@ export class VolumeRecords {
 }
 
 function recordOf(row: VolumesTable): VolumeRecord {
-  return {
-    id: row.id,
-    owner: row.owner,
-    labels: JSON.parse(row.labels) as Record<string, string>,
-    createdAt: row.created_at,
-  };
+  return {id: row.id, owner: row.owner, createdAt: row.created_at};
 }

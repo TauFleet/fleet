@@ -61,11 +61,3 @@ export class DockerCli {
     }
   }
 }
-
-/** The flags that label a thing of Docker's with its creator's labels. */
-export function labelFlags(labels: Readonly<Record<string, string>>): string[] {
-  return Object.entries(labels).flatMap(([key, value]) => [
-    '--label',
-    `fleet.label.${key}=${value}`,
-  ]);
-}

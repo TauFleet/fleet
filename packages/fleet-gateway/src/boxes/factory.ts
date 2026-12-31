@@ -156,7 +156,6 @@ export class BoxFactory {
       node: image.node,
       nodeVersion: image.nodeVersion,
       helper,
-      labels: {...request.labels},
       env: {},
       tokenHash: hashOf(token),
       createdAt: platform.now().toISOString(),
@@ -184,7 +183,6 @@ export class BoxFactory {
       helper: this.deps.store.path(record.helper),
       socketDir: this.deps.sockets.folder(record.id),
       env: record.env,
-      labels: record.labels,
       mounts: record.mounts,
       token,
     };
@@ -202,11 +200,8 @@ export async function forgetBox(db: Database, id: string): Promise<void> {
 }
 
 /** What the log says of a box made. */
-function createdLine({id, owner, parents, labels}: BoxRecord): string {
+function createdLine({id, owner, parents}: BoxRecord): string {
   const [maker] = parents;
   const made = maker === undefined ? '' : `, made for ${maker}`;
-  const labelled = Object.entries(labels)
-    .map(([key, value]) => ` ${key}=${value}`)
-    .join('');
-  return `created ${id} for ${owner}${made}${labelled}`;
+  return `created ${id} for ${owner}${made}`;
 }

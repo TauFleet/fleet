@@ -215,15 +215,15 @@ test("the admin is moved with its caps, which the one before loses, with its box
 test("the admin lists, stops and removes a user's box, told none of its environment, but does not reach into it", async t => {
   const gateway = await opened(t);
   const alice = await gateway.client('alice');
-  const box = await alice.create({env: {KEY: 'secret'}, labels: {a: 'b'}});
+  const box = await alice.create({env: {KEY: 'secret'}});
   await box.start();
   const {boxes} = gateway.fleet;
 
   assert.deepEqual((await boxes.list({})).boxes, []);
   const {boxes: every} = await boxes.list({all: true});
   assert.deepEqual(
-    every.map(({id, owner, env, labels}) => ({id, owner, env, labels})),
-    [{id: box.id, owner: 'alice', env: {}, labels: {a: 'b'}}],
+    every.map(({id, owner, env}) => ({id, owner, env})),
+    [{id: box.id, owner: 'alice', env: {}}],
   );
   await assert.rejects(
     gateway.fleet.box(box.id).output(['true']),

@@ -8,7 +8,7 @@ Services of the gateway (docs/fleet-gateway/index.md). A service is:
 - **its fleet server**, a process anywhere that can dial the gateway, which
   stages the service's spec and opens a tunnel to the gateway naming it,
   then serves the service's calls over that tunnel as any Connect server
-  does, each told who calls, a box, with its labels, or a client, and the
+  does, each told who calls, a box or a client, and the
   caps it holds of the service;
 - **its classes of caps**, which its spec declares
   (docs/fleet-gateway/caps.md): `call`, calling it and having its client,
@@ -44,7 +44,7 @@ in one of two **modes**, which its spec says:
 | Clients that call it | its user | anyone |
 
 Either is told who each call is from, the same in both modes: a box, its
-id, its labels, its owner, the user that made it, and its lineage; or a
+id, its owner, the user that made it, and its lineage; or a
 client, and the user whose token it said; and the caps the caller holds of
 the service.
 
@@ -154,7 +154,7 @@ with its request as JSON:
   over the tunnel of the service the name resolves to for the box's owner,
   if the box holds its `call`, and says who calls in `fleet-caller-bin`, a
   `fleet.gateway.v1.Caller`, `from` one of: `box`, the box's `id`,
-  `labels`, `owner` and `parents`, its lineage, nearest first, as the
+  `owner` and `parents`, its lineage, nearest first, as the
   gateway knows them; or `client`, the `user` whose token it said; and
   `caps`, what the caller holds of the service, each without its name, as
   `call` or `notebook/shop`. The fleet SDK's `callerOf(ctx)`, `boxOf(ctx)`,
@@ -186,7 +186,7 @@ with its request as JSON:
   (docs/fleet-gateway/tau.md).
 - **The threat model.** The model controls everything in a box, so a
   service checks what a box sends, and decides what it may do by the box
-  the gateway says it is, its labels, the user, and the caps it holds of
+  the gateway says it is, the user, and the caps it holds of
   the service: fleet-notes gives each box a notebook of its own. A box
   holding a service's `call` (docs/fleet-gateway/caps.md) can call it.
 

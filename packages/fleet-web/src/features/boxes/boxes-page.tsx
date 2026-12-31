@@ -6,7 +6,6 @@ import {Link} from 'react-router';
 import {useApi} from '../../api/context.ts';
 import {useHolds, useUser} from '../../api/me.ts';
 import {Check} from '../../ui/check.tsx';
-import {Pairs} from '../../ui/facts.tsx';
 import {Loaded} from '../../ui/loaded.tsx';
 import {Page} from '../../ui/page.tsx';
 import {type Column, Table} from '../../ui/table.tsx';
@@ -73,7 +72,6 @@ function columnsFor(user: string, all: boolean): Array<Column<Box>> {
     },
     {header: 'State', cell: ({state}) => <State of={state} />},
     {header: 'Image', cell: ({image}) => image},
-    {header: 'Labels', cell: ({labels}) => <Pairs of={labels} />},
     {
       header: 'Made',
       cell: ({createdAt}) => (

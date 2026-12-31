@@ -17,8 +17,7 @@ import "google/protobuf/timestamp.proto";
 service Volumes {
   // Make a volume, empty.
   rpc Create(CreateVolumeRequest) returns (Volume);
-  // Every volume the caller holds, or every user's, oldest first, or those
-  // whose labels hold each of the given.
+  // Every volume the caller holds, or every user's, oldest first.
   rpc List(ListVolumesRequest) returns (ListVolumesResponse);
   // One volume, with the boxes that mount it.
   rpc Get(GetVolumeRequest) returns (Volume);
@@ -32,14 +31,11 @@ service Volumes {
 message Volume {
   // Its id, `vol-` and 16 hex digits, which names it in the box backend.
   string id = 1;
-  // What its creator says of it, which the gateway keeps, and lists volumes
-  // by.
-  map<string, string> labels = 2;
-  google.protobuf.Timestamp created_at = 3;
+  google.protobuf.Timestamp created_at = 2;
   // Whose it is: always a user's id.
-  string owner = 4;
+  string owner = 3;
   // The boxes that mount it, by their ids, oldest first.
-  repeated string boxes = 5;
+  repeated string boxes = 4;
 }
 
 // A volume in a box, mounted as the box is made, for as long as the box is
@@ -54,16 +50,12 @@ message Mount {
   bool read_only = 3;
 }
 
-message CreateVolumeRequest {
-  map<string, string> labels = 1;
-}
+message CreateVolumeRequest {}
 
 message ListVolumesRequest {
-  // Only the volumes whose labels hold each of these.
-  map<string, string> labels = 1;
   // Every user's volumes, for a holder of `fleet:volumes.admin`; else those
   // the caller holds.
-  bool all = 2;
+  bool all = 1;
 }
 
 message ListVolumesResponse {

@@ -1,7 +1,7 @@
 /**
  * Boxes as Docker containers (./driver.ts), through the Docker CLI
- * (./docker-cli.ts): each named by its box's id, labelled `fleet.box`, its
- * creator's labels as `fleet.label.<key>`, run as root, with an init as its
+ * (./docker-cli.ts): each named by its box's id, labelled `fleet.box`,
+ * run as root, with an init as its
  * first process, so that the helper, on the image's Node, is told of the stop
  * that `docker stop` sends, the helper given as the arguments of the image's
  * entrypoint, which runs it, or as the container's command for an image without
@@ -37,7 +37,7 @@ import {
 } from '@sleepymug/fleet-protocol/layout';
 import {messageOf} from '../util/error.ts';
 import {DockerVolumes, mountOption} from '../volumes/docker.ts';
-import {DockerCli, labelFlags} from './docker-cli.ts';
+import {DockerCli} from './docker-cli.ts';
 import {DockerEngine} from './docker-engine.ts';
 import type {
   BoxDriver,
@@ -127,7 +127,6 @@ export class DockerDriver implements BoxDriver {
     helper,
     socketDir,
     env,
-    labels,
     mounts,
     token,
   }: ContainerSpec): Promise<void> {
@@ -143,7 +142,6 @@ export class DockerDriver implements BoxDriver {
         id,
         '--label',
         BOX_LABEL,
-        ...labelFlags(labels),
         ...Object.entries(environment).flatMap(([key, value]) => [
           '--env',
           `${key}=${value}`,

@@ -23,8 +23,8 @@ fleet box list [--all] [--json]
                               list the boxes one manages, or, --all, every
                               user's, for a holder of fleet:boxes.admin, who
                               stops and removes any too: id, state, image,
-                              owner, parent, services, labels
-fleet box create [--image <name>] [--label <key>=<value>]... [--env <name>=<value>]...
+                              owner, parent, services
+fleet box create [--image <name>] [--env <name>=<value>]...
                  [--mount <volume>:<path>[:ro]]...
                  [--for <box>] [--grant <cap>]... [--revoke <cap>]...
                               make a box, stopped, for a box one manages, or
@@ -47,9 +47,8 @@ fleet volume list [--all] [--json]
                               list the volumes one holds, or, --all, every
                               user's, for a holder of fleet:volumes.admin,
                               who removes any too: id, owner, the boxes that
-                              mount it, labels
-fleet volume create [--label <key>=<value>]...
-                              make a volume, empty, which boxes mount as they
+                              mount it
+fleet volume create           make a volume, empty, which boxes mount as they
                               are made, and print its id
 fleet volume rm <volume>...   remove volumes, with what is in them; one that a
                               box mounts, running or not, stays until the box
@@ -166,7 +165,7 @@ fleet password                set one's own password, which one signs in to
   image has beyond what every box has, such as `git, curl, python3 and
   ffmpeg`. `default` has none.
 - `box create` gives the box its image, an admitted one's name, its
-  labels, its environment, its maker, `--for`, and its caps: its defaults
+  environment, its maker, `--for`, and its caps: its defaults
   of what its maker holds, `--grant` more, each held by its maker, and
   `--revoke` less; as it starts, it has the client of each service whose
   `call` it holds then. `caps grant` and `caps revoke` change a box's

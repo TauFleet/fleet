@@ -1,10 +1,9 @@
 /**
  * Who calls a service, as the gateway says, in the `fleet-caller-bin`
  * header of each call it carries over the service's tunnel: a box, with
- * its labels and the user that made it, or a client, with the user whose
- * token it said; and the caps it holds of the service. A server serves its
- * calls over that tunnel alone, so the header is the gateway's, never the
- * caller's own.
+ * the user that made it, or a client, with the user whose token it said;
+ * and the caps it holds of the service. A server serves its calls over that
+ * tunnel alone, so the header is the gateway's, never the caller's own.
  * @module @sleepymug/fleet/caller
  */
 
@@ -32,7 +31,6 @@ export function callerOf(ctx: HandlerContext): Caller {
 /** The box a call comes from; a call from elsewhere fails. */
 export function boxOf(ctx: HandlerContext): {
   id: string;
-  labels: Readonly<Record<string, string>>;
   owner: string;
 } {
   const {from} = callerOf(ctx);
@@ -42,8 +40,8 @@ export function boxOf(ctx: HandlerContext): {
       Code.PermissionDenied,
     );
   }
-  const {id, labels, owner} = from.value;
-  return {id, labels, owner};
+  const {id, owner} = from.value;
+  return {id, owner};
 }
 
 /**

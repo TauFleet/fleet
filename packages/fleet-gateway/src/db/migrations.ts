@@ -213,6 +213,10 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX mounts_of_volume ON mounts (volume);
   `,
+  `
+  ALTER TABLE boxes DROP COLUMN labels;
+  ALTER TABLE volumes DROP COLUMN labels;
+  `,
 ];
 
 /**

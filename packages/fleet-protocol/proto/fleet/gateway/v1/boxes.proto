@@ -16,8 +16,7 @@ service Boxes {
   // it revokes; and the client of each service whose `call` it holds, as
   // registered now.
   rpc Create(CreateBoxRequest) returns (Box);
-  // Every box the caller manages, or every user's, oldest first, or those
-  // whose labels hold each of the given.
+  // Every box the caller manages, or every user's, oldest first.
   rpc List(ListBoxesRequest) returns (ListBoxesResponse);
   // One box, with its state.
   rpc Get(GetBoxRequest) returns (Box);
@@ -57,16 +56,13 @@ message Box {
   string id = 1;
   // The admitted image it runs, by its name.
   string image = 2;
-  // What its creator says of it, which the gateway keeps, lists boxes by,
-  // and tells a service each call of the box's comes from.
-  map<string, string> labels = 3;
   // The environment of every process in it, its services' with it.
   map<string, string> env = 4;
   // The services whose `call` it holds now, of those registered now, by
   // name: whose clients it has as it next starts.
   repeated string services = 5;
-  reserved 6;
-  reserved "idle_stop_ms";
+  reserved 3, 6;
+  reserved "labels", "idle_stop_ms";
   google.protobuf.Timestamp created_at = 7;
   BoxState state = 8;
   // Who made it: always a user's id. Who reaches it is who manages it,
@@ -82,11 +78,10 @@ message CreateBoxRequest {
   // An admitted image, by its name; `default`, the gateway's own, without
   // it.
   string image = 1;
-  map<string, string> labels = 2;
   // The environment of every process in the box, over its services'.
   map<string, string> env = 3;
-  reserved 4, 5;
-  reserved "services", "idle_stop_ms";
+  reserved 2, 4, 5;
+  reserved "labels", "services", "idle_stop_ms";
   // The box it is made for, its maker, which the caller manages: the box's
   // defaults are those of a box made by a box, of what the maker holds; the
   // maker manages it, is its parent, and takes it along as it is removed.
@@ -105,8 +100,8 @@ message CreateBoxRequest {
 }
 
 message ListBoxesRequest {
-  // Only the boxes whose labels hold each of these.
-  map<string, string> labels = 1;
+  reserved 1;
+  reserved "labels";
   // Every user's boxes, for a holder of `fleet:boxes.admin`, each without its
   // `env`, which may hold its user's secrets; else those the caller manages.
   bool all = 2;

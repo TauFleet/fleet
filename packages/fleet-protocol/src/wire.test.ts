@@ -36,16 +36,16 @@ test('a caller goes through its header as it is', () => {
     encodeCaller({
       from: {
         case: 'box',
-        value: {id: 'box-0123456789abcdef', labels: {who: 'me'}, owner: 'ann'},
+        value: {id: 'box-0123456789abcdef', owner: 'ann'},
       },
     }),
   );
   assert.equal(caller.from.case, 'box');
   assert.deepEqual(
     caller.from.case === 'box'
-      ? [{...caller.from.value.labels}, caller.from.value.owner]
+      ? [caller.from.value.id, caller.from.value.owner]
       : [],
-    [{who: 'me'}, 'ann'],
+    ['box-0123456789abcdef', 'ann'],
   );
   const client = decodeCaller(
     encodeCaller({from: {case: 'client', value: {user: 'ann'}}}),

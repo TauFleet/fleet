@@ -190,9 +190,9 @@ export class Fleet {
     return this.box(id);
   }
 
-  /** Every box, oldest first, or those whose labels hold each of `labels`. */
-  async list(labels: Record<string, string> = {}): Promise<Box[]> {
-    const {boxes} = await this.boxes.list({labels});
+  /** Every box, oldest first. */
+  async list(): Promise<Box[]> {
+    const {boxes} = await this.boxes.list({});
     return boxes;
   }
 

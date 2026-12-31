@@ -224,10 +224,7 @@ test("a box holding tau's call has tau's command and SDK, which call the agents 
     'beta',
     new FakeBackend(agents({bye: 'Say bye.'})),
   );
-  const box = await alice.fleet.create({
-    labels: {who: 'test'},
-    revoke: ['beta:call'],
-  });
+  const box = await alice.fleet.create({revoke: ['beta:call']});
   await box.start();
   const program = join(
     gateway.driver.root(box.id),
@@ -251,10 +248,7 @@ test("a box holding tau's call has tau's command and SDK, which call the agents 
   assert.match(await box.output(['tau', 'agents']), /^hello\b/mu);
   const from = alpha.callers.at(-1)?.from;
   assert.equal(from?.case, 'box');
-  assert.deepEqual(
-    [from.value.id, from.value.owner, from.value.labels],
-    [box.id, 'alice', {who: 'test'}],
-  );
+  assert.deepEqual([from.value.id, from.value.owner], [box.id, 'alice']);
   assert.deepEqual(alpha.callers.at(-1)?.caps, ['call']);
 });
 

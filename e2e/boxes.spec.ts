@@ -4,12 +4,11 @@ test('a box is made, started, worked in by a terminal, stopped and removed', asy
   admin,
 }) => {
   await admin.getByRole('link', {name: 'New box'}).click();
-  await admin.getByLabel('Labels').fill('who=me');
   await admin.getByLabel('Environment').fill('GREETING=hello');
   await admin.getByRole('button', {name: 'Make the box'}).click();
   const title = admin.getByRole('heading', {name: /^box-/u});
   const id = await title.innerText();
-  await expect(admin.getByText('who=me')).toBeVisible();
+  await expect(admin.getByText('GREETING=hello')).toBeVisible();
   await expect(admin.getByText('stopped')).toBeVisible();
 
   await admin.getByRole('button', {name: `Start ${id}`}).click();
@@ -47,7 +46,6 @@ test('a volume is made, mounted in a box made with it, and removed once the box 
   admin,
 }) => {
   await admin.getByRole('link', {name: 'Volumes'}).click();
-  await admin.getByLabel('Labels').fill('of=data');
   await admin.getByRole('button', {name: 'Make a volume'}).click();
   const volume = await admin.getByRole('cell', {name: /^vol-/u}).innerText();
 

@@ -62,9 +62,6 @@ export interface BoxesDeps {
   contents: ContentsDeps;
 }
 
-/** Labels that boxes are listed by. */
-type Labels = Readonly<Record<string, string>>;
-
 /** A box, as the gateway keeps it. */
 interface Kept {
   readonly managed: ManagedBox;
@@ -145,15 +142,12 @@ export class Boxes {
 
   // Reached.
 
-  /**
-   * Every box `by` manages, oldest first, or those whose labels hold each of
-   * `labels`.
-   */
-  async list(labels: Labels, by: Principal): Promise<Box[]> {
+  /** Every box `by` manages, oldest first. */
+  async list(by: Principal): Promise<Box[]> {
     const {caps} = this.deps;
     const managed = await caps.managedBy(by);
     const calls = await caps.callsOfBoxes(by.user);
-    return this.labelled(labels)
+    return this.oldestFirst()
       .filter(({record}) => managed.has(record.id))
       .map(kept => boxMessage(kept, calls.get(kept.record.id) ?? []));
   }
@@ -163,10 +157,10 @@ export class Boxes {
    * hold `fleet:boxes.admin`; each without its environment, which may hold its
    * user's secrets.
    */
-  async listAll(labels: Labels, by: Principal): Promise<Box[]> {
+  async listAll(by: Principal): Promise<Box[]> {
     const {caps} = this.deps;
     await caps.need(by, OWN_CAPS.boxes, "listing every user's boxes");
-    const kept = this.labelled(labels);
+    const kept = this.oldestFirst();
     const owners = new Set(kept.map(({record}) => record.owner));
     const calls = new Map<string, Space[]>();
     for (const owner of owners) {
@@ -181,14 +175,11 @@ export class Boxes {
     });
   }
 
-  /** The boxes whose labels hold each of `labels`, oldest first. */
-  private labelled(labels: Labels): Kept[] {
-    const asked = Object.entries(labels);
-    return [...this.boxes.values()]
-      .filter(({record}) =>
-        asked.every(([key, value]) => record.labels[key] === value),
-      )
-      .sort((a, b) => compareText(a.record.createdAt, b.record.createdAt));
+  /** Every box there is, oldest first. */
+  private oldestFirst(): Kept[] {
+    return [...this.boxes.values()].sort((a, b) =>
+      compareText(a.record.createdAt, b.record.createdAt),
+    );
   }
 
   /** Box `id`, which `by` must manage. */
@@ -285,10 +276,10 @@ export class Boxes {
     if (by.box === undefined) {
       return {case: 'client', value: {user: by.user}};
     }
-    const {id, labels, owner, parents} = this.find(by.box).record;
+    const {id, owner, parents} = this.find(by.box).record;
     return {
       case: 'box',
-      value: {id, labels: {...labels}, owner, parents: [...parents]},
+      value: {id, owner, parents: [...parents]},
     };
   }
 
@@ -367,7 +358,6 @@ function boxMessage({managed, record}: Kept, calls: readonly Space[]): Box {
   return create(BoxSchema, {
     id: record.id,
     image: record.image,
-    labels: record.labels,
     env: record.env,
     services: calls.map(({service}) => service).sort(),
     createdAt: timestampFromDate(new Date(record.createdAt)),

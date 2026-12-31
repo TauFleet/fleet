@@ -67,7 +67,7 @@ the build.
 as any connect-node server has them, taking and giving the generated
 messages; a call refused is a `ConnectError`. What fleet adds is who calls:
 
-- `boxOf(ctx)`, the box a call comes from, `{ id, labels, owner }`, as the
+- `boxOf(ctx)`, the box a call comes from, `{ id, owner }`, as the
   gateway knows it, never as the box says, a call from a client of the
   gateway refused;
 - `userOf(ctx)`, the user every call is of, the box's owner or the

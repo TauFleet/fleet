@@ -27,7 +27,6 @@ export interface BoxRecord {
   nodeVersion: string;
   /** The digest of the helper copied into it, as the store keeps it. */
   helper: string;
-  labels: Record<string, string>;
   /**
    * The environment of every process in it, its services' and its creator's.
    */
@@ -235,7 +234,6 @@ function rowOf(record: BoxRecord): BoxesTable {
     node: record.node,
     node_version: record.nodeVersion,
     helper: record.helper,
-    labels: JSON.stringify(record.labels),
     env: JSON.stringify(record.env),
     token_sha256: record.tokenHash,
     created_at: record.createdAt,
@@ -257,7 +255,6 @@ function recordOf(
     node: row.node,
     nodeVersion: row.node_version,
     helper: row.helper,
-    labels: JSON.parse(row.labels) as Record<string, string>,
     env: JSON.parse(row.env) as Record<string, string>,
     tokenHash: row.token_sha256,
     createdAt: row.created_at,

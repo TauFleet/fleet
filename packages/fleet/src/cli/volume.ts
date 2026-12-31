@@ -3,15 +3,12 @@
  * @module @sleepymug/fleet/cli/volume
  */
 
-import {parseArgs} from 'node:util';
 import type {Volume} from '@sleepymug/fleet-protocol/gateway';
 import {
   type Command,
   forEachName,
   isoDate,
-  labelsText,
   listFlags,
-  pairs,
   positionalsOf,
   printJson,
   printTable,
@@ -36,12 +33,11 @@ async function list(args: string[]): Promise<void> {
       return;
     }
     printTable([
-      ['VOLUME', 'OWNER', 'BOXES', 'LABELS'],
-      ...volumes.map(({id, owner, boxes, labels}) => [
+      ['VOLUME', 'OWNER', 'BOXES'],
+      ...volumes.map(({id, owner, boxes}) => [
         id,
         owner,
         boxes.join(' ') || '-',
-        labelsText(labels),
       ]),
     ]);
   });
@@ -53,17 +49,11 @@ function jsonOf(volume: Volume): Record<string, unknown> {
 }
 
 async function create(args: string[]): Promise<void> {
-  const {values, positionals} = parseArgs({
-    args,
-    allowPositionals: true,
-    options: {label: {type: 'string', multiple: true}},
-  });
-  if (positionals.length > 0) {
+  if (positionalsOf(args).length > 0) {
     throw new UsageError('volume create takes no arguments');
   }
-  const labels = pairs(values.label, 'a label');
   await withClient(async fleet => {
-    const {id} = await fleet.volumes.create({labels});
+    const {id} = await fleet.volumes.create({});
     process.stdout.write(`${id}\n`);
   });
 }

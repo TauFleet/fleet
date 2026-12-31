@@ -21,7 +21,7 @@ export function Facts({
   );
 }
 
-/** Names and values, as labels and environments are, each on a line. */
+/** Names and values, as an environment is, each on a line. */
 export function Pairs({of}: {of: Readonly<Record<string, string>>}): ReactNode {
   const pairs = Object.entries(of).sort(([a], [b]) => a.localeCompare(b));
   if (pairs.length === 0) return undefined;

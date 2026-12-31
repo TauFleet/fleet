@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file fleet/gateway/v1/volumes.proto.
  */
 export const file_fleet_gateway_v1_volumes: GenFile = /*@__PURE__*/
-  fileDesc("Ch5mbGVldC9nYXRld2F5L3YxL3ZvbHVtZXMucHJvdG8SEGZsZWV0LmdhdGV3YXkudjEixwEKBlZvbHVtZRIKCgJpZBgBIAEoCRI0CgZsYWJlbHMYAiADKAsyJC5mbGVldC5nYXRld2F5LnYxLlZvbHVtZS5MYWJlbHNFbnRyeRIuCgpjcmVhdGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVvd25lchgEIAEoCRINCgVib3hlcxgFIAMoCRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIjgKBU1vdW50Eg4KBnZvbHVtZRgBIAEoCRIMCgRwYXRoGAIgASgJEhEKCXJlYWRfb25seRgDIAEoCCKHAQoTQ3JlYXRlVm9sdW1lUmVxdWVzdBJBCgZsYWJlbHMYASADKAsyMS5mbGVldC5nYXRld2F5LnYxLkNyZWF0ZVZvbHVtZVJlcXVlc3QuTGFiZWxzRW50cnkaLQoLTGFiZWxzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASKSAQoSTGlzdFZvbHVtZXNSZXF1ZXN0EkAKBmxhYmVscxgBIAMoCzIwLmZsZWV0LmdhdGV3YXkudjEuTGlzdFZvbHVtZXNSZXF1ZXN0LkxhYmVsc0VudHJ5EgsKA2FsbBgCIAEoCBotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIkAKE0xpc3RWb2x1bWVzUmVzcG9uc2USKQoHdm9sdW1lcxgBIAMoCzIYLmZsZWV0LmdhdGV3YXkudjEuVm9sdW1lIiIKEEdldFZvbHVtZVJlcXVlc3QSDgoGdm9sdW1lGAEgASgJIiUKE1JlbW92ZVZvbHVtZVJlcXVlc3QSDgoGdm9sdW1lGAEgASgJIhYKFFJlbW92ZVZvbHVtZVJlc3BvbnNlMscCCgdWb2x1bWVzEkkKBkNyZWF0ZRIlLmZsZWV0LmdhdGV3YXkudjEuQ3JlYXRlVm9sdW1lUmVxdWVzdBoYLmZsZWV0LmdhdGV3YXkudjEuVm9sdW1lElMKBExpc3QSJC5mbGVldC5nYXRld2F5LnYxLkxpc3RWb2x1bWVzUmVxdWVzdBolLmZsZWV0LmdhdGV3YXkudjEuTGlzdFZvbHVtZXNSZXNwb25zZRJDCgNHZXQSIi5mbGVldC5nYXRld2F5LnYxLkdldFZvbHVtZVJlcXVlc3QaGC5mbGVldC5nYXRld2F5LnYxLlZvbHVtZRJXCgZSZW1vdmUSJS5mbGVldC5nYXRld2F5LnYxLlJlbW92ZVZvbHVtZVJlcXVlc3QaJi5mbGVldC5nYXRld2F5LnYxLlJlbW92ZVZvbHVtZVJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("Ch5mbGVldC9nYXRld2F5L3YxL3ZvbHVtZXMucHJvdG8SEGZsZWV0LmdhdGV3YXkudjEiYgoGVm9sdW1lEgoKAmlkGAEgASgJEi4KCmNyZWF0ZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBW93bmVyGAMgASgJEg0KBWJveGVzGAQgAygJIjgKBU1vdW50Eg4KBnZvbHVtZRgBIAEoCRIMCgRwYXRoGAIgASgJEhEKCXJlYWRfb25seRgDIAEoCCIVChNDcmVhdGVWb2x1bWVSZXF1ZXN0IiEKEkxpc3RWb2x1bWVzUmVxdWVzdBILCgNhbGwYASABKAgiQAoTTGlzdFZvbHVtZXNSZXNwb25zZRIpCgd2b2x1bWVzGAEgAygLMhguZmxlZXQuZ2F0ZXdheS52MS5Wb2x1bWUiIgoQR2V0Vm9sdW1lUmVxdWVzdBIOCgZ2b2x1bWUYASABKAkiJQoTUmVtb3ZlVm9sdW1lUmVxdWVzdBIOCgZ2b2x1bWUYASABKAkiFgoUUmVtb3ZlVm9sdW1lUmVzcG9uc2UyxwIKB1ZvbHVtZXMSSQoGQ3JlYXRlEiUuZmxlZXQuZ2F0ZXdheS52MS5DcmVhdGVWb2x1bWVSZXF1ZXN0GhguZmxlZXQuZ2F0ZXdheS52MS5Wb2x1bWUSUwoETGlzdBIkLmZsZWV0LmdhdGV3YXkudjEuTGlzdFZvbHVtZXNSZXF1ZXN0GiUuZmxlZXQuZ2F0ZXdheS52MS5MaXN0Vm9sdW1lc1Jlc3BvbnNlEkMKA0dldBIiLmZsZWV0LmdhdGV3YXkudjEuR2V0Vm9sdW1lUmVxdWVzdBoYLmZsZWV0LmdhdGV3YXkudjEuVm9sdW1lElcKBlJlbW92ZRIlLmZsZWV0LmdhdGV3YXkudjEuUmVtb3ZlVm9sdW1lUmVxdWVzdBomLmZsZWV0LmdhdGV3YXkudjEuUmVtb3ZlVm9sdW1lUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * A volume, as the gateway keeps it.
@@ -28,29 +28,21 @@ export type Volume = Message<"fleet.gateway.v1.Volume"> & {
   id: string;
 
   /**
-   * What its creator says of it, which the gateway keeps, and lists volumes
-   * by.
-   *
-   * @generated from field: map<string, string> labels = 2;
-   */
-  labels: { [key: string]: string };
-
-  /**
-   * @generated from field: google.protobuf.Timestamp created_at = 3;
+   * @generated from field: google.protobuf.Timestamp created_at = 2;
    */
   createdAt?: Timestamp | undefined;
 
   /**
    * Whose it is: always a user's id.
    *
-   * @generated from field: string owner = 4;
+   * @generated from field: string owner = 3;
    */
   owner: string;
 
   /**
    * The boxes that mount it, by their ids, oldest first.
    *
-   * @generated from field: repeated string boxes = 5;
+   * @generated from field: repeated string boxes = 4;
    */
   boxes: string[];
 };
@@ -103,10 +95,6 @@ export const MountSchema: GenMessage<Mount> = /*@__PURE__*/
  * @generated from message fleet.gateway.v1.CreateVolumeRequest
  */
 export type CreateVolumeRequest = Message<"fleet.gateway.v1.CreateVolumeRequest"> & {
-  /**
-   * @generated from field: map<string, string> labels = 1;
-   */
-  labels: { [key: string]: string };
 };
 
 /**
@@ -121,17 +109,10 @@ export const CreateVolumeRequestSchema: GenMessage<CreateVolumeRequest> = /*@__P
  */
 export type ListVolumesRequest = Message<"fleet.gateway.v1.ListVolumesRequest"> & {
   /**
-   * Only the volumes whose labels hold each of these.
-   *
-   * @generated from field: map<string, string> labels = 1;
-   */
-  labels: { [key: string]: string };
-
-  /**
    * Every user's volumes, for a holder of `fleet:volumes.admin`; else those
    * the caller holds.
    *
-   * @generated from field: bool all = 2;
+   * @generated from field: bool all = 1;
    */
   all: boolean;
 };
@@ -233,8 +214,7 @@ export const Volumes: GenService<{
     output: typeof VolumeSchema;
   },
   /**
-   * Every volume the caller holds, or every user's, oldest first, or those
-   * whose labels hold each of the given.
+   * Every volume the caller holds, or every user's, oldest first.
    *
    * @generated from rpc fleet.gateway.v1.Volumes.List
    */

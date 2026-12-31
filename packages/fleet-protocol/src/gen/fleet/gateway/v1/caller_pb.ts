@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file fleet/gateway/v1/caller.proto.
  */
 export const file_fleet_gateway_v1_caller: GenFile = /*@__PURE__*/
-  fileDesc("Ch1mbGVldC9nYXRld2F5L3YxL2NhbGxlci5wcm90bxIQZmxlZXQuZ2F0ZXdheS52MSKIAQoGQ2FsbGVyEioKA2JveBgBIAEoCzIbLmZsZWV0LmdhdGV3YXkudjEuQm94Q2FsbGVySAASMAoGY2xpZW50GAIgASgLMh4uZmxlZXQuZ2F0ZXdheS52MS5DbGllbnRDYWxsZXJIABIMCgRjYXBzGAQgAygJQgYKBGZyb21KBAgDEARSBHVzZXIinwEKCUJveENhbGxlchIKCgJpZBgBIAEoCRI3CgZsYWJlbHMYAiADKAsyJy5mbGVldC5nYXRld2F5LnYxLkJveENhbGxlci5MYWJlbHNFbnRyeRINCgVvd25lchgDIAEoCRIPCgdwYXJlbnRzGAQgAygJGi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiHAoMQ2xpZW50Q2FsbGVyEgwKBHVzZXIYASABKAliBnByb3RvMw");
+  fileDesc("Ch1mbGVldC9nYXRld2F5L3YxL2NhbGxlci5wcm90bxIQZmxlZXQuZ2F0ZXdheS52MSKIAQoGQ2FsbGVyEioKA2JveBgBIAEoCzIbLmZsZWV0LmdhdGV3YXkudjEuQm94Q2FsbGVySAASMAoGY2xpZW50GAIgASgLMh4uZmxlZXQuZ2F0ZXdheS52MS5DbGllbnRDYWxsZXJIABIMCgRjYXBzGAQgAygJQgYKBGZyb21KBAgDEARSBHVzZXIiRQoJQm94Q2FsbGVyEgoKAmlkGAEgASgJEg0KBW93bmVyGAMgASgJEg8KB3BhcmVudHMYBCADKAlKBAgCEANSBmxhYmVscyIcCgxDbGllbnRDYWxsZXISDAoEdXNlchgBIAEoCWIGcHJvdG8z");
 
 /**
  * Who a call the gateway carries to a service comes from, as the gateway
@@ -67,13 +67,6 @@ export type BoxCaller = Message<"fleet.gateway.v1.BoxCaller"> & {
    * @generated from field: string id = 1;
    */
   id: string;
-
-  /**
-   * The labels its creator gave it.
-   *
-   * @generated from field: map<string, string> labels = 2;
-   */
-  labels: { [key: string]: string };
 
   /**
    * The user that made the box, by its id.

@@ -84,8 +84,8 @@ test('a gateway closed as it opened finishes admitting its image first', async (
 
 test('users reach the gateway over TCP by their tokens, and on its socket: each makes and drives boxes of its own', async t => {
   const {gateway, alice} = await withUsers(t);
-  const admins = await gateway.fleet.create({labels: {who: 'admin'}});
-  const alices = await alice.create({labels: {who: 'alice'}});
+  const admins = await gateway.fleet.create();
+  const alices = await alice.create();
   assert.equal((await alices.info()).owner, 'alice');
   assert.equal((await admins.info()).owner, 'admin');
   assert.deepEqual(

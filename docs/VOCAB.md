@@ -37,9 +37,9 @@ uses. fleet's docs and code use these, and no others.
 | **box's socket** | A box's own socket, `box-sockets/<id>/fleet.sock` in the fleet home, which the gateway serves, mounted in that box alone at `/run/fleet/box/fleet.sock`, `$FLEET_ADDRESS` for its programs, their address of the gateway; the gateway knows the box by it. |
 | **parent**, **lineage** (of a box) | The box a box was made from, by a program of that box's, and that box's lineage, on up, which a service is told of a call from the box; removing a box removes those it made. |
 | **gateway API** | `fleet.gateway.v1`, the gateway's own calls: `Boxes`, which makes, lists, starts, stops, watches and removes boxes, `Volumes`, which makes, lists and removes volumes, `Images`, which checks, admits, lists and forgets images, `Services`, which stages, lists and forgets services, `Models`, which lists models and providers, logs in to and out of providers, and sums what was used, `Caps`, which lists, grants and revokes caps, and creates and destroys instances, `Users`, which lists, adds and removes users and their tokens, and moves the admin, and `Sessions`, which people sign in and out with, and set their passwords. |
-| **box** | A container the gateway made, with the helper in it while it runs: its id, `box-` and 16 hex digits, its labels, its environment, its caps, and the clients of the services whose `call` it holds. |
+| **box** | A container the gateway made, with the helper in it while it runs: its id, `box-` and 16 hex digits, its environment, its caps, and the clients of the services whose `call` it holds. |
 | **box token** | A box's secret, 32 random bytes, which the gateway gives its container as `$FLEET_BOX_TOKEN`, keeping only its hash: the helper says it on its tunnel and on each call it carries, and the gateway knows the box by it alone. A box's id is a name, which others see; its token, no one else. |
-| **volume** | A folder the box backend keeps, which boxes mount, and which outlives them: its id, `vol-` and 16 hex digits, its labels and its owner; removed only while no box mounts it (docs/fleet-gateway/volumes.md). |
+| **volume** | A folder the box backend keeps, which boxes mount, and which outlives them: its id, `vol-` and 16 hex digits, and its owner; removed only while no box mounts it (docs/fleet-gateway/volumes.md). |
 | **mount** | A volume in a box, at a path of its own, to read and write or to read alone, from when the box is made until it is removed. |
 | **driver** | What keeps a box's container for the gateway, making, starting, stopping and removing it, and the volumes boxes mount: Docker's, or a local folder's, for trying fleet out. |
 | **image** | What a box runs, one its backend has, such as Docker's: the task's tools, with Node 22.18 or later; the gateway copies the helper in. |
@@ -48,7 +48,6 @@ uses. fleet's docs and code use these, and no others.
 | **helper** | fleet's process in a running box, its command, or its entrypoint's arguments, which the entrypoint runs: it dials the gateway, and serves the box API over its tunnel. |
 | **box API** | `fleet.box.v1`, a box's calls, which its helper serves, but its terminals, which the gateway does: `Box`, its processes, terminals and files, and `Provision`, which the gateway alone asks. |
 | **tunnel** | A connection a helper or a fleet server dials to the gateway, a WebSocket at `/fleet/tunnel`, over which the gateway then calls the dialer: what lets the gateway, which dials nothing, reach either on a machine of its own. |
-| **labels** | What a box's creator says of it, keys and values, which the gateway keeps, lists boxes by, and tells a fleet server with each call from the box. |
 | **harness** | A client of the gateway that makes boxes and runs agents in them, such as dsh with dsh-tau and a harness on it, as dsh-taf. |
 | **fleet SDK** | `@sleepymug/fleet`, what harnesses and fleet servers talk to the gateway with: `Fleet`, its boxes, each a `FleetBox`, `fleet.models`, its models, and `fleet.serve`, which registers a service; and `fleet`, the command, built on it. |
 
@@ -64,7 +63,7 @@ uses. fleet's docs and code use these, and no others.
 | **staging** | A fleet server giving the gateway its spec, `Services.Stage`, and its package, if the gateway lacks it; staging alone registers nothing. |
 | **registration** | A service plugged in, served by its fleet server, for as long as the server's tunnel lasts; one server a name. |
 | **away**, **forgotten** (of a service) | Not registered now, its spec and its caps kept for when it is back; and dropped, with every cap of it, as a client says it will not be, `Services.Forget`. |
-| **caller** | Who a call to a service is from, as the gateway tells the service's server: a box, with its id and labels as the gateway knows them, never as the box says, or a client; and the caps it holds of the service. |
+| **caller** | Who a call to a service is from, as the gateway tells the service's server: a box, with its id as the gateway knows it, never as the box says, or a client; and the caps it holds of the service. |
 | **failure** | Why the gateway refused a call, its **reason**, as `NO_BOX` or `NO_SERVICE`, given with the call's error. |
 | **store** | `store/` in the fleet home, where the gateway keeps trees by their digests: services' packages, their clients, and what the clients import. |
 | **package** | A node package of a service's own, which the gateway puts in each box holding the service's `call`, at `/fleet/services/<name>`. |

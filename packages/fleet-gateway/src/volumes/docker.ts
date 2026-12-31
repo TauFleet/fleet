@@ -1,12 +1,12 @@
 /**
  * Volumes as Docker's (./driver.ts), through the Docker CLI: each named by its
- * id, labelled `fleet.volume`, its creator's labels as `fleet.label.<key>`.
+ * id, labelled `fleet.volume`.
  * @module @sleepymug/fleet-gateway/volumes/docker
  */
 
-import {type DockerCli, labelFlags} from '../boxes/docker-cli.ts';
+import type {DockerCli} from '../boxes/docker-cli.ts';
 import {messageOf} from '../util/error.ts';
-import type {VolumeDriver, VolumeMount, VolumeSpec} from './driver.ts';
+import type {VolumeDriver, VolumeMount} from './driver.ts';
 
 /** The label every volume carries. */
 export const VOLUME_LABEL = 'fleet.volume';
@@ -15,15 +15,8 @@ export const VOLUME_LABEL = 'fleet.volume';
 export class DockerVolumes implements VolumeDriver {
   constructor(private readonly docker: DockerCli) {}
 
-  async create({id, labels}: VolumeSpec): Promise<void> {
-    await this.docker.run([
-      'volume',
-      'create',
-      '--label',
-      VOLUME_LABEL,
-      ...labelFlags(labels),
-      id,
-    ]);
+  async create(id: string): Promise<void> {
+    await this.docker.run(['volume', 'create', '--label', VOLUME_LABEL, id]);
   }
 
   async remove(id: string): Promise<void> {
